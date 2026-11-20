@@ -261,6 +261,10 @@ in `tests/net/`, je über 127.0.0.1 und ::1, alle grün:
 | `netchat_merge` | Zwei Programme starten gleichzeitig, beide hosten (eigene Ports); nach 3 s wechselt „Bert“ in Annas Raum (im Protokoll des Listen-Servers: zwei `host`, dann `bye` und `knock`), danach chatten beide |
 | `netchat_over` | `listserver.js --gone` antwortet 404: Netchat meldet „test over“ |
 
-Noch offen aus C3: Die Oberfläche ist übersetzt, aber noch nicht mit Fenster von Hand
-geprüft (Lauf mit Fokuswechsel, dafür vorher fragen). Das Bild für den Startbildschirm kommt vom
-Nutzer (Entscheidung 7). Das Diagnose-Log (`NetGameLog`) schaltet erst C4 ein, zusammen mit dem Bericht.
+**Fenster geprüft** 2026-11-20 mit simulierter Tastatur und Maus gegen ein zweites Netchat ohne
+Fenster (127.0.0.1): Startbildschirm deutsch, Name ersetzt den Vorschlag, Beitritt, Teilnehmerliste
+und Statuszeile, lange Nachricht mit Umlauten umbrochen und beim anderen unverändert angekommen,
+Grenze 1/s (Hinweis, Text bleibt stehen), Klick ignoriert und hebt wieder auf, Host-Migration
+zum Fenster („du bist jetzt Host“), Esc beendet ohne Meldung auf stderr.
+
+Noch offen: Das Bild für den Startbildschirm kommt vom Nutzer (Entscheidung 7). Das Diagnose-Log (`NetGameLog`) schaltet erst C4 ein, zusammen mit dem Bericht.
