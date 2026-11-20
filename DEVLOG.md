@@ -1,5 +1,23 @@
 # BlitzNext Developer Log
 
+## 2026-11-20 — Netchat: the anonymous report (package C4)
+
+Every Netchat run ends with a report that a tester can send with one key press or post in the
+Discord. It is the diagnostic log of the network code (`NetGameLog`, which never contains
+addresses, names or messages) with five lines of summary on top: the address classes of this
+computer, the rooms seen and joined (with the family and time of the first join), the joins this
+program received as a host and over which family, UPnP, the most people in the room, message
+counts, host migrations, and how the run ended. It is saved next to the program and rewritten
+every 30 s while Netchat runs, so a program that is killed still leaves one; the next start
+offers to send a report that was neither sent nor declined.
+
+New command `NetGameReport(text$)`: sends a text of up to 16 KB to the list server
+(`a=report`) and returns 1 if it was stored. `listserver.js` stores reports with
+`--reports <file>`, without the sender's address or the time, with limits per report, per hour
+and for the file. `games.php` follows with package C5. New net case `netchat_report`: three
+reports arrive, one of them from a killed program, and none contains an address, a name or chat
+text.
+
 ## 2026-11-20 — Netchat, the public test chat (package C3)
 
 The test chat for the Network Update has its program now: `samples/netchat/netchat.bb`. One

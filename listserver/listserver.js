@@ -12,6 +12,7 @@
 //   node listserver.js --port 8080
 //   node listserver.js --host 127.0.0.1 --port 28790 --lifetime 30     (Tests)
 //   node listserver.js ... --gone      (Tests: jede Anfrage 404, wie ein umbenanntes games.php)
+//   node listserver.js ... --reports <datei>   a=report haengt Berichte an diese Datei an
 //
 // Schnittstelle, eine URL, Antwort Text (UTF-8, eine Zeile je Spiel):
 //
@@ -21,6 +22,7 @@
 //   POST a=bye&key=                                        ok
 //   POST a=knock&app=&token=&ip6=&port=                    ok         | err <grund>
 //   POST a=knocks&key=                     ok, dann je Klopfer ip6<TAB>port | err gone
+//   POST a=report&app=&v=&text=                         ok         | err <grund>  (Bericht, nur mit --reports)
 //
 // Klopfen (NETWORK.md, IPv6 Punkt 7a): Ohne NAT steht bei IPv6 nur die
 // Firewall des Routers im Weg. Ein Client meldet "ich will zu Spiel (app,
@@ -37,6 +39,7 @@
 
 'use strict';
 const http = require('http');
+const fs = require('fs');
 const net = require('net');
 const crypto = require('crypto');
 
@@ -46,8 +49,11 @@ const MAX_TEXT = 64;        // Laenge von Name und Kennung
 const RATE = 60;            // Anfragen je IP und Minute
 const KNOCK_TTL = 30 * 1000; // so lange wartet ein Klopfer auf die Abfrage des Hosts
 const MAX_KNOCKS = 16;      // offene Klopfer je Spiel
+const MAX_REPORT = 16384;   // Bytes je Bericht (a=report)
+const REPORTS_PER_HOUR = 5; // Berichte je IP und Stunde
+const MAX_REPORTS_FILE = 5 * 1024 * 1024; // groesser: err full
 
-const opt = { host: '0.0.0.0', port: 8080, lifetime: 0, trustProxy: false, quiet: false, localIp6: false, gone: false };
+const opt = { host: '0.0.0.0', port: 8080, lifetime: 0, trustProxy: false, quiet: false, localIp6: false, gone: false, reports: '' };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (a === '--host') opt.host = process.argv[++i];
@@ -57,11 +63,13 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === '--quiet') opt.quiet = true;
   else if (a === '--allow-local-ip6') opt.localIp6 = true;   // nur Tests: ip6= auch ::1 und LAN
   else if (a === '--gone') opt.gone = true;                  // nur Tests: Netchat erkennt das Testende
+  else if (a === '--reports') opt.reports = process.argv[++i]; // Datei fuer a=report
   else { console.error('unknown option ' + a); process.exit(2); }
 }
 
 const games = new Map();   // key -> Eintrag
 const hits = new Map();    // ip -> Zeitpunkte
+const reportHits = new Map(); // ip -> Zeitpunkte der Berichte (a=report)
 
 const log = (t) => { if (!opt.quiet) console.log(new Date().toTimeString().slice(0, 8), t); };
 const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
@@ -151,16 +159,46 @@ function handle(ip, p) {
       g.knocks = [];
       return ['ok', ...lines].join('\n') + '\n';
     }
+    case 'report': {
+      // Ein anonymer Bericht (Netchat, samples/netchat/KONZEPT.md): an die Datei
+      // anhaengen, ohne IP-Adresse und ohne Uhrzeit, nur mit dem Tag
+      if (!opt.reports) return 'err off';
+      if (p.get('_toolong')) return 'err too large';
+      const recentReports = (reportHits.get(ip) || []).filter((t) => now - t < 3600 * 1000);
+      if (recentReports.length >= REPORTS_PER_HOUR) return 'err busy';
+      const text = String(p.get('text') || '').replace(/\r\n?/g, '\n').replace(/[^\n\t\x20-\x7e -￿]/g, '');
+      if (!text.trim()) return 'err empty';
+      if (text.length > MAX_REPORT) return 'err too large';
+      let size = 0;
+      try { size = fs.statSync(opt.reports).size; } catch (e) { size = 0; }
+      if (size > MAX_REPORTS_FILE) return 'err full';
+      const app = clean(p.get('app')).toLowerCase() || '-';
+      const v = number(p.get('v'), 0, 999999, 0);
+      const day = new Date().toISOString().slice(0, 10);
+      try {
+        fs.appendFileSync(opt.reports, `==== report received ${day}, app ${app}, protocol ${v} ====\n` +
+                          text.replace(/\n*$/, '\n') + '\n');
+      } catch (e) {
+        return 'err write';
+      }
+      recentReports.push(now);
+      reportHits.set(ip, recentReports);
+      log(`report: ${text.length} characters, app '${app}'`);
+      return 'ok';
+    }
   }
   return 'err action';
 }
 
 const server = http.createServer((req, res) => {
   let body = '';
-  req.on('data', (c) => { if (body.length < 4096) body += c; });
+  // ein Bericht (a=report) braucht bis 16 KB, prozentkodiert bis 48 KB
+  let tooLong = false;
+  req.on('data', (c) => { if (body.length < 65536) body += c; else tooLong = true; });
   req.on('end', () => {
     const p = new URLSearchParams(new URL(req.url, 'http://x').search);
     for (const [k, v] of new URLSearchParams(body)) p.set(k, v);
+    if (tooLong) p.set('_toolong', '1');
     let ip = req.socket.remoteAddress || '';
     if (opt.trustProxy && req.headers['x-forwarded-for']) ip = req.headers['x-forwarded-for'].split(',')[0].trim();
     ip = ip.replace(/^::ffff:/, '');

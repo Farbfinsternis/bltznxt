@@ -4,13 +4,14 @@
 ;
 ; Ein einziger Raum: Wer das Programm startet, ist drin. Konzept, Ablauf und
 ; Entscheidungen stehen in KONZEPT.md (Paket 6.7 in NETWORK.md). Diese Fassung
-; ist Paket C3: Startbildschirm, Raumlogik, Chat, Teilnehmer, Status. Der
-; Bericht (C4) und das Senden an bltznxt.com (C5) folgen.
+; ist Paket C4: Startbildschirm, Raumlogik, Chat, Teilnehmer, Status (C3) und
+; der anonyme Bericht (C4, Abschnitt "Bericht"). Den Empfang auf bltznxt.com baut C5.
 ;
 ; Zugleich ein Beispiel fuer die Net-Befehle (NETWORKING.md):
 ;   FindNetGames / NetGameName$ / NetGameIP$ / NetGamePlayers  Raeume suchen
 ;   JoinNetGame / HostNetGame / StopNetGame                     beitreten, hosten
 ;   NetGameServerStatus                                          ist der Test vorbei?
+;   NetGameLog / NetGameReport                                   Bericht schreiben, senden
 ;   SendNetMsg / RecvNetMsg / NetMsgType 1, 100, 101, 102, 200   Chat und Teilnehmer
 ;
 ; Raumlogik (KONZEPT.md, "Raumlogik"):
@@ -35,6 +36,9 @@
 ;   NETCHAT_MERGE_MS Abstand der Suche beim Zusammenfuehren (Vorgabe 60000)
 ;   NETCHAT_TIMEOUT  Zeitlimit in ms (Vorgabe 30000)
 ;   NETCHAT_LANG     de oder en statt der Systemsprache
+;   NETCHAT_REPORT   1: am Ende den Bericht senden (wie Enter auf die Frage)
+;   NETCHAT_SAVE_MS  Abstand, in dem der Bericht als Datei mitgeschrieben wird
+;                    (Vorgabe 30000)
 
 Const SERVER_URL$ = "https://bltznxt.com/live/games.php"
 Const APP_ID$ = "netchat"
@@ -91,6 +95,347 @@ Global FontBig, FontChat, FontSmall
 Global AutoSay$, AutoWait, AutoExpect, AutoIgnore$, AutoTimeout
 Global Received, IgnoredCount, RateHits
 
+; Bericht (Abschnitt "Bericht")
+Global ReportFile$, UnsentFile$, LogFile$
+Global StartTime, LastSave, SaveMs
+Global PeakPeople, Sent, HostedCount, JoinedCount, LostCount
+
+; =====================================================================
+; Netchat - der Bericht (Paket C4, KONZEPT.md "Der Bericht")
+; =====================================================================
+;
+; Grundlage ist das Diagnose-Log der Laufzeit (NetGameLog): Es nennt Adressen
+; nur als Klasse ("IPv6 global"), keine Ports fremder Rechner, keine Namen und
+; keine Nachrichten. Netchat setzt fuenf Zeilen Zusammenfassung davor, nur mit
+; Zahlen. So kann der Bericht bedenkenlos oeffentlich im Discord stehen.
+;
+; Der Bericht liegt als Datei neben der EXE (sonst im Temp-Ordner) und wird
+; waehrend des Laufs alle 30 s mitgeschrieben, damit auch ein hart beendetes
+; Programm einen hinterlaesst. Solange er nicht gesendet und nicht abgelehnt
+; ist, liegt daneben eine Datei .unsent; dann bietet Netchat ihn beim naechsten
+; Start an. Gesendet wird nur nach Enter auf die Frage (NetGameReport).
+
+Const REPORT_VERSION = 1
+Const REPORT_MAX = 15000     ; Zeichen; der Listen-Server nimmt bis 16 KB
+Const ENDED_USER$ = "closed by the user"
+Const ENDED_RUNNING$ = "still running when saved; the program did not end normally"
+
+Type LogLine
+	Field txt$
+End Type
+
+Type RoomSeen
+	Field name$
+End Type
+
+Dim RepSum$(5)               ; die fuenf Zeilen der Zusammenfassung
+
+; Wohin Bericht und Log kommen: neben die EXE, wenn man dort schreiben darf
+Function ReportPaths()
+	dir$ = SystemProperty("appdir")
+	f = WriteFile(dir + "netchat-write-test.tmp")
+	If f
+		CloseFile f
+		DeleteFile dir + "netchat-write-test.tmp"
+	Else
+		dir = SystemProperty("tempdir")
+	EndIf
+	base$ = "netchat-report"
+	If Auto Then base = base + "-" + AutoName      ; mehrere Programme in einem Ordner
+	ReportFile = dir + base + ".txt"
+	UnsentFile = dir + base + ".unsent"
+	If Auto
+		LogFile = dir + base + ".log"
+	Else
+		LogFile = SystemProperty("tempdir") + "netchat-net.log"
+	EndIf
+	If GetEnv("BLTZNXT_NET_LOG") <> "" Then LogFile = GetEnv("BLTZNXT_NET_LOG")   ; gewinnt vor NetGameLog
+	SaveMs = EnvInt("NETCHAT_SAVE_MS", 30000)
+End Function
+
+; Jeden gefundenen Netchat-Raum merken (nur die Zahl kommt in den Bericht)
+Function NoteRooms(n)
+	For i = 1 To n
+		name$ = NetGameName(i)
+		If Lower(Left(name, 8)) = "netchat " And name <> OwnRoom
+			known = False
+			For r.RoomSeen = Each RoomSeen
+				If r\name = name Then known = True
+			Next
+			If Not known
+				r.RoomSeen = New RoomSeen
+				r\name = name
+			EndIf
+		EndIf
+	Next
+End Function
+
+; In der Hauptschleife: Hoechststand merken, Bericht mitschreiben
+Function KeepReport()
+	n = Members() + 1
+	If InRoom And n > PeakPeople Then PeakPeople = n
+	If MilliSecs() - LastSave >= SaveMs
+		LastSave = MilliSecs()
+		SaveReport(BuildReport(ENDED_RUNNING), True)
+	EndIf
+End Function
+
+Function ReadLog()
+	For l.LogLine = Each LogLine
+		Delete l
+	Next
+	f = ReadFile(LogFile)
+	If f = 0 Then Return
+	While Not Eof(f)
+		t$ = ReadLine(f)
+		If t <> ""
+			l.LogLine = New LogLine
+			l\txt = t
+		EndIf
+	Wend
+	CloseFile f
+End Function
+
+; Text eines Ereignisses ohne die Zeit davor: "[   12.345] join: ..." -> "join: ..."
+Function EventText$(t$)
+	p = Instr(t, "] ")
+	If Left(t, 1) = "[" And p > 0 Then Return Mid(t, p + 2)
+	Return t
+End Function
+
+Function StartsWith(t$, s$)
+	Return Left(t, Len(s)) = s
+End Function
+
+; Der ganze Bericht als Text, Zeilen mit Chr(10) getrennt
+Function BuildReport$(ended$)
+	ReadLog()
+	connection$ = "unknown" : sockets$ = "" : upnp$ = "UPnP not used" : listOk = 0 : listFail = 0
+	firstJoin$ = "" : joinFails = 0 : in4 = 0 : in6 = 0 : migrations = 0
+	For l.LogLine = Each LogLine
+		e$ = EventText(l\txt)
+		If StartsWith(e, "this computer: ") Then connection = Mid(e, 16)
+		If StartsWith(e, "client sockets: ") Then sockets = Mid(e, 17)
+		If StartsWith(e, "UPnP: ") Then upnp = "UPnP: " + Mid(e, 7)
+		If StartsWith(e, "list server: registered") Or (StartsWith(e, "list server: ") And Instr(e, " game(s), ")) Then listOk = listOk + 1
+		If StartsWith(e, "list server: no list") Or StartsWith(e, "list server: registration failed") Then listFail = listFail + 1
+		If StartsWith(e, "join: joined ") And firstJoin = "" Then firstJoin = Mid(e, 14)
+		If StartsWith(e, "join: no answer") Or StartsWith(e, "join: refused") Then joinFails = joinFails + 1
+		If StartsWith(e, "a program joined over IPv4") Then in4 = in4 + 1
+		If StartsWith(e, "a program joined over IPv6") Then in6 = in6 + 1
+		If StartsWith(e, "migration: this program is the host now") Or StartsWith(e, "migration: reconnected to the new host") Then migrations = migrations + 1
+	Next
+	rooms = 0
+	For r.RoomSeen = Each RoomSeen
+		rooms = rooms + 1
+	Next
+	secs = (MilliSecs() - StartTime) / 1000
+
+	RepSum(1) = "Connection: " + connection
+	If sockets <> "" Then RepSum(1) = RepSum(1) + " (client sockets: " + sockets + ")"
+	RepSum(2) = "Rooms: " + rooms + " other seen; joined " + JoinedCount + "x"
+	If firstJoin <> "" Then RepSum(2) = RepSum(2) + " (first " + firstJoin + ")"
+	RepSum(2) = RepSum(2) + ", joins without success " + joinFails + "; hosted " + HostedCount + "x"
+	RepSum(3) = "Hosting: joins received over IPv4 " + in4 + ", over IPv6 " + in6 + "; " + upnp
+	RepSum(4) = "Room: at most " + PeakPeople + " people; " + Sent + " messages sent, " + Received + " received; host migrations " + migrations + ", connection lost " + LostCount + "x"
+	RepSum(5) = "Duration: " + (secs / 60) + " min " + (secs Mod 60) + " s, " + ended + "; list server answered " + listOk + "x, failed " + listFail + "x"
+
+	nl$ = Chr(10)
+	rep$ = "Netchat report " + REPORT_VERSION + " - BLTZNXT network test (package 6.7)" + nl
+	For i = 1 To 5
+		rep = rep + RepSum(i) + nl
+	Next
+	rep = rep + nl + "Events (seconds since the start):" + nl
+
+	; Ereignisse; bei sehr langen Laeufen Anfang und Ende
+	total = 0 : count = 0
+	For l.LogLine = Each LogLine
+		total = total + Len(l\txt) + 1
+		count = count + 1
+	Next
+	room = REPORT_MAX - Len(rep)
+	If total <= room
+		For l.LogLine = Each LogLine
+			rep = rep + l\txt + nl
+		Next
+	Else
+		head = 0 : used = 0
+		For l.LogLine = Each LogLine
+			If used + Len(l\txt) + 1 > room / 3 Then Exit
+			rep = rep + l\txt + nl
+			used = used + Len(l\txt) + 1
+			head = head + 1
+		Next
+		; vom Ende her, so viel wie noch passt
+		tail$ = "" : tailCount = 0
+		l.LogLine = Last LogLine
+		While l <> Null And Len(tail) + Len(l\txt) + 1 < room - used - 60 And count - tailCount > head
+			tail = l\txt + nl + tail
+			tailCount = tailCount + 1
+			l = Before l
+		Wend
+		rep = rep + "... " + (count - head - tailCount) + " events left out ..." + nl + tail
+	EndIf
+	Return rep
+End Function
+
+; Bericht als Datei; unsent: die Marke fuer "beim naechsten Start anbieten"
+Function SaveReport(text$, unsent)
+	f = WriteFile(ReportFile)
+	If f
+		While text <> ""
+			p = Instr(text, Chr(10))
+			If p = 0 Then p = Len(text) + 1
+			WriteLine f, Left(text, p - 1)
+			text = Mid(text, p + 1)
+		Wend
+		CloseFile f
+	EndIf
+	If unsent
+		f = WriteFile(UnsentFile)
+		If f
+			WriteLine f, "This report was not sent yet; Netchat offers it at the next start."
+			CloseFile f
+		EndIf
+	Else
+		ForgetUnsent()
+	EndIf
+End Function
+
+Function ForgetUnsent()
+	If FileType(UnsentFile) = 1 Then DeleteFile UnsentFile
+End Function
+
+Function LoadReport$()
+	f = ReadFile(ReportFile)
+	If f = 0 Then Return ""
+	r$ = ""
+	While Not Eof(f)
+		r = r + ReadLine(f) + Chr(10)
+	Wend
+	CloseFile f
+	Return r
+End Function
+
+; Senden mit Rueckmeldung im Fenster. True, wenn es geklappt hat.
+Function SendScreen(text$)
+	DrawBusy(L("Sende den Bericht ...", "Sending the report ..."))
+	If NetGameReport(text)
+		ForgetUnsent()
+		Background()
+		SetFont FontBig
+		Color 255, 176, 64
+		Text WIN_W / 2, WIN_H / 2, L("Danke!", "Thank you!"), True, True
+		Flip
+		Delay 1500
+		Return True
+	EndIf
+	FlushKeys
+	While Not (KeyHit(1) Or KeyHit(28) Or KeyHit(156))
+		Background()
+		SetFont FontBig
+		Color 255, 196, 96
+		Text 60, 90, L("Senden hat nicht geklappt", "Sending did not work")
+		SetFont FontChat
+		Color 230, 230, 236
+		y = 150
+		y = y + Para(60, y, 900, L("Der Bericht liegt in " + ReportFile + ". Netchat bietet ihn beim n" + Chr(228) + "chsten Start wieder an. Du kannst die Datei auch im BLTZNXT-Discord posten.", "The report is in " + ReportFile + ". Netchat offers it again at the next start. You can also post the file in the BLTZNXT Discord."))
+		Color 255, 176, 64
+		Text 60, WIN_H - 60, L("Enter oder Esc: weiter", "Enter or Esc: continue")
+		Flip
+	Wend
+	Return False
+End Function
+
+; Zusammenfassung und Frage zeichnen
+Function DrawReportQuestion(title$, intro$, question$)
+	Background()
+	SetFont FontBig
+	Color 255, 176, 64
+	Text 60, 70, title
+	SetFont FontChat
+	Color 230, 230, 236
+	y = 124
+	y = y + Para(60, y, 900, intro) + 12
+	SetFont FontSmall
+	Color 180, 186, 198
+	For i = 1 To 5
+		y = y + Para(76, y, 880, RepSum(i)) + 4
+	Next
+	SetFont FontChat
+	Color 255, 176, 64
+	Para(60, WIN_H - 84, 900, question)
+	Flip
+End Function
+
+; Wartet auf Enter (True) oder Esc (False)
+Function AskEnter(title$, intro$, question$)
+	FlushKeys
+	While True
+		DrawReportQuestion(title, intro, question)
+		If KeyHit(28) Or KeyHit(156) Then Return True
+		If KeyHit(1) Then Return False
+		Delay 10
+	Wend
+End Function
+
+; Beim Start: ein Bericht vom letzten Mal, der nicht gesendet wurde?
+Function OfferUnsent()
+	If FileType(UnsentFile) <> 1 Or FileType(ReportFile) <> 1 Then Return True
+	text$ = LoadReport()
+	If text = ""
+		ForgetUnsent()
+		Return True
+	EndIf
+	If Auto
+		If NetGameReport(text)
+			ForgetUnsent()
+			Note("resent the report of the last run")
+		Else
+			Note("could not resend the report of the last run")
+		EndIf
+		Return True
+	EndIf
+	; die Zusammenfassung steht in den Zeilen 2 bis 6 der Datei
+	rest$ = text
+	For i = 0 To 5
+		p = Instr(rest, Chr(10))
+		If p = 0 Then p = Len(rest) + 1
+		If i >= 1 Then RepSum(i) = Left(rest, p - 1)
+		rest = Mid(rest, p + 1)
+	Next
+	If AskEnter(L("Bericht vom letzten Mal", "Report from last time"), L("Netchat wurde beim letzten Mal beendet, ohne den Bericht zu senden. Er enth" + Chr(228) + "lt keine Adressen, keine Namen und keine Chat-Texte:", "Last time Netchat ended without sending its report. It contains no addresses, no names and no chat text:"), L("Enter: jetzt anonym an bltznxt.com senden " + Chr(183) + " Esc: nicht senden", "Enter: send it anonymously to bltznxt.com now " + Chr(183) + " Esc: do not send"))
+		SendScreen(text)
+	Else
+		ForgetUnsent()
+	EndIf
+	Return True
+End Function
+
+; Am Ende: Bericht zeigen, fragen, senden
+Function FinalReport()
+	text$ = BuildReport(ENDED_USER)
+	SaveReport(text, True)
+	If Auto
+		If GetEnv("NETCHAT_REPORT") = "1"
+			If NetGameReport(text)
+				ForgetUnsent()
+				Print "report sent"
+			Else
+				Print "report not sent"
+			EndIf
+		Else
+			ForgetUnsent()
+		EndIf
+		Return
+	EndIf
+	If AskEnter(L("Danke f" + Chr(252) + "rs Testen!", "Thanks for testing!"), L("Das ist dein Bericht. Er enth" + Chr(228) + "lt keine Adressen, keine Namen und keine Chat-Texte und liegt auch als Datei neben dem Programm.", "This is your report. It contains no addresses, no names and no chat text and is also saved as a file next to the program."), L("Enter: Bericht anonym an bltznxt.com senden " + Chr(183) + " Esc: nicht senden", "Enter: send the report anonymously to bltznxt.com " + Chr(183) + " Esc: do not send"))
+		SendScreen(text)
+	Else
+		ForgetUnsent()
+	EndIf
+End Function
+
 ; ---------------------------------------------------------------------
 ; Start
 ; ---------------------------------------------------------------------
@@ -101,6 +446,7 @@ If Auto Then OwnRoom = "Netchat " + AutoName      ; im Selbsttest planbar
 
 NetGameApp APP_ID
 NetGameServer SERVER_URL      ; BLTZNXT_NET_SERVER oder netchat.net gewinnen
+ReportPaths()
 
 If Auto
 	AutoSay = GetEnv("NETCHAT_SAY")
@@ -109,6 +455,7 @@ If Auto
 	AutoIgnore = GetEnv("NETCHAT_IGNORE")
 	AutoTimeout = MilliSecs() + EnvInt("NETCHAT_TIMEOUT", 30000)
 	MyName = CleanName(AutoName)
+	OfferUnsent()
 Else
 	Graphics WIN_W, WIN_H, 0, 2
 	SetBuffer BackBuffer()
@@ -116,9 +463,18 @@ Else
 	FontBig = OpenFont(30)
 	FontChat = OpenFont(20)
 	FontSmall = OpenFont(17)
+	If Not OfferUnsent() Then End
 	MyName = StartScreen()
 	If MyName = "" Then End
 EndIf
+
+; Ab hier schreibt die Laufzeit mit, was der Netzcode tut (ohne Adressen, ohne
+; Namen); daraus wird der Bericht
+NetGameLog LogFile
+StartTime = MilliSecs()
+LastSave = StartTime - SaveMs + 3000     ; erste Sicherung nach 3 s: auch wer das Fenster
+                                         ; gleich schliesst, bekommt den Bericht beim
+                                         ; naechsten Start angeboten
 
 If Not EnterRoom("")
 	TestOver()
@@ -126,7 +482,9 @@ If Not EnterRoom("")
 EndIf
 ChatLoop()
 Leave()
+FinalReport()
 End
+
 
 ; ---------------------------------------------------------------------
 ; Hilfen
@@ -263,6 +621,7 @@ Function EnterRoom(skip$, merging = False)
 	If Not merging Then DrawBusy(L("Suche Raum ...", "Looking for a room ..."))
 	n = FindNetGames(FIND_MS)
 	ServerState = NetGameServerStatus()
+	NoteRooms(n)
 	If ServerState = 404 And (Not merging) Then Return False
 
 	; Reihenfolge: viele Teilnehmer zuerst, bei Gleichstand kleinere Kennung
@@ -293,6 +652,7 @@ Function EnterRoom(skip$, merging = False)
 				If Not Auto Then DrawBusy(L("Trete einem Raum bei ...", "Joining a room ..."))
 				If JoinNetGame(name, NetGameIP(k))
 					GameName = name
+					JoinedCount = JoinedCount + 1
 					Arrive(False)
 					Return True
 				EndIf
@@ -304,6 +664,7 @@ Function EnterRoom(skip$, merging = False)
 
 	If HostNetGame(OwnRoom)
 		GameName = OwnRoom
+		HostedCount = HostedCount + 1
 		Arrive(True)
 		Return True
 	EndIf
@@ -378,6 +739,7 @@ Function Receive()
 			AddLine(K_SYS, L("Der Host ist gegangen - du bist jetzt Host.", "The host left - you are the host now."))
 		Case 200
 			; Verbindung verloren: neu suchen
+			LostCount = LostCount + 1
 			InRoom = False
 			AddLine(K_WARN, L("Verbindung verloren - suche neu ...", "Connection lost - searching again ..."))
 			StopNetGame
@@ -398,6 +760,7 @@ Function SendChat(t$)
 	EndIf
 	LastSend = MilliSecs()
 	SendNetMsg MSG_CHAT, t, MyId, 0, 1
+	Sent = Sent + 1
 	AddLine(K_OWN, MyName + ": " + t)
 	Return True
 End Function
@@ -410,6 +773,7 @@ Function ChatLoop()
 	While True
 		Receive()
 		TryMerge()
+		KeepReport()
 		If Auto
 			If AutoStep() Then Return
 			Delay 5

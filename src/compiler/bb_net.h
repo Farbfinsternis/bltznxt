@@ -2870,6 +2870,37 @@ inline void bb_NetGameLog(const bbString& file) {
 // Erfolg, sonst der Fehler (etwa 404), 0 ohne Antwort, -1 nie gefragt.
 inline int bb_NetGameServerStatus() { return bb_net_.serverStatus; }
 
+// Einen Bericht an den Listen-Server schicken (a=report, samples/netchat/
+// KONZEPT.md): 1, wenn er "ok" antwortet, sonst 0 mit dem Grund auf stderr.
+// Wartet auf die Antwort, hoechstens 10 s. Der Text geht unveraendert hinaus;
+// was drinsteht, verantwortet das Programm (Netchat: keine Adressen, keine
+// Namen). Hoechstens 16 KB, der Listen-Server prueft das ebenso.
+inline int bb_NetGameReport(const bbString& text) {
+  bb_net_init_();
+  const std::string url = bb_net_server_();
+  if (url.empty()) {
+    std::cerr << "NetGameReport: no list server set (NetGameServer)\n";
+    return 0;
+  }
+  if (text.size() > 16384) {
+    std::cerr << "NetGameReport: the report has " << text.size() << " bytes, at most 16384 are allowed\n";
+    return 0;
+  }
+  const std::string body = "a=report&app=" + bb_net_urlenc_(bb_net_app_()) +
+                           "&v=" + std::to_string(BB_NET_VERSION) + "&text=" + bb_net_urlenc_(text);
+  int status = 0;
+  const std::string resp = bb_net_trim_(bb_net_http_(true, url, body, 10000, status));
+  if (status == 200 && resp == "ok") {
+    bb_net_log_("report: sent to the list server");
+    return 1;
+  }
+  const std::string why = status == 200 ? resp.substr(0, 80)
+                                        : (status ? "HTTP " + std::to_string(status) : std::string("no answer"));
+  std::cerr << "NetGameReport: not sent (" << why << ")\n";
+  bb_net_log_("report: not sent (" + why + ")");
+  return 0;
+}
+
 inline int bb_NetGameForwarded() {
   std::lock_guard<std::mutex> g(bb_net_.m);
   return bb_net_.started && bb_net_.isHost ? bb_net_.upnpState : 0;
