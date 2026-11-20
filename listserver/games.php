@@ -13,6 +13,7 @@
 //   POST a=bye&key=                                        ok
 //   POST a=knock&app=&token=&ip6=&port=                    ok         | err <grund>
 //   POST a=knocks&key=                     ok, dann je Klopfer ip6<TAB>port | err gone
+//   POST a=report&app=&v=&text=                         ok         | err <grund>
 //
 // Klopfen (NETWORK.md, IPv6 Punkt 7a): ein Client meldet "ich will zu Spiel
 // (app, token), von Adresse ip6, Port port"; der Host fragt alle 3 s nach
@@ -26,6 +27,12 @@
 // angenommen wird nur eine globale (2000::/3). Kommt die Anmeldung ueber
 // IPv6, gilt die Absenderadresse und ip6= nicht. Die Spalte ip haelt immer
 // die Absenderadresse (fuer die Grenze je IP), ip6 nur die angegebene.
+//
+// Berichte (a=report, NetGameReport; samples/netchat/KONZEPT.md): ein anonymer
+// Text wird an reports.log angehaengt, mit Trennzeile, Tag, App und Protokoll,
+// aber ohne IP-Adresse und ohne Uhrzeit. Die IP steht nur eine Stunde in der
+// Tabelle report_hits, fuer die Grenze je Stunde. .htaccess sperrt *.log; die
+// Datei holt der Betreiber per FTP. REPORTS_FILE = '' schaltet Berichte ab.
 
 const DB_FILE    = __DIR__ . '/games.sqlite';
 const EXPIRE     = 90;     // Sekunden ohne Lebenszeichen, dann faellt ein Eintrag weg
@@ -35,6 +42,10 @@ const RATE       = 60;     // Anfragen je IP und Minute
 const TRUST_PROXY = false; // true: Absender-IP aus X-Forwarded-For (nur hinter eigenem Proxy)
 const KNOCK_TTL  = 30;     // Sekunden, die ein Klopfer auf die Abfrage des Hosts wartet
 const MAX_KNOCKS = 16;     // offene Klopfer je Spiel
+const REPORTS_FILE = __DIR__ . '/reports.log'; // '' schaltet a=report ab
+const MAX_REPORT = 16384;  // Bytes je Bericht
+const REPORTS_PER_HOUR = 5; // Berichte je IP und Stunde
+const MAX_REPORTS_FILE = 5242880; // groesser: err full
 
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store');
@@ -82,6 +93,7 @@ try {
         players INTEGER, v TEXT, token INTEGER, seen INTEGER)');
     $db->exec('CREATE TABLE IF NOT EXISTS hits (ip TEXT, t INTEGER)');
     $db->exec('CREATE TABLE IF NOT EXISTS knocks (gkey TEXT, ip6 TEXT, port INTEGER, t INTEGER)');
+    $db->exec('CREATE TABLE IF NOT EXISTS report_hits (ip TEXT, t INTEGER)');
     // Spalte ip6 (seit Protokoll 3) auch in einer schon bestehenden Datenbank
     $cols = $db->query('PRAGMA table_info(games)')->fetchAll(PDO::FETCH_COLUMN, 1);
     if (!in_array('ip6', $cols, true)) $db->exec("ALTER TABLE games ADD COLUMN ip6 TEXT DEFAULT ''");
@@ -94,6 +106,7 @@ $now = time();
 $db->prepare('DELETE FROM games WHERE seen < ?')->execute([$now - EXPIRE]);
 $db->prepare('DELETE FROM hits WHERE t < ?')->execute([$now - 60]);
 $db->prepare('DELETE FROM knocks WHERE t < ?')->execute([$now - KNOCK_TTL]);
+$db->prepare('DELETE FROM report_hits WHERE t < ?')->execute([$now - 3600]);
 $db->prepare('INSERT INTO hits (ip, t) VALUES (?, ?)')->execute([$ip, $now]);
 $q = $db->prepare('SELECT COUNT(*) FROM hits WHERE ip = ?');
 $q->execute([$ip]);
@@ -168,6 +181,30 @@ case 'knocks':
     $db->prepare('DELETE FROM knocks WHERE gkey = ?')->execute([param('key')]);
     echo "ok\n";
     foreach ($rows as $row) echo $row[0], "\t", $row[1], "\n";
+    break;
+
+case 'report':
+    // anonymer Bericht: anhaengen ohne IP und ohne Uhrzeit, nur mit dem Tag
+    if (REPORTS_FILE === '') { echo "err off\n"; break; }
+    $q = $db->prepare('SELECT COUNT(*) FROM report_hits WHERE ip = ?');
+    $q->execute([$ip]);
+    if ((int)$q->fetchColumn() >= REPORTS_PER_HOUR) { echo "err busy\n"; break; }
+    $text = str_replace(["\r\n", "\r"], "\n", param('text'));
+    // Steuerzeichen ausser Zeilenumbruch und Tab entfernen; kein gueltiges
+    // UTF-8: Bytes ueber 127 als ? (Netchat schickt reines ASCII)
+    $text = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', $text);
+    if (!mb_check_encoding($text, 'UTF-8')) $text = preg_replace('/[\x80-\xFF]/', '?', $text);
+    if (trim($text) === '') { echo "err empty\n"; break; }
+    if (strlen($text) > MAX_REPORT) { echo "err too large\n"; break; }
+    clearstatcache();
+    if (is_file(REPORTS_FILE) && filesize(REPORTS_FILE) > MAX_REPORTS_FILE) { echo "err full\n"; break; }
+    $app = mb_strtolower(clean(param('app')), 'UTF-8');
+    if ($app === '') $app = '-';
+    $block = '==== report received ' . gmdate('Y-m-d') . ', app ' . $app . ', protocol '
+           . number(param('v'), 0, 999999, 0) . " ====\n" . rtrim($text, "\n") . "\n\n";
+    if (file_put_contents(REPORTS_FILE, $block, FILE_APPEND | LOCK_EX) === false) { echo "err write\n"; break; }
+    $db->prepare('INSERT INTO report_hits (ip, t) VALUES (?, ?)')->execute([$ip, $now]);
+    echo "ok\n";
     break;
 
 default:

@@ -1,7 +1,7 @@
 # Test-Chat für das Network-Update – Konzept
 
-Stand: 2026-11-20 · Entscheidungen 1–9 vom Nutzer getroffen (Abschnitt „Entscheidungen“),
-C1–C3 fertig (Programm `netchat.bb`).
+Stand: 2026-11-20 · Entscheidungen 1–11 vom Nutzer getroffen (Abschnitt „Entscheidungen“),
+C1–C4 fertig (Programm `netchat.bb`), von C5 der Teil in `listserver.js`.
 Arbeitstitel: **Netchat**.
 
 Zeichen: **✔ entschieden** · **◇ Vorschlag** · **? offen**
@@ -204,8 +204,8 @@ haben und welche Fälle scheiterten. Was dabei auffällt, wird als BUG-Eintrag i
 | C1 ✅ | Diagnose-Log in der Laufzeit (`log =`, `BLTZNXT_NET_LOG`, Befehl `NetGameLog`), Adressklassen, keine Adressen im Text; Befehl `NetGameServerStatus()` – **erledigt 2026-11-17**, Fall `tests/net/netlog` | Test in `tests/net/` liest das Log eines Falls und findet die Ereignisse, aber keine Adresse |
 | C2 ✅ | Prüfstand gegen kaputte Pakete | Fall, der zufällige und zu große Pakete an Host und Client schickt; beide laufen weiter – **erledigt 2026-11-17**: `tests/net/fuzz.js` und Fall `fuzz` (rund 70 000 Pakete an den Host, 30 000 an den Client, über 127.0.0.1 und ::1, Startwerte 1–3 grün); dazu Grenzen in `bb_net.h` gegen Speicherüberlauf (Empfangsfenster 4096, Nachricht 16 MB, 32 halbe unzuverlässige Nachrichten, 64 Programme, 4096 Spieler, 256 Funde, Name 1024 Byte, Warteschlange 64 MB), beim Host Spielerkennung passend zum Absender; zu weit vorausliegende Pakete werden nicht mehr bestätigt, und der Sender bleibt im Empfangsfenster (sonst scheiterte `reliable` bei 20 % Verlust) |
 | C3 ✅ | Netchat: Startbildschirm, Raumlogik, Chat, Teilnehmer, Status | Zwei bis drei Programme über 127.0.0.1 und ::1 im Prüfstand; von Hand mit Tastatur bedienbar – **erledigt 2026-11-20**, siehe „Stand C3“ |
-| C4 | Bericht: Zusammenfassung + Ereignisse, Datei neben der EXE, Frage am Ende, Senden, Nachreichen beim nächsten Start | Bericht eines Laufs enthält keine Adresse, keinen Namen, keinen Chat-Text |
-| C5 | Listen-Server: `a=report` in `games.php` und `listserver.js`, `.htaccess` sperrt `*.log` | Test gegen `listserver.js` (Bericht kommt an, ohne IP; Grenzen); `games.php` auf bltznxt.com per curl |
+| C4 ✅ | Bericht: Zusammenfassung + Ereignisse, Datei neben der EXE, Frage am Ende, Senden, Nachreichen beim nächsten Start | Bericht eines Laufs enthält keine Adresse, keinen Namen, keinen Chat-Text – **erledigt 2026-11-20**, siehe „Stand C4“ |
+| C5 | Listen-Server: `a=report` in `games.php` (`listserver.js` schon mit C4, Entscheidung 11), `.htaccess` sperrt `*.log` | Test gegen `listserver.js` (Bericht kommt an, ohne IP; Grenzen); `games.php` auf bltznxt.com per curl |
 | C6 | Paket: ZIP, LIESMICH/README mit Bildern, `.sha256`, Release `netchat-test-1` | Auf einem frischen Windows-Konto: Doppelklick bis Chat ohne weitere Hilfe |
 | C7 | Test starten (Nutzer hostet), laufen lassen, `games.php` umbenennen, Berichte auswerten in NETWORK.md, 6.7 abhaken | Siehe „Wann 6.7 als erledigt gilt“ |
 
@@ -222,6 +222,8 @@ haben und welche Fälle scheiterten. Was dabei auffällt, wird als BUG-Eintrag i
 | 7 | Theming wie bei Releases (Bild vom Nutzer)? | ✔ Ja |
 | 8 | Systemsprache (2026-11-20) | ✔ `SystemProperty("language")` erweitern, kein neuer Befehl |
 | 9 | Rechner wachhalten als Host (2026-11-20) | ✔ Später, mit C6/C7 |
+| 10 | Wie sendet Netchat? (2026-11-20) | ✔ Neuer Befehl `NetGameReport(text$)`: `a=report` an den eingestellten Listen-Server, 1 bei `ok` |
+| 11 | `a=report` in `listserver.js` schon mit C4? (2026-11-20) | ✔ Ja, damit der Prüfstand das Senden testet; `games.php`, `.htaccess` und curl bleiben C5 |
 
 ## Stand C3 (2026-11-20)
 
@@ -268,3 +270,64 @@ Grenze 1/s (Hinweis, Text bleibt stehen), Klick ignoriert und hebt wieder auf, H
 zum Fenster („du bist jetzt Host“), Esc beendet ohne Meldung auf stderr.
 
 Noch offen: Das Bild für den Startbildschirm kommt vom Nutzer (Entscheidung 7). Das Diagnose-Log (`NetGameLog`) schaltet erst C4 ein, zusammen mit dem Bericht.
+
+## Stand C4 (2026-11-20)
+
+Der Berichtsteil steht im Abschnitt „Bericht“ von [netchat.bb](netchat.bb) (eine Datei, weil ein
+Include in einer eingebundenen Datei relativ zur Hauptdatei gesucht wird, wie in Blitz3D; die
+Testfälle binden `netchat.bb` aus `tests/net/` ein).
+
+- **Grundlage** ist das Diagnose-Log aus C1: Netchat schaltet es mit `NetGameLog` ein (Datei im
+  Temp-Ordner, `netchat-net.log`; `BLTZNXT_NET_LOG` gewinnt). Davor stehen fünf Zeilen
+  Zusammenfassung, nur mit Zahlen und Klassen:
+  `Connection:` (Adressklassen, Sockets) · `Rooms:` (andere Räume gesehen, Beitritte mit Familie
+  und Zeit des ersten, erfolglose Beitritte, wie oft gehostet) · `Hosting:` (Beitritte über IPv4
+  und IPv6, UPnP) · `Room:` (höchstens n im Raum, Nachrichten gesendet/empfangen, Host-Migrationen,
+  Verbindungsverluste) · `Duration:` (Dauer, wie das Programm endete, Antworten des Listen-Servers).
+  Dann `Events (seconds since the start):` mit den Log-Zeilen. Bei sehr langen Läufen bleiben
+  Anfang und Ende (höchstens 15 000 Zeichen).
+- **Datei** `netchat-report.txt` neben der EXE (ist der Ordner schreibgeschützt: Temp-Ordner),
+  während des Laufs alle 30 s neu geschrieben; daneben `netchat-report.unsent`, solange der
+  Bericht weder gesendet noch abgelehnt ist. So hinterlässt auch ein hart beendetes Programm
+  einen Bericht („still running when saved; the program did not end normally“).
+- **Am Ende** (Esc): „Danke fürs Testen!“, die fünf Zeilen, „Enter: Bericht anonym an
+  bltznxt.com senden · Esc: nicht senden“. Senden mit `NetGameReport`; danach „Danke!“, sonst
+  „Senden hat nicht geklappt“ mit dem Pfad der Datei. Esc löscht nur die Marke, die Datei bleibt.
+- **Nachreichen**: Liegt beim Start eine Marke, zeigt Netchat „Bericht vom letzten Mal“ mit der
+  Zusammenfassung und fragt ebenso.
+- **Laufzeit**: neuer Befehl `NetGameReport(text$)` (Entscheidung 10): `POST a=report&app=&v=&text=`
+  an den eingestellten Listen-Server, wartet höchstens 10 s, 1 bei `ok`, sonst 0 und der Grund
+  auf stderr; höchstens 16 KB. Das Log vermerkt „report: sent“ / „report: not sent (…)“.
+- **`listserver.js`** (Entscheidung 11): `a=report` mit `--reports <datei>`, Block mit Trennzeile,
+  Tag, App und Protokoll, ohne IP und Uhrzeit; 16 KB, 5 je IP und Stunde, `err full` ab 5 MB,
+  Steuerzeichen außer Zeilenumbruch und Tab entfernt. Der Rumpf einer Anfrage darf dafür 64 KB
+  haben (vorher 4 KB).
+
+**Prüfstand**: Fall `tests/net/netchat_report` (127.0.0.1 und ::1, grün): Anna und Bert chatten und
+senden ihre Berichte; Kai schreibt jede Sekunde mit und wird hart beendet, ein zweites Programm
+mit demselben Namen reicht den Bericht beim Start nach. Ein Prüfprogramm liest `reports.log`:
+drei Berichte mit Zusammenfassung und Ereignissen, einer davon „still running“, und keine
+Adresse (`127.0.0.1`, `::1`, Port des Listen-Servers), kein Name, kein Chat-Text.
+
+Noch nicht mit Fenster geprüft: die beiden Fragebildschirme (Ende, Nachreichen) und „Danke!“ /
+„Senden hat nicht geklappt“. Der Ablauf dahinter ist derselbe wie im Selbsttest.
+
+## Stand C5 und C6 (2026-11-20, vorbereitet, nicht abgeschlossen)
+
+**C5** – `games.php` kann `a=report` wie `listserver.js`: Anhängen an `reports.log` daneben
+(`REPORTS_FILE`, `''` schaltet ab), Block mit Trennzeile, Tag (UTC), App und Protokoll, ohne IP
+und Uhrzeit; 16 KB, 5 je IP und Stunde (Tabelle `report_hits`, Einträge nach einer Stunde
+gelöscht), `err full` ab 5 MB, Steuerzeichen außer Zeilenumbruch und Tab entfernt, kein gültiges
+UTF-8 → Bytes über 127 als `?`. `.htaccess` sperrt jetzt auch `*.log`. **Offen:** Auf diesem
+Rechner gibt es kein PHP, also ist `games.php` ungeprüft. Der Nutzer lädt `games.php` und
+`.htaccess` nach `bltznxt.com/live/` hoch; danach von Hand:
+`curl -d "a=report&app=netchat&v=3&text=test" https://bltznxt.com/live/games.php` → `ok`,
+`curl https://bltznxt.com/live/reports.log` → 403, sechster Bericht in einer Stunde → `err busy`.
+
+**C6** – vorbereitet: `LIESMICH.txt` und `README.txt` (Ablauf, SmartScreen, Firewall, was
+übertragen wird, Grenzen), `paket.sh` baut `dist/netchat-test-1/netchat.zip` mit
+`netchat.exe`, den beiden SDL-DLLs, den Texten (CRLF) und `netchat.zip.sha256`, nur lokal.
+**Offen:** die Bilder `smartscreen.png` und `firewall.png` (müssen auf einem Rechner entstehen,
+der die EXE zum ersten Mal sieht), das Themenbild vom Nutzer (Entscheidung 7), der Name für die
+Ankündigung (Entscheidung 1), der Versuch auf einem frischen Windows-Konto, das Release
+`netchat-test-1` (legt der Nutzer an) und das Wachhalten des Rechners (Entscheidung 9).

@@ -1,4 +1,5 @@
-# Die Datenbank enthaelt IP-Adressen: nicht ausliefern.
-<FilesMatch "\.(sqlite|sqlite-journal|sqlite-wal)$">
+# Die Datenbank enthaelt IP-Adressen, die Berichte (reports.log) gehen nur an
+# den Betreiber: beides nicht ausliefern.
+<FilesMatch "\.(sqlite|sqlite-journal|sqlite-wal|log)$">
     Require all denied
 </FilesMatch>

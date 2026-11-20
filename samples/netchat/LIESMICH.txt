@@ -1,0 +1,67 @@
+Netchat – der Netzwerk-Test von BLTZNXT
+========================================
+
+Netchat ist ein kleiner Chat mit nur einem Raum. Wer das Programm startet,
+landet im selben Raum wie alle anderen Tester. So prüfen wir, ob sich Rechner
+an ganz verschiedenen Internetanschlüssen erreichen: mit und ohne IPv6, hinter
+Routern aller Art und hinter Carrier-NAT (DS-Lite, Mobilfunk). Das kommt dem
+Network-Update von BLTZNXT zugute, einer freien Programmiersprache für Spiele:
+https://github.com/Farbfinsternis/bltznxt
+
+
+So geht's
+---------
+
+1. ZIP auspacken (nicht direkt aus dem ZIP starten).
+2. netchat.exe doppelklicken.
+3. Einen Namen eintippen oder den Vorschlag lassen, Enter.
+4. Chatten: tippen, Enter sendet. Esc beendet.
+5. Zum Schluss zeigt Netchat einen kurzen Bericht und fragt, ob er anonym an
+   bltznxt.com gehen darf: Enter sendet, Esc nicht.
+
+Auch wer niemanden trifft, hilft: "allein, niemand erreichbar" ist ein
+Messergebnis.
+
+
+Windows fragt womöglich zweimal
+-------------------------------
+
+SmartScreen: "Der Computer wurde durch Windows geschützt". Netchat ist nicht
+signiert, ein Zertifikat dafür kostet Geld. Auf "Weitere Informationen"
+klicken, dann auf "Trotzdem ausführen". (Bild: smartscreen.png)
+
+Windows-Firewall: "Zugriff zulassen?" Mit "Zugriff zulassen" können andere
+Tester deinem Raum beitreten. Wer ablehnt, kann trotzdem anderen Räumen
+beitreten, nur nicht selbst Gastgeber sein; auch das steht im Bericht.
+(Bild: firewall.png)
+
+Manche Virenscanner melden selbstgebaute Programme fälschlich. Die Prüfsumme
+steht in netchat.zip.sha256 neben dem Download.
+
+
+Was übertragen wird
+-------------------
+
+- Damit andere den Raum finden, meldet sich Netchat bei bltznxt.com an. Der
+  Server und die anderen Teilnehmer sehen dabei deine öffentliche IP-Adresse,
+  wie bei jedem Online-Spiel.
+- Deine Nachrichten und dein Name gehen an die anderen im Raum.
+- Der Bericht am Ende enthält nur Zahlen und Verbindungsarten ("IPv6 global",
+  "IPv4 privat"), keine Adressen, keine Namen, keine Chat-Texte. Er geht nur
+  nach Enter an bltznxt.com; der Server speichert dazu weder deine IP-Adresse
+  noch die Uhrzeit. Er liegt außerdem als netchat-report.txt neben dem
+  Programm – du kannst ihn lesen, bevor du ihn sendest, oder ihn im
+  BLTZNXT-Discord posten.
+
+
+Gut zu wissen
+-------------
+
+- Nachrichten haben höchstens 200 Zeichen, eine pro Sekunde.
+- Wer stört: Klick auf seinen Namen rechts, dann siehst du seine Nachrichten
+  nicht mehr (nur bei dir). Noch ein Klick hebt das auf.
+- Wurde Netchat ohne Bericht beendet (Absturz, Fenster geschlossen), bietet es
+  den Bericht beim nächsten Start an.
+- Der Test läuft eine Weile. Ist er vorbei, sagt Netchat das beim Start.
+
+Voraussetzungen: Windows 10 oder 11, 64 Bit, OpenGL 3.3.

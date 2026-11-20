@@ -16,8 +16,10 @@ Two implementations of the same interface:
 
 Upload `games.php` and `.htaccess` into a folder PHP may write to, then set
 `NetGameServer "https://example.org/folder/games.php"` in the game (or `server = …` in the
-game's `.net` file). The `.htaccess` keeps the database, which holds IP addresses, from being
-downloaded on Apache; on other web servers block `*.sqlite` yourself.
+game's `.net` file). The `.htaccess` keeps the database, which holds IP addresses, and the
+report file `reports.log` from being
+downloaded on Apache; on other web servers block `*.sqlite` and `*.log` yourself. Fetch
+`reports.log` by FTP; set `REPORTS_FILE` to `''` in `games.php` to switch reports off.
 
 ## listserver.js
 
@@ -27,7 +29,9 @@ node listserver.js --port 8080 [--host 0.0.0.0] [--trust-proxy] [--quiet]
 
 `--trust-proxy` takes the client address from `X-Forwarded-For`; use it only behind your own
 reverse proxy. `--host ::` listens on IPv6 as well. `--allow-local-ip6` is for the test suite
-only: it accepts non-global `ip6` addresses such as `::1`.
+only: it accepts non-global `ip6` addresses such as `::1`. `--reports <file>` switches on `a=report`
+(see below) and appends the reports to that file; `--gone` answers every request with 404, for
+testing how a program notices that the list server was taken down.
 
 ## Interface
 
@@ -41,6 +45,7 @@ One URL, plain-text answers, one line per game.
 | `POST a=bye` | `key` | `ok` |
 | `POST a=knock` | `app`, `token`, `ip6`, `port` | `ok` or `err <reason>` |
 | `POST a=knocks` | `key` | `ok`, then per knock `ip6<TAB>port`; or `err gone` |
+| `POST a=report` | `app`, `v`, `text` | `ok` or `err <reason>` (`games.php`: `reports.log` next to it; `listserver.js`: with `--reports` only) |
 
 The server takes the host's IP address from the request, so a host behind a router is listed
 with its public address. `ip` is the IPv4 address, `ip6` the IPv6 address; either may be empty.
@@ -60,3 +65,12 @@ game, and asking clears them.
 Limits against abuse: names and IDs up to 64 characters, at most 8 games per IP address, at
 most 60 requests per IP address and minute. A knock makes a host send three small packets to
 the given address, so knocks only take global IPv6 addresses.
+
+Reports (`a=report`, sent by `NetGameReport`) are for public tests such as Netchat
+([samples/netchat/](../samples/netchat/)): a program sends an anonymous text, and the server
+appends it to its report file with a separator line that names the day (no time), the `app` and
+the protocol. It stores neither the sender's IP address nor the time; the address is only kept
+for a while for the request limit, as with every request. Control characters other than line
+feed and tab are removed. Limits: 16 KB per report, 5 reports per IP address and hour, and once
+the file is larger than 5 MB the answer is `err full`. The server does not check what the text
+says; keeping addresses and names out of it is the job of the program that sends it.
