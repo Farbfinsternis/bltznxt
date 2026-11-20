@@ -72,7 +72,7 @@ macht der Nutzer, oder Claude nennt den Befehl.
   - **Absturzmeldung:** Signal-Handler (SIGFPE/SEGV/BUS/ILL) auf eigenem Stapel; „Integer
     divide by zero“, „Memory access violation“, „Stack overflow!“, gepufferte Ausgabe bleibt.
   - **SystemProperty:** appdir (`/proc/self/exe`, mit `/`), tempdir (`$TMPDIR` oder `/tmp/`),
-    apphwnd/apphinstance „0“; os leer wie im Original nach Windows 7.
+    apphwnd/apphinstance „0“; os leer wie im Original nach Windows 7; language (BLTZNXT-Erweiterung, 2026-11-20) aus `LC_ALL`/`LC_MESSAGES`/`LANG`, leer bei „C“/„POSIX“.
   - **WaitKey ohne Fenster:** hing; jetzt eine Taste vom Terminal (termios, ohne Echo),
     Enter 13, Backspace 8, Pfeiltasten-Folgen zählen nicht.
   - **Notify/Confirm/Proceed und Schließen-Rückfrage (AppTitle, BUG-210):** SDL-Dialoge statt

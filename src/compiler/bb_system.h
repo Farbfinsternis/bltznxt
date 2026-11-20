@@ -304,6 +304,33 @@ inline bbString bb_SystemProperty(const bbString &prop) {
     return d;
   };
   if (t == "cpu") return "Intel";
+  // "language": Sprache der Oberflaeche als ISO-639-1-Kuerzel ("de", "en"),
+  // eine BlitzNext-Erweiterung (Netchat, samples/netchat/KONZEPT.md). Windows:
+  // GetUserDefaultUILanguage; Linux: LC_ALL, LC_MESSAGES, LANG. Leer, wenn
+  // nichts bekannt ist (Linux "C"/"POSIX").
+  if (t == "language") {
+    bbString r;
+#ifdef _WIN32
+    wchar_t wname[LOCALE_NAME_MAX_LENGTH] = {};
+    if (LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), wname,
+                         LOCALE_NAME_MAX_LENGTH, 0) <= 0)
+      return "";
+    for (int i = 0; wname[i] >= L'A' && wname[i] <= L'z'; ++i)
+      r += static_cast<char>(std::tolower(static_cast<int>(wname[i])));
+#else
+    const char *v = nullptr;
+    for (const char *k : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+      v = std::getenv(k);
+      if (v && *v) break;
+      v = nullptr;
+    }
+    if (!v) return "";
+    for (int i = 0; std::isalpha(static_cast<unsigned char>(v[i])); ++i)
+      r += static_cast<char>(std::tolower(static_cast<unsigned char>(v[i])));
+    if (r == "c" || r == "posix") return "";
+#endif
+    return r;
+  }
   if (t == "direct3d7" || t == "direct3ddevice7" || t == "directdraw7" ||
       t == "directinput7")
     return "0";

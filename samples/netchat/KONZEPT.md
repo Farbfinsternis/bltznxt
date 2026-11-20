@@ -1,6 +1,7 @@
 # Test-Chat für das Network-Update – Konzept
 
-Stand: 2026-11-17 · Entscheidungen 1–7 vom Nutzer getroffen (Abschnitt „Entscheidungen“).
+Stand: 2026-11-20 · Entscheidungen 1–9 vom Nutzer getroffen (Abschnitt „Entscheidungen“),
+C1–C3 fertig (Programm `netchat.bb`).
 Arbeitstitel: **Netchat**.
 
 Zeichen: **✔ entschieden** · **◇ Vorschlag** · **? offen**
@@ -66,7 +67,8 @@ Rechner und lässt ihn laufen, solange der Test dauert. Dann hostet ein Rechner 
 Carrier-NAT – genau der Fall aus 6.7 –, kein Tester ist allein, und jeder Beitritt über IPv6
 nach Klopfen ist der gesuchte Beweis.
 
-Damit der Host-Rechner tagelang durchhält, ◇ hält Netchat als Host den Rechner wach
+Damit der Host-Rechner tagelang durchhält, ◇ hält Netchat als Host den Rechner wach (✔ Entscheidung 9:
+kommt erst mit C6/C7, braucht einen neuen Laufzeitbefehl)
 (Energiesparen aus, solange es läuft; Bildschirm darf aus) und erholt sich selbst: Verliert der
 Host die Anmeldung beim Listen-Server, meldet er sich neu an (das tut die Laufzeit schon).
 Startet der Rechner neu, übernimmt ein Tester per Host-Migration; startet der Nutzer Netchat
@@ -137,8 +139,9 @@ keine Farbe als einzige Information (Status auch als Text). Alles mit der Tastat
 Enter sendet, Esc beendet. Maus nur zum Scrollen.
 
 Sprache ✔ (Entscheidung 5): Deutsch und Englisch nach Systemsprache, Bericht immer englisch,
-damit er überall lesbar ist. ◇ Die Systemsprache liefert Windows über `GetUserDefaultUILanguage`
-(per `CallDLL` oder einer kleinen Laufzeitfunktion, noch zu klären).
+damit er überall lesbar ist. ✔ Die Systemsprache liefert `SystemProperty("language")` (Entscheidung 8,
+2026-11-20): `"de"`, `"en"` …, unter Windows aus `GetUserDefaultUILanguage`, unter Linux aus
+`LC_ALL`/`LC_MESSAGES`/`LANG`. `CallDLL` ist in BLTZNXT nur ein Stub, daher kein Aufruf per DLL.
 
 ## Missbrauch
 
@@ -200,7 +203,7 @@ haben und welche Fälle scheiterten. Was dabei auffällt, wird als BUG-Eintrag i
 |---|---|---|
 | C1 ✅ | Diagnose-Log in der Laufzeit (`log =`, `BLTZNXT_NET_LOG`, Befehl `NetGameLog`), Adressklassen, keine Adressen im Text; Befehl `NetGameServerStatus()` – **erledigt 2026-11-17**, Fall `tests/net/netlog` | Test in `tests/net/` liest das Log eines Falls und findet die Ereignisse, aber keine Adresse |
 | C2 ✅ | Prüfstand gegen kaputte Pakete | Fall, der zufällige und zu große Pakete an Host und Client schickt; beide laufen weiter – **erledigt 2026-11-17**: `tests/net/fuzz.js` und Fall `fuzz` (rund 70 000 Pakete an den Host, 30 000 an den Client, über 127.0.0.1 und ::1, Startwerte 1–3 grün); dazu Grenzen in `bb_net.h` gegen Speicherüberlauf (Empfangsfenster 4096, Nachricht 16 MB, 32 halbe unzuverlässige Nachrichten, 64 Programme, 4096 Spieler, 256 Funde, Name 1024 Byte, Warteschlange 64 MB), beim Host Spielerkennung passend zum Absender; zu weit vorausliegende Pakete werden nicht mehr bestätigt, und der Sender bleibt im Empfangsfenster (sonst scheiterte `reliable` bei 20 % Verlust) |
-| C3 | Netchat: Startbildschirm, Raumlogik, Chat, Teilnehmer, Status | Zwei bis drei Programme über 127.0.0.1 und ::1 im Prüfstand; von Hand mit Tastatur bedienbar |
+| C3 ✅ | Netchat: Startbildschirm, Raumlogik, Chat, Teilnehmer, Status | Zwei bis drei Programme über 127.0.0.1 und ::1 im Prüfstand; von Hand mit Tastatur bedienbar – **erledigt 2026-11-20**, siehe „Stand C3“ |
 | C4 | Bericht: Zusammenfassung + Ereignisse, Datei neben der EXE, Frage am Ende, Senden, Nachreichen beim nächsten Start | Bericht eines Laufs enthält keine Adresse, keinen Namen, keinen Chat-Text |
 | C5 | Listen-Server: `a=report` in `games.php` und `listserver.js`, `.htaccess` sperrt `*.log` | Test gegen `listserver.js` (Bericht kommt an, ohne IP; Grenzen); `games.php` auf bltznxt.com per curl |
 | C6 | Paket: ZIP, LIESMICH/README mit Bildern, `.sha256`, Release `netchat-test-1` | Auf einem frischen Windows-Konto: Doppelklick bis Chat ohne weitere Hilfe |
@@ -217,3 +220,47 @@ haben und welche Fälle scheiterten. Was dabei auffällt, wird als BUG-Eintrag i
 | 5 | Sprache der Oberfläche | ✔ Deutsch/Englisch nach Systemsprache, Bericht englisch |
 | 6 | Räume zusammenführen (allein → alle 60 s neu suchen)? | ✔ Ja |
 | 7 | Theming wie bei Releases (Bild vom Nutzer)? | ✔ Ja |
+| 8 | Systemsprache (2026-11-20) | ✔ `SystemProperty("language")` erweitern, kein neuer Befehl |
+| 9 | Rechner wachhalten als Host (2026-11-20) | ✔ Später, mit C6/C7 |
+
+## Stand C3 (2026-11-20)
+
+Programm: [netchat.bb](netchat.bb), ein Fenster 1024×640.
+
+- **Startbildschirm**: Zweck, Datenschutz (ein Absatz, kündigt den anonymen Bericht an),
+  Hinweis auf die Grenzen, Name mit Vorschlag `Tester-NNNN` (der erste Tastendruck ersetzt ihn;
+  nur Buchstaben, Ziffern, `-`, `_`, bis 16 Zeichen). Enter startet, Esc beendet.
+- **Raumlogik** wie oben: `FindNetGames` (1,5 s), nur Räume, deren Name mit „Netchat “ beginnt,
+  größter zuerst, bei Gleichstand die kleinere Kennung; sonst `HostNetGame "Netchat <Kennung>"`
+  (Kennung zufällig). Zusammenführen: Ein Host, der allein ist, sucht alle 60 s und wechselt in
+  einen Raum mit mehr als einer Person oder in einen Ein-Personen-Raum mit kleinerer Kennung
+  (so wechselt von zweien genau einer); klappt der Beitritt nicht, hostet er wieder.
+  Verbindung verloren (200): neu suchen.
+- **Testende**: Liefert `NetGameServerStatus()` nach der Suche 404, zeigt Netchat „Der Test ist
+  beendet – danke fürs Mitmachen!“ und eröffnet keinen Raum. Bei 0 (keine Antwort) hostet es
+  trotzdem (im LAN geht es) und sagt im Verlauf und in der Statuszeile „bltznxt.com nicht
+  erreichbar“.
+- **Chat**: Verlauf mit Umbruch, Mausrad und Bild auf/ab scrollen; eigene Nachrichten hellblau,
+  Hinweise grau, Warnungen orange, dazu immer der Text. Eingabe bis 200 Zeichen mit Zähler,
+  höchstens eine Nachricht je Sekunde (sonst bleibt der Text stehen, Hinweis unten rechts).
+  Fremde Namen und Texte werden bereinigt (Steuerzeichen raus, 200 bzw. 16 Zeichen, fremde
+  Zeichen im Namen als `?`), weil ein verändertes Programm beliebige Bytes schicken kann.
+- **Teilnehmer** rechts mit Anzahl; Klick auf einen Namen ignoriert ihn (nur auf diesem Rechner),
+  noch ein Klick hebt es auf.
+- **Statuszeile**: „Du bist Host – n im Raum“ / „Verbunden – n im Raum“, „– warte auf andere“,
+  „– bltznxt.com nicht erreichbar“; während der Suche ein eigener Bildschirm „Suche Raum …“.
+- Sprache: Deutsch bei `SystemProperty("language") = "de"`, sonst Englisch.
+- Umlaute stehen als `Chr(…)` im Quelltext, damit die Datei reines ASCII bleibt.
+
+**Selbsttest** ohne Fenster: `NETCHAT_AUTO=<Name>` (Schalter im Kopf von `netchat.bb`). Drei Fälle
+in `tests/net/`, je über 127.0.0.1 und ::1, alle grün:
+
+| Fall | Was er zeigt |
+|---|---|
+| `netchat` | Drei Programme über `listserver.js`: der erste hostet, die anderen finden den Raum über den Listen-Server und treten bei; jeder sieht die Nachrichten der anderen, Bert ignoriert Carl, Annas zweite Nachricht hält die Grenze 1/s zurück |
+| `netchat_merge` | Zwei Programme starten gleichzeitig, beide hosten (eigene Ports); nach 3 s wechselt „Bert“ in Annas Raum (im Protokoll des Listen-Servers: zwei `host`, dann `bye` und `knock`), danach chatten beide |
+| `netchat_over` | `listserver.js --gone` antwortet 404: Netchat meldet „test over“ |
+
+Noch offen aus C3: Die Oberfläche ist übersetzt, aber noch nicht mit Fenster von Hand
+geprüft (Lauf mit Fokuswechsel, dafür vorher fragen). Das Bild für den Startbildschirm kommt vom
+Nutzer (Entscheidung 7). Das Diagnose-Log (`NetGameLog`) schaltet erst C4 ein, zusammen mit dem Bericht.

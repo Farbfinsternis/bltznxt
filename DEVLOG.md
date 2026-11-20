@@ -1,5 +1,31 @@
 # BlitzNext Developer Log
 
+## 2026-11-20 — Netchat, the public test chat (package C3)
+
+The test chat for the Network Update has its program now: `samples/netchat/netchat.bb`. One
+room for everyone: it searches the LAN and the list server on bltznxt.com, joins the biggest
+Netchat room it can reach, and hosts one itself when none answers. A host that sits alone looks
+again every 60 s and moves to a bigger room, or, of two one-person rooms, the one with the
+smaller random ID moves, so the testers end up together. When bltznxt.com answers 404
+(`NetGameServerStatus()`), the test is over and Netchat says so instead of opening a room.
+
+The window has a start screen (what the test is, what is transmitted, a suggested name), the
+chat with scrolling, the list of people in the room (click a name to ignore it on this
+computer), an input line and a status line that says in words whether this program hosts,
+how many are in the room and whether bltznxt.com answered. Messages are limited to 200
+characters and one per second; names and texts from other programs are cleaned, since a changed
+program could send anything. German or English after the system language.
+
+For that, `SystemProperty("language")` returns the language of the user interface as a
+two-letter code (`"de"`, `"en"`), from `GetUserDefaultUILanguage` on Windows and from
+`LC_ALL`/`LC_MESSAGES`/`LANG` on Linux; a BlitzNext extension, as `CallDLL` is only a stub.
+
+`NETCHAT_AUTO=<name>` runs the program without a window for the test suite. Three new cases in
+`tests/net/`, each over 127.0.0.1 and ::1: three programs that meet through `listserver.js`
+and chat (with ignoring and the rate limit), two programs that both host and are merged, and
+the end of the test (`listserver.js --gone` answers 404). The report (C4) and sending it to
+bltznxt.com (C5) come next.
+
 ## 2026-11-20 — v0.7.2: The Linux Update
 
 BlitzNext runs on Linux: compiler, runtime and IDE, with a ready-made package next to the

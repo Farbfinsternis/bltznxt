@@ -17,3 +17,6 @@ Print "<" + SystemProperty("gibtsnicht") + ">"
 Print "<" + SystemProperty("direct3d7") + ">"
 Graphics 100,100,0,2
 Print SystemProperty("apphwnd") <> "0"
+; BlitzNext-Erweiterung "language" (Netchat): zwei kleine Buchstaben wie "de"
+lang$ = SystemProperty("Language")
+Print Len(lang) >= 2 And Len(lang) <= 3 And lang = Lower(lang)

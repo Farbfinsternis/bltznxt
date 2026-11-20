@@ -1,0 +1,3 @@
+server 0 28802 --gone
+start a 500 BLTZNXT_NET_SERVER=http://127.0.0.1:28802/games BLTZNXT_NET_UPNP=0 BLTZNXT_NET_LAN=0 NETCHAT_AUTO=Anna
+timeout 20

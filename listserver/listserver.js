@@ -11,6 +11,7 @@
 //
 //   node listserver.js --port 8080
 //   node listserver.js --host 127.0.0.1 --port 28790 --lifetime 30     (Tests)
+//   node listserver.js ... --gone      (Tests: jede Anfrage 404, wie ein umbenanntes games.php)
 //
 // Schnittstelle, eine URL, Antwort Text (UTF-8, eine Zeile je Spiel):
 //
@@ -46,7 +47,7 @@ const RATE = 60;            // Anfragen je IP und Minute
 const KNOCK_TTL = 30 * 1000; // so lange wartet ein Klopfer auf die Abfrage des Hosts
 const MAX_KNOCKS = 16;      // offene Klopfer je Spiel
 
-const opt = { host: '0.0.0.0', port: 8080, lifetime: 0, trustProxy: false, quiet: false, localIp6: false };
+const opt = { host: '0.0.0.0', port: 8080, lifetime: 0, trustProxy: false, quiet: false, localIp6: false, gone: false };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (a === '--host') opt.host = process.argv[++i];
@@ -55,6 +56,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === '--trust-proxy') opt.trustProxy = true;
   else if (a === '--quiet') opt.quiet = true;
   else if (a === '--allow-local-ip6') opt.localIp6 = true;   // nur Tests: ip6= auch ::1 und LAN
+  else if (a === '--gone') opt.gone = true;                  // nur Tests: Netchat erkennt das Testende
   else { console.error('unknown option ' + a); process.exit(2); }
 }
 
@@ -162,6 +164,7 @@ const server = http.createServer((req, res) => {
     let ip = req.socket.remoteAddress || '';
     if (opt.trustProxy && req.headers['x-forwarded-for']) ip = req.headers['x-forwarded-for'].split(',')[0].trim();
     ip = ip.replace(/^::ffff:/, '');
+    if (opt.gone) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not Found'); return; }
     const text = handle(ip, p);
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(text) });
     res.end(text);
