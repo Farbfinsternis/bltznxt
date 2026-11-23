@@ -27,11 +27,10 @@ Windows may ask twice
 
 SmartScreen: "Windows protected your PC". Netchat is not signed; a
 certificate for that costs money. Click "More info", then "Run anyway".
-(Picture: smartscreen.png)
 
 Windows Firewall: "Allow access?" With "Allow access" other testers can join
 your room. If you refuse, you can still join other rooms, just not host one;
-the report notes that too. (Picture: firewall.png)
+the report notes that too.
 
 Some virus scanners wrongly flag self-made programs. The checksum is in
 netchat.zip.sha256 next to the download.

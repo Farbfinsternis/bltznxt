@@ -28,12 +28,11 @@ Windows fragt womöglich zweimal
 
 SmartScreen: "Der Computer wurde durch Windows geschützt". Netchat ist nicht
 signiert, ein Zertifikat dafür kostet Geld. Auf "Weitere Informationen"
-klicken, dann auf "Trotzdem ausführen". (Bild: smartscreen.png)
+klicken, dann auf "Trotzdem ausführen".
 
 Windows-Firewall: "Zugriff zulassen?" Mit "Zugriff zulassen" können andere
 Tester deinem Raum beitreten. Wer ablehnt, kann trotzdem anderen Räumen
 beitreten, nur nicht selbst Gastgeber sein; auch das steht im Bericht.
-(Bild: firewall.png)
 
 Manche Virenscanner melden selbstgebaute Programme fälschlich. Die Prüfsumme
 steht in netchat.zip.sha256 neben dem Download.

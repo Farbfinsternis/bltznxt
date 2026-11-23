@@ -26,8 +26,8 @@ keine Installation, keine Einstellung, kein Konto, keine Frage, die man verstehe
 ## Ablauf für den Tester
 
 1. ZIP herunterladen, auspacken, `netchat.exe` doppelklicken.
-2. Windows fragt womöglich zweimal (siehe „Hürden, die bleiben“). Die Anleitung zeigt beides mit
-   Bild.
+2. Windows fragt womöglich zweimal (siehe „Hürden, die bleiben“). Die Anleitung nennt beides kurz;
+   die Tester kennen die Meldungen (Nutzer 2026-11-23, keine Bilder).
 3. Ein kurzer Startbildschirm: was der Test ist, was übertragen wird (Datenschutz, ein Absatz),
    ein vorgeschlagener Name (zufällig, etwa „Tester-4821“), den man ändern kann. Enter startet.
 4. Der Chat: oben die Nachrichten, rechts die Teilnehmer, unten die Eingabezeile, ganz unten eine
@@ -162,7 +162,7 @@ großen Paketen beschießen (Prüfstand), damit ein fremdes Paket kein Programm 
 
 - **SmartScreen**: Windows warnt vor einer unsignierten EXE („Der Computer wurde durch Windows
   geschützt“ → „Weitere Informationen“ → „Trotzdem ausführen“). Lässt sich nur mit einem
-  Code-Signatur-Zertifikat vermeiden. Die Anleitung zeigt es mit Bild.
+  Code-Signatur-Zertifikat vermeiden. Die Anleitung nennt es in zwei Sätzen.
 - **Windows-Firewall**: Beim ersten Start fragt Windows, ob das Programm Verbindungen annehmen
   darf. Wer ablehnt, kann trotzdem beitreten, nur nicht hosten – der Bericht vermerkt, dass der
   Spielport von außen nicht ankam.
@@ -171,11 +171,11 @@ großen Paketen beschießen (Prüfstand), damit ein fremdes Paket kein Programm 
 
 ## Verteilung
 
-◇ ZIP mit `netchat.exe`, `LIESMICH.txt` (Deutsch) und `README.txt` (Englisch), je mit den zwei
-Bildern zu SmartScreen und Firewall. ✔ **Download nur von bltznxt.com, nicht über GitHub**
+◇ ZIP mit `netchat.exe`, den SDL-DLLs, `LIESMICH.txt` (Deutsch) und `README.txt` (Englisch),
+ohne Bilder: SmartScreen und Firewall kennen die Tester (Nutzer 2026-11-23). ✔ **Download nur von bltznxt.com, nicht über GitHub**
 (Nutzer 2026-11-23): Der Nutzer lädt `netchat.zip` und `netchat.zip.sha256` auf seinen
-Webspace hoch, der Link steht im Discord und auf der Website. Ein Bild für den Startbildschirm
-kommt vom Nutzer (Entscheidung 7, wie beim Release-Theming).
+Webspace hoch, der Link steht im Discord und auf der Website. Kein Themenbild
+(Nutzer 2026-11-23, ändert Entscheidung 7).
 
 ## Testzeit ✔
 
@@ -207,7 +207,7 @@ haben und welche Fälle scheiterten. Was dabei auffällt, wird als BUG-Eintrag i
 | C3 ✅ | Netchat: Startbildschirm, Raumlogik, Chat, Teilnehmer, Status | Zwei bis drei Programme über 127.0.0.1 und ::1 im Prüfstand; von Hand mit Tastatur bedienbar – **erledigt 2026-11-20**, siehe „Stand C3“ |
 | C4 ✅ | Bericht: Zusammenfassung + Ereignisse, Datei neben der EXE, Frage am Ende, Senden, Nachreichen beim nächsten Start | Bericht eines Laufs enthält keine Adresse, keinen Namen, keinen Chat-Text – **erledigt 2026-11-20**, siehe „Stand C4“ |
 | C5 | Listen-Server: `a=report` in `games.php` (`listserver.js` schon mit C4, Entscheidung 11), `.htaccess` sperrt `*.log` | Test gegen `listserver.js` (Bericht kommt an, ohne IP; Grenzen); `games.php` auf bltznxt.com per curl |
-| C6 | Paket: ZIP, LIESMICH/README mit Bildern, `.sha256`, Download auf bltznxt.com (nicht GitHub) | Auf einem frischen Windows-Konto: Doppelklick bis Chat ohne weitere Hilfe |
+| C6 | Paket: ZIP, LIESMICH/README, `.sha256`, Download auf bltznxt.com (nicht GitHub) | Auf einem frischen Windows-Konto: Doppelklick bis Chat ohne weitere Hilfe |
 | C7 | Test starten (Nutzer hostet), laufen lassen, `games.php` umbenennen, Berichte auswerten in NETWORK.md, 6.7 abhaken | Siehe „Wann 6.7 als erledigt gilt“ |
 
 ## Entscheidungen (vom Nutzer 2026-11-17)
@@ -220,7 +220,7 @@ haben und welche Fälle scheiterten. Was dabei auffällt, wird als BUG-Eintrag i
 | 4 | Testzeit | ✔ Läuft, bis der Nutzer `games.php` umbenennt; der Nutzer startet den Test und lässt seinen Rechner laufen |
 | 5 | Sprache der Oberfläche | ✔ Deutsch/Englisch nach Systemsprache, Bericht englisch |
 | 6 | Räume zusammenführen (allein → alle 60 s neu suchen)? | ✔ Ja |
-| 7 | Theming wie bei Releases (Bild vom Nutzer)? | ✔ Ja |
+| 7 | Theming wie bei Releases (Bild vom Nutzer)? | ✔ ~~Ja~~ Nein, kein Themenbild (geändert 2026-11-23) |
 | 8 | Systemsprache (2026-11-20) | ✔ `SystemProperty("language")` erweitern, kein neuer Befehl |
 | 9 | Rechner wachhalten als Host (2026-11-20) | ✔ Später, mit C6/C7 |
 | 10 | Wie sendet Netchat? (2026-11-20) | ✔ Neuer Befehl `NetGameReport(text$)`: `a=report` an den eingestellten Listen-Server, 1 bei `ok` |
@@ -270,7 +270,7 @@ und Statuszeile, lange Nachricht mit Umlauten umbrochen und beim anderen unverä
 Grenze 1/s (Hinweis, Text bleibt stehen), Klick ignoriert und hebt wieder auf, Host-Migration
 zum Fenster („du bist jetzt Host“), Esc beendet ohne Meldung auf stderr.
 
-Noch offen: Das Bild für den Startbildschirm kommt vom Nutzer (Entscheidung 7). Das Diagnose-Log (`NetGameLog`) schaltet erst C4 ein, zusammen mit dem Bericht.
+Das Diagnose-Log (`NetGameLog`) schaltet erst C4 ein, zusammen mit dem Bericht.
 
 ## Stand C4 (2026-11-20)
 
@@ -339,7 +339,6 @@ Testblöcke „curl-test 1–5“, die der Nutzer vor dem Test löschen kann.
 **C6** – vorbereitet: `LIESMICH.txt` und `README.txt` (Ablauf, SmartScreen, Firewall, was
 übertragen wird, Grenzen), `paket.sh` baut `dist/netchat-test-1/netchat.zip` mit
 `netchat.exe`, den beiden SDL-DLLs, den Texten (CRLF) und `netchat.zip.sha256`, nur lokal.
-**Offen:** die Bilder `smartscreen.png` und `firewall.png` (müssen auf einem Rechner entstehen,
-der die EXE zum ersten Mal sieht), das Themenbild vom Nutzer (Entscheidung 7), der Name für die
+Bilder und Themenbild entfallen (Nutzer 2026-11-23). **Offen:** der Name für die
 Ankündigung (Entscheidung 1), der Versuch auf einem frischen Windows-Konto, das Hochladen nach
 bltznxt.com (macht der Nutzer, nicht GitHub) und das Wachhalten des Rechners (Entscheidung 9).
