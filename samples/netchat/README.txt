@@ -6,7 +6,7 @@ the same room as all other testers. This checks whether computers on very
 different internet connections can reach each other: with and without IPv6,
 behind all kinds of routers and behind carrier-grade NAT (DS-Lite, mobile
 networks). It helps the network update of BLTZNXT, a free programming
-language for games: https://github.com/Farbfinsternis/bltznxt
+language for games: https://bltznxt.com
 
 
 How it works

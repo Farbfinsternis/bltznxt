@@ -6,7 +6,7 @@ landet im selben Raum wie alle anderen Tester. So prüfen wir, ob sich Rechner
 an ganz verschiedenen Internetanschlüssen erreichen: mit und ohne IPv6, hinter
 Routern aller Art und hinter Carrier-NAT (DS-Lite, Mobilfunk). Das kommt dem
 Network-Update von BLTZNXT zugute, einer freien Programmiersprache für Spiele:
-https://github.com/Farbfinsternis/bltznxt
+https://bltznxt.com
 
 
 So geht's

@@ -3,7 +3,8 @@
 #   dist/netchat-test-1/netchat.zip und netchat.zip.sha256
 # Inhalt: netchat.exe, SDL3.dll, SDL3_ttf.dll, LIESMICH.txt, README.txt und,
 # sobald vorhanden, die Bilder smartscreen.png und firewall.png aus diesem
-# Ordner. Veroeffentlicht wird nichts; das GitHub-Release legt der Nutzer an.
+# Ordner. Veroeffentlicht wird nichts; das ZIP laedt der Nutzer auf bltznxt.com
+# hoch (nicht auf GitHub).
 #
 # Verwendung (aus dem Projektordner):  bash samples/netchat/paket.sh [name]
 set -e

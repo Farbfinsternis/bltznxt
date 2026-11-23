@@ -172,9 +172,10 @@ großen Paketen beschießen (Prüfstand), damit ein fremdes Paket kein Programm 
 ## Verteilung
 
 ◇ ZIP mit `netchat.exe`, `LIESMICH.txt` (Deutsch) und `README.txt` (Englisch), je mit den zwei
-Bildern zu SmartScreen und Firewall. Download als GitHub-Release `netchat-test-1` (nicht
-„latest“), Link im Discord und auf bltznxt.com. Ein Bild für Startbildschirm und Release kommt
-vom Nutzer (Entscheidung 7, wie beim Release-Theming).
+Bildern zu SmartScreen und Firewall. ✔ **Download nur von bltznxt.com, nicht über GitHub**
+(Nutzer 2026-11-23): Der Nutzer lädt `netchat.zip` und `netchat.zip.sha256` auf seinen
+Webspace hoch, der Link steht im Discord und auf der Website. Ein Bild für den Startbildschirm
+kommt vom Nutzer (Entscheidung 7, wie beim Release-Theming).
 
 ## Testzeit ✔
 
@@ -206,7 +207,7 @@ haben und welche Fälle scheiterten. Was dabei auffällt, wird als BUG-Eintrag i
 | C3 ✅ | Netchat: Startbildschirm, Raumlogik, Chat, Teilnehmer, Status | Zwei bis drei Programme über 127.0.0.1 und ::1 im Prüfstand; von Hand mit Tastatur bedienbar – **erledigt 2026-11-20**, siehe „Stand C3“ |
 | C4 ✅ | Bericht: Zusammenfassung + Ereignisse, Datei neben der EXE, Frage am Ende, Senden, Nachreichen beim nächsten Start | Bericht eines Laufs enthält keine Adresse, keinen Namen, keinen Chat-Text – **erledigt 2026-11-20**, siehe „Stand C4“ |
 | C5 | Listen-Server: `a=report` in `games.php` (`listserver.js` schon mit C4, Entscheidung 11), `.htaccess` sperrt `*.log` | Test gegen `listserver.js` (Bericht kommt an, ohne IP; Grenzen); `games.php` auf bltznxt.com per curl |
-| C6 | Paket: ZIP, LIESMICH/README mit Bildern, `.sha256`, Release `netchat-test-1` | Auf einem frischen Windows-Konto: Doppelklick bis Chat ohne weitere Hilfe |
+| C6 | Paket: ZIP, LIESMICH/README mit Bildern, `.sha256`, Download auf bltznxt.com (nicht GitHub) | Auf einem frischen Windows-Konto: Doppelklick bis Chat ohne weitere Hilfe |
 | C7 | Test starten (Nutzer hostet), laufen lassen, `games.php` umbenennen, Berichte auswerten in NETWORK.md, 6.7 abhaken | Siehe „Wann 6.7 als erledigt gilt“ |
 
 ## Entscheidungen (vom Nutzer 2026-11-17)
@@ -340,5 +341,5 @@ Testblöcke „curl-test 1–5“, die der Nutzer vor dem Test löschen kann.
 `netchat.exe`, den beiden SDL-DLLs, den Texten (CRLF) und `netchat.zip.sha256`, nur lokal.
 **Offen:** die Bilder `smartscreen.png` und `firewall.png` (müssen auf einem Rechner entstehen,
 der die EXE zum ersten Mal sieht), das Themenbild vom Nutzer (Entscheidung 7), der Name für die
-Ankündigung (Entscheidung 1), der Versuch auf einem frischen Windows-Konto, das Release
-`netchat-test-1` (legt der Nutzer an) und das Wachhalten des Rechners (Entscheidung 9).
+Ankündigung (Entscheidung 1), der Versuch auf einem frischen Windows-Konto, das Hochladen nach
+bltznxt.com (macht der Nutzer, nicht GitHub) und das Wachhalten des Rechners (Entscheidung 9).
