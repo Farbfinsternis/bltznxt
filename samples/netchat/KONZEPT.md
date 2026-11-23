@@ -324,6 +324,12 @@ Rechner gibt es kein PHP, also ist `games.php` ungeprüft. Der Nutzer lädt `gam
 `curl -d "a=report&app=netchat&v=3&text=test" https://bltznxt.com/live/games.php` → `ok`,
 `curl https://bltznxt.com/live/reports.log` → 403, sechster Bericht in einer Stunde → `err busy`.
 
+**Geprüft 2026-11-23** (games.php vom Nutzer hochgeladen): Bericht 1–5 → `ok`, sechster →
+`err busy`, `reports.log` → 403, `games.sqlite` → 403. Nicht live geprüft: `err too large` und
+`err empty`, weil die Grenze je Stunde vorher greift (Reihenfolge im Code: busy, empty, too large,
+full); dieselbe Logik ist in `listserver.js` im Prüfstand grün. In `reports.log` stehen fünf
+Testblöcke „curl-test 1–5“, die der Nutzer vor dem Test löschen kann.
+
 **C6** – vorbereitet: `LIESMICH.txt` und `README.txt` (Ablauf, SmartScreen, Firewall, was
 übertragen wird, Grenzen), `paket.sh` baut `dist/netchat-test-1/netchat.zip` mit
 `netchat.exe`, den beiden SDL-DLLs, den Texten (CRLF) und `netchat.zip.sha256`, nur lokal.
