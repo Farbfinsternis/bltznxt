@@ -1025,6 +1025,16 @@ Function Para(x, y, w, t$)
 		Else
 			ln = try
 		EndIf
+		; ein Wort breiter als die Zeile (z.B. der Pfad des Berichts): zeichenweise trennen
+		While StringWidth(ln) > w And Len(ln) > 1
+			n = Len(ln) - 1
+			While n > 1 And StringWidth(Left(ln, n)) > w
+				n = n - 1
+			Wend
+			Text x, y, Left(ln, n)
+			y = y + h
+			ln = Mid(ln, n + 1)
+		Wend
 	Wend
 	If ln <> "" Then Text x, y, ln : y = y + h
 	Return y - y0

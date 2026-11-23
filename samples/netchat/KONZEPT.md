@@ -309,8 +309,13 @@ mit demselben Namen reicht den Bericht beim Start nach. Ein Prüfprogramm liest 
 drei Berichte mit Zusammenfassung und Ereignissen, einer davon „still running“, und keine
 Adresse (`127.0.0.1`, `::1`, Port des Listen-Servers), kein Name, kein Chat-Text.
 
-Noch nicht mit Fenster geprüft: die beiden Fragebildschirme (Ende, Nachreichen) und „Danke!“ /
-„Senden hat nicht geklappt“. Der Ablauf dahinter ist derselbe wie im Selbsttest.
+**Fenster geprüft** 2026-11-23 mit simulierter Tastatur gegen ein zweites Netchat ohne Fenster
+und `listserver.js --reports` (127.0.0.1, deutsch): Endbildschirm mit den fünf Zeilen, Enter →
+„Danke!“, Bericht kommt an (ohne Adresse, Namen, Chat-Text), Marke gelöscht. Listen-Server nicht
+erreichbar → Hinweis im Chat und in der Statuszeile, Enter am Ende → „Senden hat nicht geklappt“
+mit Pfad, Marke bleibt; nächster Start → „Bericht vom letzten Mal“, Enter sendet, danach
+Startbildschirm. **Fund dabei, behoben:** Ein langer Pfad lief über den rechten Rand, weil `Para`
+nur an Leerzeichen umbrach; jetzt trennt es ein zu breites Wort zeichenweise (wie der Verlauf).
 
 ## Stand C5 und C6 (2026-11-20, vorbereitet, nicht abgeschlossen)
 
