@@ -34,6 +34,8 @@
 ;   NETCHAT_EXPECT   so viele fremde Nachrichten abwarten, dann beenden
 ;   NETCHAT_IGNORE   diesen Namen ignorieren (wie ein Klick)
 ;   NETCHAT_MERGE_MS Abstand der Suche beim Zusammenfuehren (Vorgabe 60000)
+;   NETCHAT_DEAD_MS  so lange laesst das Zusammenfuehren einen Raum aus, dem
+;                    der Beitritt misslang (Vorgabe 600000)
 ;   NETCHAT_TIMEOUT  Zeitlimit in ms (Vorgabe 30000)
 ;   NETCHAT_LANG     de oder en statt der Systemsprache
 ;   NETCHAT_REPORT   1: am Ende den Bericht senden (wie Enter auf die Frage)
@@ -79,6 +81,8 @@ Global Auto = (AutoName <> "")
 Global Lang$ = Lower(GetEnv("NETCHAT_LANG"))
 If Lang = "" Then Lang = SystemProperty("language")
 Global MergeMs = EnvInt("NETCHAT_MERGE_MS", 60000)
+Global DeadMs = EnvInt("NETCHAT_DEAD_MS", 600000)
+Global JoinFailCount         ; misslungene Beitritte (Selbsttest-Zusammenfassung)
 
 Global MyName$, MyId
 Global GameName$             ; Name des Raums, in dem wir sitzen
@@ -643,7 +647,7 @@ Function EnterRoom(skip$, merging = False)
 		name$ = NetGameName(k)
 		If Lower(name) <> Lower(skip) And Lower(Left(name, 8)) = "netchat "
 			ok = True
-			If merging Then ok = NetGamePlayers(k) > 1 Or name < skip
+			If merging Then ok = (NetGamePlayers(k) > 1 Or name < skip) And (Not RoomDead(name, NetGamePlayers(k)))
 			If ok
 				If merging
 					StopNetGame
@@ -656,6 +660,7 @@ Function EnterRoom(skip$, merging = False)
 					Arrive(False)
 					Return True
 				EndIf
+				MarkDead(name, NetGamePlayers(k))
 				If merging Then Exit       ; zurueck in den eigenen Raum
 			EndIf
 		EndIf
@@ -684,6 +689,36 @@ Function Arrive(host)
 		AddLine(K_SYS, L("Du bist im Raum.", "You are in the room."))
 	EndIf
 	If ServerState = 0 Then AddLine(K_WARN, L("bltznxt.com nicht erreichbar - Internetverbindung pr" + Chr(252) + "fen. Im LAN geht es trotzdem.", "bltznxt.com not reachable - check the internet connection. The LAN still works."))
+End Function
+
+; Raeume, denen der Beitritt misslang (Firewall, kein UPnP beim Host). Das
+; Zusammenfuehren laesst sie aus, sonst gaebe es den eigenen Raum jede Minute
+; fuer einen sicher scheiternden Versuch auf (Rueckmeldung 24.11.). Wieder
+; versucht wird nach DeadMs oder sobald sich die Teilnehmerzahl aendert.
+Type DeadRoom
+	Field name$, players, expires
+End Type
+
+Function MarkDead(name$, players)
+	JoinFailCount = JoinFailCount + 1
+	For d.DeadRoom = Each DeadRoom
+		If d\name = name Then Delete d
+	Next
+	d.DeadRoom = New DeadRoom
+	d\name = name
+	d\players = players
+	d\expires = MilliSecs() + DeadMs
+End Function
+
+Function RoomDead(name$, players)
+	For d.DeadRoom = Each DeadRoom
+		If d\name = name
+			If d\players = players And MilliSecs() - d\expires < 0 Then Return True
+			Delete d
+			Return False
+		EndIf
+	Next
+	Return False
 End Function
 
 ; Allein im eigenen Raum: ab und zu nach einem anderen suchen
@@ -828,6 +863,7 @@ Function Summary()
 		If i = 1 Or sorted(i) <> sorted(i - 1) Then Print sorted(i)
 	Next
 	Print "ignored " + IgnoredCount
+	If JoinFailCount > 0 Then Print "joins failed " + JoinFailCount
 	If RateHits > 0 Then Print "rate limit held messages back"
 End Function
 

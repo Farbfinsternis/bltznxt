@@ -238,6 +238,8 @@ Programm: [netchat.bb](netchat.bb), ein Fenster 1024×640.
   (Kennung zufällig). Zusammenführen: Ein Host, der allein ist, sucht alle 60 s und wechselt in
   einen Raum mit mehr als einer Person oder in einen Ein-Personen-Raum mit kleinerer Kennung
   (so wechselt von zweien genau einer); klappt der Beitritt nicht, hostet er wieder.
+  Ein Raum, dem der Beitritt misslang, wird beim Zusammenführen 10 min ausgelassen (oder bis
+  sich seine Teilnehmerzahl ändert), siehe „Erste Rückmeldung“.
   Verbindung verloren (200): neu suchen.
 - **Testende**: Liefert `NetGameServerStatus()` nach der Suche 404, zeigt Netchat „Der Test ist
   beendet – danke fürs Mitmachen!“ und eröffnet keinen Raum. Bei 0 (keine Antwort) hostet es
@@ -255,7 +257,7 @@ Programm: [netchat.bb](netchat.bb), ein Fenster 1024×640.
 - Sprache: Deutsch bei `SystemProperty("language") = "de"`, sonst Englisch.
 - Umlaute stehen als `Chr(…)` im Quelltext, damit die Datei reines ASCII bleibt.
 
-**Selbsttest** ohne Fenster: `NETCHAT_AUTO=<Name>` (Schalter im Kopf von `netchat.bb`). Drei Fälle
+**Selbsttest** ohne Fenster: `NETCHAT_AUTO=<Name>` (Schalter im Kopf von `netchat.bb`). Vier Fälle
 in `tests/net/`, je über 127.0.0.1 und ::1, alle grün:
 
 | Fall | Was er zeigt |
@@ -263,6 +265,7 @@ in `tests/net/`, je über 127.0.0.1 und ::1, alle grün:
 | `netchat` | Drei Programme über `listserver.js`: der erste hostet, die anderen finden den Raum über den Listen-Server und treten bei; jeder sieht die Nachrichten der anderen, Bert ignoriert Carl, Annas zweite Nachricht hält die Grenze 1/s zurück |
 | `netchat_merge` | Zwei Programme starten gleichzeitig, beide hosten (eigene Ports); nach 3 s wechselt „Bert“ in Annas Raum (im Protokoll des Listen-Servers: zwei `host`, dann `bye` und `knock`), danach chatten beide |
 | `netchat_over` | `listserver.js --gone` antwortet 404: Netchat meldet „test over“ |
+| `netchat_dead` | Ein Raum steht in der Liste, sein Programm ist hart beendet: Anna scheitert einmal daran, hostet selbst und versucht es beim Zusammenführen (alle 1,5 s) nicht erneut (`joins failed 1`; Gegenprobe mit `NETCHAT_DEAD_MS=0` ergibt 2) |
 
 **Fenster geprüft** 2026-11-20 mit simulierter Tastatur und Maus gegen ein zweites Netchat ohne
 Fenster (127.0.0.1): Startbildschirm deutsch, Name ersetzt den Vorschlag, Beitritt, Teilnehmerliste
@@ -342,3 +345,20 @@ Testblöcke „curl-test 1–5“, die der Nutzer vor dem Test löschen kann.
 Bilder und Themenbild entfallen (Nutzer 2026-11-23). **Offen:** der Name für die
 Ankündigung (Entscheidung 1), der Versuch auf einem frischen Windows-Konto, das Hochladen nach
 bltznxt.com (macht der Nutzer, nicht GitHub) und das Wachhalten des Rechners (Entscheidung 9).
+
+## Erste Rückmeldung (2026-11-24)
+
+Ein Tester hinter einer Firmen-Firewall: Die Liste über HTTPS geht (6× beantwortet). Der Beitritt
+in den einzigen anderen Raum (IPv4, er hat kein IPv6) bekommt keine Antwort, und bei ihm
+antwortet kein UPnP. Ursache wahrscheinlich gesperrtes UDP 2350 (Firma) oder eine fehlende
+Weiterleitung beim Host.
+
+**Fund, behoben:** Das Zusammenführen hat jede Minute den eigenen Raum beendet, denselben
+unerreichbaren Raum erneut versucht und dann neu gehostet („game stopped“, „join: no answer“,
+„hosting“ im Minutentakt). Jetzt merkt sich Netchat misslungene Beitritte (`DeadRoom`) und lässt
+den Raum beim Zusammenführen aus, bis `NETCHAT_DEAD_MS` (Vorgabe 10 min) vorbei ist oder sich
+seine Teilnehmerzahl ändert. Die erste Suche und die Suche nach Verbindungsverlust versuchen
+weiterhin alle Räume. Die Selbsttest-Zusammenfassung zeigt `joins failed n` (deshalb eine Zeile
+mehr in `netchat_report/r.expected`: Kai findet dort den Raum seines hart beendeten Vorgängers).
+Neuer Fall `netchat_dead`; alle fünf Netchat-Fälle über 127.0.0.1 und ::1 grün. **Offen:** Das
+Testpaket muss neu gebaut und auf bltznxt.com hochgeladen werden.
