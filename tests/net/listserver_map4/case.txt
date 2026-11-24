@@ -1,0 +1,7 @@
+v4only
+server 0 28807 --allow-local-ip4
+server 0 28808
+stun 0 28951 --shift 1000
+start h 500 BLTZNXT_NET_UPNP=0 BLTZNXT_NET_LAN=0 BLTZNXT_NET_STUN=127.0.0.1:28951
+start c 2500 BLTZNXT_NET_LAN=0
+timeout 30

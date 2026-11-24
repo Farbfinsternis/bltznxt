@@ -29,7 +29,7 @@ node listserver.js --port 8080 [--host 0.0.0.0] [--trust-proxy] [--quiet]
 
 `--trust-proxy` takes the client address from `X-Forwarded-For`; use it only behind your own
 reverse proxy. `--host ::` listens on IPv6 as well. `--allow-local-ip6` is for the test suite
-only: it accepts non-global `ip6` addresses such as `::1`. `--reports <file>` switches on `a=report`
+only: it accepts non-global `ip6` addresses such as `::1`; `--allow-local-ip4` likewise accepts private and loopback addresses in `map4` and `ip4`. `--reports <file>` switches on `a=report`
 (see below) and appends the reports to that file; `--gone` answers every request with 404, for
 testing how a program notices that the list server was taken down.
 
@@ -39,12 +39,12 @@ One URL, plain-text answers, one line per game.
 
 | Request | Parameters | Answer |
 |---|---|---|
-| `GET ?a=list` | `app`, `v` | per game: `name<TAB>ip<TAB>port<TAB>players<TAB>token<TAB>ip6` |
-| `POST a=host` | `app`, `name`, `port`, `players`, `v`, `token`, `ip6` | `ok <key>` or `err <reason>` |
-| `POST a=beat` | `key`, `players` | `ok` or `err gone` (register again) |
+| `GET ?a=list` | `app`, `v` | per game: `name<TAB>ip<TAB>port<TAB>players<TAB>token<TAB>ip6<TAB>map4` |
+| `POST a=host` | `app`, `name`, `port`, `players`, `v`, `token`, `ip6`, `map4` | `ok <key>` or `err <reason>` |
+| `POST a=beat` | `key`, `players`, `map4` | `ok` or `err gone` (register again) |
 | `POST a=bye` | `key` | `ok` |
-| `POST a=knock` | `app`, `token`, `ip6`, `port` | `ok` or `err <reason>` |
-| `POST a=knocks` | `key` | `ok`, then per knock `ip6<TAB>port`; or `err gone` |
+| `POST a=knock` | `app`, `token`, `ip6` or `ip4`, `port` | `ok` or `err <reason>` |
+| `POST a=knocks` | `key` | `ok`, then per knock `addr<TAB>port`; or `err gone` |
 | `POST a=report` | `app`, `v`, `text` | `ok` or `err <reason>` (`games.php`: `reports.log` next to it; `listserver.js`: with `--reports` only) |
 
 The server takes the host's IP address from the request, so a host behind a router is listed
@@ -62,9 +62,17 @@ host asks `a=knocks` every 3 s, which also counts as a heartbeat, and sends each
 packets; that opens its firewall for exactly that address. Knocks wait 30 s, at most 16 per
 game, and asking clears them.
 
+For IPv4 behind NAT the host learns from a public STUN server under which address and port its
+game port appears outside (`map4`, `ip:port`) and sends it with `a=host` or `a=beat`; it is
+listed as the seventh field. A client that wants to join posts `a=knock` with `ip4` and `port`
+set to its own mapping from STUN; the host sends it a few packets from its IPv4 game port while
+the client sends to `map4`, which opens both NATs (hole punching). `map4` and `ip4` take only
+public IPv4 addresses (not private, loopback, carrier-grade NAT, link-local or multicast). A
+`games.php` database from before `map4` gets the new column on the first request.
+
 Limits against abuse: names and IDs up to 64 characters, at most 8 games per IP address, at
 most 60 requests per IP address and minute. A knock makes a host send three small packets to
-the given address, so knocks only take global IPv6 addresses.
+the given address, so knocks only take global IPv6 or public IPv4 addresses.
 
 Reports (`a=report`, sent by `NetGameReport`) are for public tests such as Netchat
 ([samples/netchat/](../samples/netchat/)): a program sends an anonymous text, and the server

@@ -16,12 +16,12 @@
 //
 // Schnittstelle, eine URL, Antwort Text (UTF-8, eine Zeile je Spiel):
 //
-//   GET  ?a=list&app=<id>&v=<version>   name<TAB>ip<TAB>port<TAB>players<TAB>token<TAB>ip6
-//   POST a=host&app=&name=&port=&players=&v=&token=&ip6=   ok <key>   | err <grund>
-//   POST a=beat&key=&players=                              ok         | err gone
+//   GET  ?a=list&app=<id>&v=<version>   name<TAB>ip<TAB>port<TAB>players<TAB>token<TAB>ip6<TAB>map4
+//   POST a=host&app=&name=&port=&players=&v=&token=&ip6=&map4=   ok <key>   | err <grund>
+//   POST a=beat&key=&players=&map4=                        ok         | err gone
 //   POST a=bye&key=                                        ok
-//   POST a=knock&app=&token=&ip6=&port=                    ok         | err <grund>
-//   POST a=knocks&key=                     ok, dann je Klopfer ip6<TAB>port | err gone
+//   POST a=knock&app=&token=&ip6=&port=  (oder ip4= statt ip6=)  ok   | err <grund>
+//   POST a=knocks&key=                     ok, dann je Klopfer addr<TAB>port | err gone
 //   POST a=report&app=&v=&text=                         ok         | err <grund>  (Bericht, nur mit --reports)
 //
 // Klopfen (NETWORK.md, IPv6 Punkt 7a): Ohne NAT steht bei IPv6 nur die
@@ -36,6 +36,13 @@
 // Server die IPv6-Adresse des Hosts nie: der Host nennt sie selbst (ip6=),
 // angenommen wird nur eine globale (2000::/3). Kommt die Anmeldung ueber
 // IPv6, gilt die Absenderadresse und ip6= nicht.
+//
+// map4 ist die oeffentliche IPv4-Adresse mit Port, unter der der Spielport
+// des Hosts hinter seinem NAT erscheint; der Host erfaehrt sie von einem
+// STUN-Server (NETWORK.md, "IPv4 durch NAT", Punkt 5). Ein Client klopft mit
+// seiner eigenen Abbildung (ip4= und port=); der Host schickt ihr Pakete, das
+// oeffnet seinen NAT, waehrend der Client JOIN an map4 schickt (Hole
+// Punching). Angenommen wird nur eine oeffentliche IPv4-Adresse.
 
 'use strict';
 const http = require('http');
@@ -53,7 +60,7 @@ const MAX_REPORT = 16384;   // Bytes je Bericht (a=report)
 const REPORTS_PER_HOUR = 5; // Berichte je IP und Stunde
 const MAX_REPORTS_FILE = 5 * 1024 * 1024; // groesser: err full
 
-const opt = { host: '0.0.0.0', port: 8080, lifetime: 0, trustProxy: false, quiet: false, localIp6: false, gone: false, reports: '' };
+const opt = { host: '0.0.0.0', port: 8080, lifetime: 0, trustProxy: false, quiet: false, localIp6: false, localIp4: false, gone: false, reports: '' };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (a === '--host') opt.host = process.argv[++i];
@@ -62,6 +69,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === '--trust-proxy') opt.trustProxy = true;
   else if (a === '--quiet') opt.quiet = true;
   else if (a === '--allow-local-ip6') opt.localIp6 = true;   // nur Tests: ip6= auch ::1 und LAN
+  else if (a === '--allow-local-ip4') opt.localIp4 = true;   // nur Tests: map4= und ip4= auch 127.0.0.1 und LAN
   else if (a === '--gone') opt.gone = true;                  // nur Tests: Netchat erkennt das Testende
   else if (a === '--reports') opt.reports = process.argv[++i]; // Datei fuer a=report
   else { console.error('unknown option ' + a); process.exit(2); }
@@ -88,6 +96,26 @@ function ip6Param(t) {
   return t.startsWith('::') || (first & 0xe000) !== 0x2000 ? '' : t;
 }
 
+// Oeffentliche IPv4-Adresse (nicht privat, Loopback, Carrier-NAT, Link-local,
+// Multicast); sonst ''
+function ip4Param(t) {
+  t = String(t || '').trim();
+  if (!net.isIPv4(t)) return '';
+  if (opt.localIp4) return t;
+  const [a, b] = t.split('.').map(Number);
+  const local = a === 0 || a === 10 || a === 127 || a >= 224 || (a === 172 && (b & 0xf0) === 16) ||
+                (a === 192 && b === 168) || (a === 100 && (b & 0xc0) === 64) || (a === 169 && b === 254);
+  return local ? '' : t;
+}
+
+// map4= des Hosts: "ip:port" mit oeffentlicher IPv4, sonst ''
+function map4Param(t) {
+  const m = /^([0-9.]+):([0-9]+)$/.exec(String(t || '').trim());
+  if (!m || !ip4Param(m[1])) return '';
+  const port = number(m[2], 1, 65535, null);
+  return port === null ? '' : m[1] + ':' + port;
+}
+
 function handle(ip, p) {
   const now = Date.now();
   const recent = (hits.get(ip) || []).filter((t) => now - t < 60000);
@@ -103,7 +131,7 @@ function handle(ip, p) {
       for (const g of games.values())
         if (g.app === app && (!v || g.v === v))
           lines.push([g.name, net.isIPv6(g.ip) ? '' : g.ip, g.port, g.players, g.token,
-                      net.isIPv6(g.ip) ? g.ip : g.ip6].join('\t'));
+                      net.isIPv6(g.ip) ? g.ip : g.ip6, g.map4].join('\t'));
       return lines.length ? lines.join('\n') + '\n' : '';
     }
     case 'host': {
@@ -118,9 +146,10 @@ function handle(ip, p) {
         ip6: net.isIPv6(ip) ? '' : ip6Param(p.get('ip6')),
         players: number(p.get('players'), 0, 65535, 0), v: clean(p.get('v')),
         token: number(p.get('token'), 0, 4294967295, 0), seen: now,
+        map4: map4Param(p.get('map4')),
       };
       games.set(key, g);
-      log(`host ${ip}:${port}${g.ip6 ? ' ip6 ' + g.ip6 : ''} app='${g.app}' name='${g.name}'`);
+      log(`host ${ip}:${port}${g.ip6 ? ' ip6 ' + g.ip6 : ''}${g.map4 ? ' map4 ' + g.map4 : ''} app='${g.app}' name='${g.name}'`);
       return 'ok ' + key;
     }
     case 'beat': {
@@ -128,6 +157,8 @@ function handle(ip, p) {
       if (!g) return 'err gone';
       g.seen = now;
       g.players = number(p.get('players'), 0, 65535, g.players);
+      const map4 = map4Param(p.get('map4'));
+      if (map4 && map4 !== g.map4) { g.map4 = map4; log(`map4 ${map4} name='${g.name}'`); }
       return 'ok';
     }
     case 'bye': {
@@ -140,22 +171,30 @@ function handle(ip, p) {
       let g = null;
       for (const x of games.values()) if (token && x.app === app && x.token === token) g = x;
       if (!g) return 'err gone';
-      // ueber IPv6 gilt die Absenderadresse; sonst die angegebene, wenn sie global ist
-      const ip6 = net.isIPv6(ip) ? ip : ip6Param(p.get('ip6'));
-      if (!ip6) return 'err ip6';
+      // ip4=: die Abbildung des Clients aus STUN (Hole Punching), nur oeffentlich.
+      // Sonst IPv6: ueber IPv6 gilt die Absenderadresse, sonst die angegebene,
+      // wenn sie global ist
+      let addr;
+      if (p.get('ip4')) {
+        addr = ip4Param(p.get('ip4'));
+        if (!addr) return 'err ip4';
+      } else {
+        addr = net.isIPv6(ip) ? ip : ip6Param(p.get('ip6'));
+        if (!addr) return 'err ip6';
+      }
       const port = number(p.get('port'), 1, 65535, null);
       if (port === null) return 'err port';
       g.knocks = (g.knocks || []).filter((k) => now - k.t < KNOCK_TTL);
       if (g.knocks.length >= MAX_KNOCKS) return 'err limit';
-      g.knocks.push({ ip6, port, t: now });
-      log(`knock [${ip6}]:${port} -> name='${g.name}'`);
+      g.knocks.push({ addr, port, t: now });
+      log(`knock ${net.isIPv6(addr) ? '[' + addr + ']' : addr}:${port} -> name='${g.name}'`);
       return 'ok';
     }
     case 'knocks': {
       const g = games.get(p.get('key') || '');
       if (!g) return 'err gone';
       g.seen = now;
-      const lines = (g.knocks || []).filter((k) => now - k.t < KNOCK_TTL).map((k) => k.ip6 + '\t' + k.port);
+      const lines = (g.knocks || []).filter((k) => now - k.t < KNOCK_TTL).map((k) => k.addr + '\t' + k.port);
       g.knocks = [];
       return ['ok', ...lines].join('\n') + '\n';
     }

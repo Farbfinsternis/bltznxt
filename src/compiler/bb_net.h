@@ -417,6 +417,7 @@ struct bb_NetOffer_ {
   bb_NetAddrs_ addrs;          // alle Adressen des Spiels, die bevorzugte vorn; JoinNetGame fragt alle
   int players = 0, lan = 0;
   uint32_t token = 0;
+  bb_NetAddr_ map4;            // Abbildung des Spielports hinter dem NAT des Hosts (Feld 7, STUN), fam 0 = keine
 };
 
 // Ein STUN-Server und der Stand der Anfrage an ihn (Abschnitt "STUN" unten).
@@ -2047,9 +2048,11 @@ inline std::string bb_net_server_url_(const std::string& base, const std::string
 // Endet, sobald regGen weiterzaehlt (StopNetGame, neue Anmeldung, Ende).
 inline constexpr int BB_NET_KNOCK_POLL = 3000;   // so oft fragt der Host nach Klopfern (Entscheidung 2)
 
-// Antwort auf a=knocks: "ok", dann je Klopfer "ip6<TAB>port". Jedem Klopfer
-// schickt der Host vom IPv6-Spielport ein paar KNOCK-Pakete; damit laesst die
-// Firewall seines Routers die Antworten dieser Adresse durch. Ohne Mutex aufrufen.
+// Antwort auf a=knocks: "ok", dann je Klopfer "addr<TAB>port". Jedem Klopfer
+// schickt der Host vom Spielport derselben Familie ein paar KNOCK-Pakete;
+// damit laesst die Firewall seines Routers (IPv6) bzw. sein NAT (IPv4, die
+// Abbildung des Clients aus STUN: Hole Punching) die Antworten dieser Adresse
+// durch. Ohne Mutex aufrufen.
 inline void bb_net_knock_back_(int gen, const std::string& resp) {
   auto& S = bb_net_;
   int answered = 0;
@@ -2061,14 +2064,16 @@ inline void bb_net_knock_back_(int gen, const std::string& resp) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     const size_t tab = line.find('\t');
     bb_NetAddr_ a;
-    if (tab == std::string::npos || !bb_net_parse_ip_(line.substr(0, tab), a) || a.fam != 6) continue;
+    if (tab == std::string::npos || !bb_net_parse_ip_(line.substr(0, tab), a)) continue;
     a.port = std::atoi(line.c_str() + tab + 1);
     if (a.port <= 0 || a.port > 65535) continue;
     {
       std::lock_guard<std::mutex> g(S.m);
-      if (S.regGen != gen || S.sockH[1] == BB_INVALID_SOCKET) break;
+      if (S.regGen != gen) break;
+      const bb_socket_t hs = S.sockH[bb_net_fi_(a.fam)];
+      if (hs == BB_INVALID_SOCKET) continue;
       const std::string pkt = bb_net_pkt_(BB_NK_KNOCK).b;
-      for (int i = 0; i < 3; ++i) bb_net_sendto_(S.sockH[1], a, pkt);
+      for (int i = 0; i < 3; ++i) bb_net_sendto_(hs, a, pkt);
     }
     ++answered;
   }
@@ -2077,10 +2082,21 @@ inline void bb_net_knock_back_(int gen, const std::string& resp) {
 
 inline void bb_net_reg_run_(int gen, std::string url, std::string body) {
   auto& S = bb_net_;
-  std::string key;
+  std::string key, sentMap;   // sentMap: zuletzt gemeldete Abbildung (map4=)
   int64_t next = 0, nextKnock = 0;
   bool warned = false;
   while (!S.quit && S.regGen == gen) {
+    // Die Abbildung aus STUN kommt erst nach der Anmeldung; neu oder geaendert
+    // meldet der Host sie sofort mit einem Lebenszeichen (NETWORK.md, "IPv4
+    // durch NAT", Punkt 5)
+    std::string map;
+    bool v6 = false;
+    {
+      std::lock_guard<std::mutex> g(S.m);
+      if (S.stunMap.fam == 4) map = bb_net_addr_text_(S.stunMap);
+      v6 = S.sockH[1] != BB_INVALID_SOCKET;
+    }
+    if (!key.empty() && map != sentMap && !map.empty()) next = 0;
     const int64_t now = bb_net_now_();
     if (now >= next) {
       int status = 0, players = 0;
@@ -2088,13 +2104,17 @@ inline void bb_net_reg_run_(int gen, std::string url, std::string body) {
         std::lock_guard<std::mutex> g(S.m);
         players = static_cast<int>(S.players.size());
       }
+      const std::string mapArg = map.empty() ? "" : "&map4=" + bb_net_urlenc_(map);
       std::string resp;
       if (key.empty()) {
-        resp = bb_net_trim_(bb_net_http_(true, url, "a=host&" + body + "&players=" + std::to_string(players), 5000, status));
+        resp = bb_net_trim_(bb_net_http_(true, url, "a=host&" + body + "&players=" + std::to_string(players) + mapArg,
+                                         5000, status));
         if (status == 200 && resp.compare(0, 3, "ok ") == 0) {
           key = bb_net_trim_(resp.substr(3));
           bb_net_log_(std::string("list server: registered, ") +
                       (body.find("&ip6=") != std::string::npos ? "IPv6 address reported" : "no IPv6 address to report"));
+          if (!map.empty()) bb_net_log_("list server: public IPv4 mapping reported");
+          sentMap = map;
           std::lock_guard<std::mutex> g(S.m);
           if (S.regGen == gen) { S.regKey = key; S.regUrl = url; }
         } else if (!warned) {
@@ -2105,22 +2125,21 @@ inline void bb_net_reg_run_(int gen, std::string url, std::string body) {
         }
       } else {
         resp = bb_net_trim_(bb_net_http_(true, url, "a=beat&key=" + bb_net_urlenc_(key) + "&players=" +
-                                                        std::to_string(players), 5000, status));
+                                                        std::to_string(players) + mapArg, 5000, status));
         if (resp.compare(0, 3, "err") == 0) {   // abgelaufen: neu anmelden
           key.clear();
           bb_net_log_("list server: the entry expired, registering again");
+        } else if (status == 200 && map != sentMap) {
+          bb_net_log_("list server: public IPv4 mapping reported");
+          sentMap = map;
         }
       }
       next = bb_net_now_() + (key.empty() ? 10000 : 30000);
       nextKnock = bb_net_now_() + BB_NET_KNOCK_POLL;
     }
-    // Klopfer abfragen (NETWORK.md, IPv6 Punkt 7a), nur mit einem IPv6-Spielport
-    bool v6 = false;
-    {
-      std::lock_guard<std::mutex> g(S.m);
-      v6 = S.sockH[1] != BB_INVALID_SOCKET;
-    }
-    if (!key.empty() && v6 && bb_net_now_() >= nextKnock) {
+    // Klopfer abfragen (NETWORK.md, IPv6 Punkt 7a), mit einem IPv6-Spielport
+    // oder einer Abbildung des IPv4-Spielports (Hole Punching)
+    if (!key.empty() && (v6 || !map.empty()) && bb_net_now_() >= nextKnock) {
       int status = 0;
       const std::string resp = bb_net_http_(true, url, "a=knocks&key=" + bb_net_urlenc_(key), 5000, status);
       if (resp.compare(0, 3, "err") == 0) {
@@ -2215,13 +2234,25 @@ inline std::vector<bb_NetOffer_> bb_net_server_list_(int timeout) {
     o.players = std::atoi(f[3].c_str());
     o.token = f.size() > 4 ? static_cast<uint32_t>(std::strtoul(f[4].c_str(), nullptr, 10)) : 0;
     o.lan = 0;
+    // Feld 7: Abbildung des Spielports hinter dem NAT des Hosts ("ip:port", STUN)
+    if (f.size() > 6 && !f[6].empty()) {
+      const size_t colon = f[6].rfind(':');
+      bb_NetAddr_ m;
+      if (colon != std::string::npos && bb_net_parse_ip_(f[6].substr(0, colon), m) && m.fam == 4) {
+        m.port = std::atoi(f[6].c_str() + colon + 1);
+        if (m.port > 0 && m.port <= 65535) o.map4 = m;
+      }
+    }
     out.push_back(o);
   }
-  int with4 = 0, with6 = 0;
-  for (auto& o : out)
+  int with4 = 0, with6 = 0, withMap = 0;
+  for (auto& o : out) {
     for (auto& a : o.addrs) (a.fam == 6 ? with6 : with4) += 1;
+    withMap += o.map4.fam ? 1 : 0;
+  }
   bb_net_log_("list server: " + std::to_string(out.size()) + " game(s), " + std::to_string(with4) + " with IPv4, " +
-              std::to_string(with6) + " with IPv6");
+              std::to_string(with6) + " with IPv6" +
+              (withMap ? ", " + std::to_string(withMap) + " with a public IPv4 mapping" : std::string()));
   return out;
 }
 

@@ -1,0 +1,16 @@
+fields: map4 game | 127.0.0.1 | 28952 | map4 127.0.0.1:29952
+knock: ok
+stun server: requests 1
+stun server: BNX packets 3 from port 28952
+beat: ok
+beat private: ok
+list: local map4 '198.51.100.7:7000'
+list: cgnat map4 ''
+list: public map4 '203.0.113.9:6000'
+list: port0 map4 ''
+knock private: err ip4
+knock loopback: err ip4
+knock port 0: err port
+knock public: ok
+knock ip6: ok
+knocks: ok / 198.51.100.2 | 40000 / 2001:db8::5 | 40001

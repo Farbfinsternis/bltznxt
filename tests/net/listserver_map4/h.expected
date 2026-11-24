@@ -1,0 +1,5 @@
+host 2
+STUN: 1 of 1 server(s) answered; IPv4 loopback, mapping not compared (one server answered)
+list server: registered, no IPv6 address to report
+list server: public IPv4 mapping reported
+list server: answered 1 knock(s)

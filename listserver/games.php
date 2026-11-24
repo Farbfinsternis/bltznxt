@@ -7,12 +7,12 @@
 // fertig. Die Datenbank games.sqlite legt das Skript selbst an, im selben
 // Ordner (der Ordner muss fuer PHP beschreibbar sein; DB_FILE aendert den Ort).
 //
-//   GET  ?a=list&app=<id>&v=<version>   name<TAB>ip<TAB>port<TAB>players<TAB>token<TAB>ip6
-//   POST a=host&app=&name=&port=&players=&v=&token=&ip6=   ok <key>   | err <grund>
-//   POST a=beat&key=&players=                              ok         | err gone
+//   GET  ?a=list&app=<id>&v=<version>   name<TAB>ip<TAB>port<TAB>players<TAB>token<TAB>ip6<TAB>map4
+//   POST a=host&app=&name=&port=&players=&v=&token=&ip6=&map4=   ok <key>   | err <grund>
+//   POST a=beat&key=&players=&map4=                        ok         | err gone
 //   POST a=bye&key=                                        ok
-//   POST a=knock&app=&token=&ip6=&port=                    ok         | err <grund>
-//   POST a=knocks&key=                     ok, dann je Klopfer ip6<TAB>port | err gone
+//   POST a=knock&app=&token=&ip6=&port=  (oder ip4= statt ip6=)  ok   | err <grund>
+//   POST a=knocks&key=                     ok, dann je Klopfer addr<TAB>port | err gone
 //   POST a=report&app=&v=&text=                         ok         | err <grund>
 //
 // Klopfen (NETWORK.md, IPv6 Punkt 7a): ein Client meldet "ich will zu Spiel
@@ -27,6 +27,14 @@
 // angenommen wird nur eine globale (2000::/3). Kommt die Anmeldung ueber
 // IPv6, gilt die Absenderadresse und ip6= nicht. Die Spalte ip haelt immer
 // die Absenderadresse (fuer die Grenze je IP), ip6 nur die angegebene.
+//
+// map4 ist die oeffentliche IPv4-Adresse mit Port, unter der der Spielport
+// des Hosts hinter seinem NAT erscheint; der Host erfaehrt sie von einem
+// STUN-Server (NETWORK.md, "IPv4 durch NAT", Punkt 5). Ein Client klopft mit
+// seiner eigenen Abbildung (ip4= und port=); der Host schickt ihr Pakete, das
+// oeffnet seinen NAT, waehrend der Client JOIN an map4 schickt (Hole
+// Punching). Angenommen wird nur eine oeffentliche IPv4-Adresse. Die Spalte
+// ip6 der Tabelle knocks haelt die Adresse eines Klopfers in beiden Familien.
 //
 // Berichte (a=report, NetGameReport; samples/netchat/KONZEPT.md): ein anonymer
 // Text wird an reports.log angehaengt, mit Trennzeile, Tag, App und Protokoll,
@@ -73,6 +81,24 @@ function ip6_param($t) {
     return ($b !== false && (ord($b[0]) & 0xE0) === 0x20) ? inet_ntop($b) : '';
 }
 
+// Oeffentliche IPv4-Adresse (nicht privat, Loopback, Carrier-NAT, Link-local,
+// Multicast); sonst ''
+function ip4_param($t) {
+    $t = trim((string)$t);
+    if (filter_var($t, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) return '';
+    $p = array_map('intval', explode('.', $t));
+    $local = $p[0] === 0 || $p[0] === 10 || $p[0] === 127 || $p[0] >= 224 || ($p[0] === 172 && ($p[1] & 0xF0) === 16) ||
+             ($p[0] === 192 && $p[1] === 168) || ($p[0] === 100 && ($p[1] & 0xC0) === 64) || ($p[0] === 169 && $p[1] === 254);
+    return $local ? '' : $t;
+}
+
+// map4= des Hosts: "ip:port" mit oeffentlicher IPv4, sonst ''
+function map4_param($t) {
+    if (!preg_match('/^([0-9.]+):([0-9]+)$/', trim((string)$t), $m) || ip4_param($m[1]) === '') return '';
+    $port = number($m[2], 1, 65535, null);
+    return $port === null ? '' : $m[1] . ':' . $port;
+}
+
 function param($k) {
     if (isset($_POST[$k])) return (string)$_POST[$k];
     if (isset($_GET[$k])) return (string)$_GET[$k];
@@ -97,6 +123,8 @@ try {
     // Spalte ip6 (seit Protokoll 3) auch in einer schon bestehenden Datenbank
     $cols = $db->query('PRAGMA table_info(games)')->fetchAll(PDO::FETCH_COLUMN, 1);
     if (!in_array('ip6', $cols, true)) $db->exec("ALTER TABLE games ADD COLUMN ip6 TEXT DEFAULT ''");
+    // Spalte map4 (Hole Punching, NETWORK.md "IPv4 durch NAT") ebenso
+    if (!in_array('map4', $cols, true)) $db->exec("ALTER TABLE games ADD COLUMN map4 TEXT DEFAULT ''");
 } catch (Exception $e) {
     echo "err database\n";
     exit;
@@ -116,11 +144,11 @@ switch (param('a')) {
 case 'list':
     $app = mb_strtolower(clean(param('app')), 'UTF-8');
     $v = param('v');
-    $q = $db->prepare('SELECT name, ip, port, players, token, ip6 FROM games WHERE app = ? AND (? = \'\' OR v = ?)');
+    $q = $db->prepare('SELECT name, ip, port, players, token, ip6, map4 FROM games WHERE app = ? AND (? = \'\' OR v = ?)');
     $q->execute([$app, $v, $v]);
     foreach ($q->fetchAll(PDO::FETCH_NUM) as $row) {
         if (is_ip6($row[1])) { $row[5] = $row[1]; $row[1] = ''; }   // Anmeldung ueber IPv6
-        echo implode("\t", [$row[0], $row[1], $row[2], $row[3], $row[4], (string)$row[5]]), "\n";
+        echo implode("\t", [$row[0], $row[1], $row[2], $row[3], $row[4], (string)$row[5], (string)$row[6]]), "\n";
     }
     break;
 
@@ -131,18 +159,19 @@ case 'host':
     $q->execute([$ip]);
     if ((int)$q->fetchColumn() >= MAX_PER_IP) { echo "err limit\n"; break; }
     $key = bin2hex(random_bytes(16));
-    $db->prepare('INSERT INTO games (gkey, app, name, ip, port, players, v, token, seen, ip6) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    $db->prepare('INSERT INTO games (gkey, app, name, ip, port, players, v, token, seen, ip6, map4) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
        ->execute([$key, mb_strtolower(clean(param('app')), 'UTF-8'), clean(param('name')), $ip, $port,
                   number(param('players'), 0, 65535, 0), clean(param('v')),
                   number(param('token'), 0, 4294967295, 0), $now,
-                  is_ip6($ip) ? '' : ip6_param(param('ip6'))]);
+                  is_ip6($ip) ? '' : ip6_param(param('ip6')), map4_param(param('map4'))]);
     echo "ok $key\n";
     break;
 
 case 'beat':
     $players = number(param('players'), 0, 65535, null);
-    $q = $db->prepare('UPDATE games SET seen = ?, players = COALESCE(?, players) WHERE gkey = ?');
-    $q->execute([$now, $players, param('key')]);
+    $map4 = map4_param(param('map4'));
+    $q = $db->prepare('UPDATE games SET seen = ?, players = COALESCE(?, players), map4 = CASE WHEN ? = \'\' THEN map4 ELSE ? END WHERE gkey = ?');
+    $q->execute([$now, $players, $map4, $map4, param('key')]);
     echo $q->rowCount() ? "ok\n" : "err gone\n";
     break;
 
@@ -158,9 +187,16 @@ case 'knock':
     $q->execute([mb_strtolower(clean(param('app')), 'UTF-8'), $token]);
     $gkey = $q->fetchColumn();
     if ($gkey === false) { echo "err gone\n"; break; }
-    // ueber IPv6 gilt die Absenderadresse; sonst die angegebene, wenn sie global ist
-    $ip6 = is_ip6($ip) ? $ip : ip6_param(param('ip6'));
-    if ($ip6 === '') { echo "err ip6\n"; break; }
+    // ip4=: die Abbildung des Clients aus STUN (Hole Punching), nur oeffentlich.
+    // Sonst IPv6: ueber IPv6 gilt die Absenderadresse, sonst die angegebene,
+    // wenn sie global ist
+    if (param('ip4') !== '') {
+        $ip6 = ip4_param(param('ip4'));
+        if ($ip6 === '') { echo "err ip4\n"; break; }
+    } else {
+        $ip6 = is_ip6($ip) ? $ip : ip6_param(param('ip6'));
+        if ($ip6 === '') { echo "err ip6\n"; break; }
+    }
     $port = number(param('port'), 1, 65535, null);
     if ($port === null) { echo "err port\n"; break; }
     $q = $db->prepare('SELECT COUNT(*) FROM knocks WHERE gkey = ?');

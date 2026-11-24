@@ -733,7 +733,7 @@ Nutzer nach der Auswertung der ersten.
 | # | Paket | Fertig, wenn |
 |---|---|---|
 | S1 ✅ | STUN-Client im I/O-Thread, Einstellung `stun`, `NetGameStun`, Klasse im Log, Wachhalten alle 25 s | Fall `stun` grün; `stun = 0` schickt nichts – **erledigt 2026-11-24**, siehe unten |
-| S2 | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft |
+| S2 ◐ | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft – **2026-11-24 bis auf `games.php` live**, siehe unten |
 | S3 | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün |
 | S4 | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün |
 | S5 | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben |
@@ -768,6 +768,33 @@ nicht auflösbarer Name neben einem gültigen; keine STUN-Zeile mit `stun = 0`, 
 ohne Einstellung und ohne Listen-Server (dort 0 Anfragen beim Server). Alle Netz-Fälle grün bis
 auf gelegentliche Ausfälle von `basic` und `reliable`, die mit dem Header vor S1 genauso
 auftreten (BUG-240).
+
+**Stand S2 (2026-11-24).** `listserver.js` und `games.php` gleich: `a=host` und `a=beat` nehmen
+`map4=ip:port` an, nur mit öffentlicher IPv4 (nicht 0/8, 10/8, 127/8, 172.16/12, 192.168/16,
+100.64/10, 169.254/16, ab 224); ein ungültiges `map4` beim Lebenszeichen lässt das alte stehen.
+Die Liste hat Feld 7 `map4`. `a=knock` nimmt statt `ip6=` auch `ip4=` (öffentlich, sonst `err ip4`),
+`a=knocks` gibt `addr<TAB>port` in der Familie des Klopfers zurück. `games.php` legt die Spalte
+`map4` selbst an; in der Tabelle `knocks` hält die Spalte `ip6` jetzt beide Familien.
+`listserver.js --allow-local-ip4` nimmt für Tests auch private und Loopback-Adressen.
+listserver/README.md beschreibt beides.
+
+Laufzeit: Der Host meldet die Abbildung aus S1 bei der Anmeldung mit und, weil STUN meist erst
+nach der Anmeldung fertig ist, sofort mit einem Lebenszeichen, sobald sie neu ist oder sich
+ändert (Log: `list server: public IPv4 mapping reported`, ohne Adresse). Er fragt nach Klopfern,
+wenn er einen IPv6-Spielport **oder** eine Abbildung hat, und schickt jedem Klopfer drei
+KNOCK-Pakete vom Spielport der passenden Familie. Der Client liest Feld 7 in `bb_NetOffer_::map4`;
+die Logzeile der Liste nennt dann zusätzlich `n with a public IPv4 mapping`. Benutzt wird `map4`
+beim Beitritt erst mit S3.
+
+Prüfstand: neuer Fall `listserver_map4` (nur IPv4): Host hinter `fake_stun.js --shift 1000`
+steht mit `map4 127.0.0.1:<Port + 1000>` in der Liste; ein Klopfen mit `ip4=` auf den
+STUN-Server beantwortet der Host mit drei Paketen vom Spielport (`fake_stun.js` zählt jetzt auch
+BNX-Pakete); gegen einen zweiten Listen-Server ohne Schalter: `map4` privat, Carrier-NAT, Port 0
+abgelehnt, öffentlich angenommen, Lebenszeichen ersetzt `map4`, ein privates lässt es stehen;
+Klopfen mit privater und Loopback-`ip4` `err ip4`, Port 0 `err port`, öffentlich und IPv6 `ok`,
+`a=knocks` gibt beide zurück. Netz-Reihe 32/33, rot nur `reliable` (BUG-240). **Offen:**
+`games.php` ist ungeprüft (kein PHP auf diesem Rechner); der Nutzer lädt sie hoch, dann von Hand
+mit curl dieselben Prüfungen wie im Fall.
 
 ## Messen am Original
 

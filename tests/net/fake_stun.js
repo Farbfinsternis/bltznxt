@@ -12,7 +12,8 @@
 // vergessen und neu vergeben). --plain antwortet nur mit MAPPED-ADDRESS (wie
 // alte Server), --silent gar nicht.
 // Auf --port + 1 gibt ein TCP-Port die Zahl der Anfragen aus ("requests N")
-// und schliesst dann; so liest es das Testprogramm mit OpenTCPStream.
+// und schliesst dann; so liest es das Testprogramm mit OpenTCPStream. Kamen
+// BLTZNXT-Pakete an (ein Host klopft zurueck), folgt "BNX packets N from port P".
 
 'use strict';
 const dgram = require('dgram');
@@ -33,6 +34,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const COOKIE = 0x2112A442;
 const start = Date.now();
 let requests = 0;
+const bnx = [];   // Absenderports von BLTZNXT-Paketen (KNOCK)
 
 function attr(type, port, ip, xor) {
   const b = Buffer.alloc(12);
@@ -47,6 +49,10 @@ function attr(type, port, ip, xor) {
 
 const sock = dgram.createSocket('udp4');
 sock.on('message', (msg, rinfo) => {
+  if (msg.length >= 3 && msg.toString('latin1', 0, 3) === 'BNX') {   // KNOCK eines Hosts (Fall listserver_map4)
+    bnx.push(rinfo.port);
+    return;
+  }
   if (msg.length < 20 || msg.readUInt16BE(0) !== 0x0001 || msg.readUInt32BE(4) !== COOKIE) return;
   requests++;
   if (opt.silent) return;
@@ -64,6 +70,8 @@ sock.on('message', (msg, rinfo) => {
 });
 sock.bind(opt.port, '127.0.0.1');
 
-net.createServer(c => c.end('requests ' + requests + '\n')).listen(opt.port + 1, '127.0.0.1');
+net.createServer(c => c.end('requests ' + requests + '\n' +
+                             (bnx.length ? 'BNX packets ' + bnx.length + ' from port ' + [...new Set(bnx)].join(',') + '\n' : '')))
+  .listen(opt.port + 1, '127.0.0.1');
 
 if (opt.lifetime) setTimeout(() => process.exit(0), opt.lifetime * 1000);
