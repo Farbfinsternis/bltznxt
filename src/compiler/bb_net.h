@@ -22,7 +22,7 @@
 //   Rueckfrage beim Host, nie 0 und nie -1.
 //
 // Einstellungen von aussen (gewinnen vor dem Code): Umgebungsvariablen
-// BLTZNXT_NET_JOIN/SERVER/APP/PORT/LAN/UPNP, sonst die Datei <exe>.net neben der
+// BLTZNXT_NET_JOIN/SERVER/APP/PORT/LAN/UPNP/STUN, sonst die Datei <exe>.net neben der
 // Exe. Nur fuer Tests: BLTZNXT_NET_BIND (Adresse der Sockets, 127.0.0.1 oder ::1 haelt
 // die Firewall-Abfrage fern), BLTZNXT_NET_DROP (Prozent verworfener Pakete)
 // und BLTZNXT_NET_FIREWALL (Firewall eines Routers nachgebaut, fuers Klopfen).
@@ -419,6 +419,17 @@ struct bb_NetOffer_ {
   uint32_t token = 0;
 };
 
+// Ein STUN-Server und der Stand der Anfrage an ihn (Abschnitt "STUN" unten).
+// tries > 0: eine Anfrage ist unterwegs.
+struct bb_NetStunSrv_ {
+  bb_NetAddr_ addr;            // fam 0: der Name liess sich nicht aufloesen
+  std::string pkt, tx;         // Anfrage und ihre Transaktionskennung
+  int tries = 0;
+  int64_t sent = 0;
+  bool answered = false;       // erste Messung: hat geantwortet
+  bb_NetAddr_ mapped;          // Abbildung, die er gesehen hat
+};
+
 struct bb_NetState_ {
   std::mutex m;
   bool inited = false;
@@ -496,6 +507,19 @@ struct bb_NetState_ {
   std::string upnpCtl, upnpSvc;
   int upnpPort = 0;
 
+  // STUN (NETWORK.md, "IPv4 durch NAT"): Server von aussen vor dem Code,
+  // Messung und Wachhalten der Abbildung des IPv4-Spielports
+  // Vorgabe: oeffentliche Server zweier Betreiber (Entscheidung 1, 2026-11-24)
+  std::string extStun, codeStun = "stun.l.google.com:19302,stun.cloudflare.com:3478";
+  bool extStunSet = false;
+  std::atomic<int> stunGen{0};
+  std::vector<bb_NetStunSrv_> stunSrv;
+  int stunPhase = 0;                       // 0 aus, 1 erste Messung, 2 wach halten
+  int stunKeep = -1;                       // Server fuers Wachhalten
+  int64_t stunNext = 0;                    // naechstes Wachhalten
+  bool stunKeepWarned = false;
+  bb_NetAddr_ stunMap;                     // Abbildung des IPv4-Spielports, fam 0 = unbekannt
+
   std::mt19937 rng{std::random_device{}()};
 };
 
@@ -559,6 +583,7 @@ inline void bb_net_setting_(const std::string& key, const std::string& val, cons
     }
   }
   else if (k == "log") S.extLog = val;
+  else if (k == "stun") { S.extStun = val; S.extStunSet = true; }   // host:port[,host:port] oder 0
   else if (k == "firewall") S.firewall = std::atoi(val.c_str()) != 0;
   else if (k == "drop") S.drop = std::max(0, std::min(100, std::atoi(val.c_str())));
   else if (k == "upnp") {
@@ -596,7 +621,7 @@ inline void bb_net_read_settings_() {
     bb_net_setting_(bb_net_trim_(line.substr(0, eq)), bb_net_trim_(line.substr(eq + 1)), (base + ".net").c_str());
   }
   // Umgebungsvariablen gewinnen vor der Datei
-  static const char* keys[] = {"JOIN", "SERVER", "APP", "PORT", "LAN", "BIND", "DROP", "UPNP", "FIREWALL", "LOG"};
+  static const char* keys[] = {"JOIN", "SERVER", "APP", "PORT", "LAN", "BIND", "DROP", "UPNP", "FIREWALL", "LOG", "STUN"};
   for (const char* k : keys) {
     const std::string name = std::string("BLTZNXT_NET_") + k;
     if (const char* v = std::getenv(name.c_str())) bb_net_setting_(k, v, name.c_str());
@@ -955,6 +980,7 @@ inline void bb_net_remove_machine_(int machine, const char* why = nullptr) {
 
 inline void bb_net_reg_start_();
 inline void bb_net_upnp_start_();
+inline void bb_net_stun_start_();
 
 inline void bb_net_become_host_(int64_t now) {
   auto& S = bb_net_;
@@ -975,6 +1001,7 @@ inline void bb_net_become_host_(int64_t now) {
   bb_net_event_(102, -1);
   bb_net_reg_start_();
   bb_net_upnp_start_();
+  bb_net_stun_start_();
 }
 
 // Der Client hat den Host verloren (BYE oder Zeitueberschreitung).
@@ -1384,6 +1411,230 @@ inline void bb_net_on_packet_(bb_socket_t s, const bb_NetAddr_& from, const std:
 }
 
 // ============================================================
+// STUN (NETWORK.md, "IPv4 durch NAT: STUN und Hole Punching", Paket S1)
+// ============================================================
+//
+// Ein STUN-Server (RFC 8489) antwortet auf einen Binding Request mit der
+// Adresse und dem Port, unter denen das Paket bei ihm ankam, also hinter allen
+// NATs. Der Host fragt vom IPv4-Spielsocket aus, sonst stimmt der Port nicht;
+// die Antwort kommt deshalb dort an, und der I/O-Thread erkennt sie am Magic
+// Cookie, bevor er "BNX" erwartet ("BNX" beginnt mit 0x42, STUN mit zwei
+// Null-Bits). Fragt er zwei Server und sehen beide dieselbe Abbildung, haengt
+// der Rechner hinter einem NAT, durch den Hole Punching gehen sollte. Ins Log
+// kommt nur die Klasse, keine Adresse und kein Port. Danach haelt eine Anfrage
+// alle 25 s die Abbildung offen und bemerkt, wenn sie sich aendert.
+
+inline constexpr int      BB_NET_STUN_RETRY  = 500;     // ms bis zur Wiederholung
+inline constexpr int      BB_NET_STUN_TRIES  = 3;
+inline constexpr int      BB_NET_STUN_KEEP   = 25000;   // Wachhalten (Punkt 4)
+inline constexpr int      BB_NET_STUN_PORT   = 3478;    // Vorgabe ohne Port
+inline constexpr size_t   BB_NET_STUN_MAX    = 4;       // Server je Liste
+inline constexpr uint32_t BB_NET_STUN_COOKIE = 0x2112A442;
+
+inline bool bb_net_resolve_(const std::string& text, bb_NetAddr_& out, int want_fam);
+
+inline std::string bb_net_stun_list_() {
+  return bb_net_trim_(bb_net_.extStunSet ? bb_net_.extStun : bb_net_.codeStun);
+}
+
+// STUN nur mit Listen-Server: ohne ihn vermittelt niemand die Abbildung, und
+// ein reines LAN-Spiel soll nichts ins Internet schicken. Tests an 127.0.0.1
+// oder ::1 fragen nur Server, die der Test selbst nennt (wie bei UPnP).
+inline bool bb_net_stun_on_() {
+  auto& S = bb_net_;
+  const std::string list = bb_net_stun_list_();
+  if (list.empty() || list == "0" || bb_net_server_().empty()) return false;
+  if (!S.extStunSet && bb_net_bound_() && (!S.bind[0].fam || bb_net_loopback_(S.bind[0]))) return false;
+  return true;
+}
+
+// Binding Request: Typ 0x0001, Laenge 0, Magic Cookie, 12 Byte Kennung
+inline void bb_net_stun_new_request_(bb_NetStunSrv_& v) {
+  v.tx.assign(12, '\0');
+  for (auto& c : v.tx) c = static_cast<char>(bb_net_.rng() & 0xFF);
+  v.pkt = std::string("\x00\x01\x00\x00\x21\x12\xA4\x42", 8) + v.tx;
+}
+
+// true, wenn d ein STUN-Paket ist; tx = Kennung, mapped = Abbildung (fam 0,
+// wenn die Antwort keine IPv4-Adresse traegt). XOR-MAPPED-ADDRESS geht vor
+// MAPPED-ADDRESS (aeltere Server senden nur das zweite).
+inline bool bb_net_stun_parse_(const std::string& d, std::string& tx, bb_NetAddr_& mapped) {
+  const auto* u = reinterpret_cast<const unsigned char*>(d.data());
+  if (d.size() < 20 || (u[0] & 0xC0) != 0 || d.compare(4, 4, "\x21\x12\xA4\x42", 4) != 0) return false;
+  tx = d.substr(8, 12);
+  mapped = bb_NetAddr_();
+  if (((u[0] << 8) | u[1]) != 0x0101) return true;   // keine Erfolgsantwort
+  const size_t end = std::min(d.size(), 20 + static_cast<size_t>((u[2] << 8) | u[3]));
+  bb_NetAddr_ plain;
+  for (size_t p = 20; p + 4 <= end;) {
+    const int at = (u[p] << 8) | u[p + 1];
+    const size_t al = static_cast<size_t>((u[p + 2] << 8) | u[p + 3]);
+    if (p + 4 + al > end) break;
+    const unsigned char* v = u + p + 4;
+    if ((at == 0x0020 || at == 0x0001) && al >= 8 && v[1] == 0x01) {
+      int port = (v[2] << 8) | v[3];
+      uint32_t ip = (static_cast<uint32_t>(v[4]) << 24) | (v[5] << 16) | (v[6] << 8) | v[7];
+      if (at == 0x0020) {
+        port ^= BB_NET_STUN_COOKIE >> 16;
+        ip ^= BB_NET_STUN_COOKIE;
+        mapped = bb_net_addr4_(ip, port);
+        return true;
+      }
+      plain = bb_net_addr4_(ip, port);
+    }
+    p += 4 + ((al + 3) & ~static_cast<size_t>(3));
+  }
+  mapped = plain;
+  return true;
+}
+
+// Namen aufloesen, in einem eigenen Thread (getaddrinfo kann dauern); danach
+// beginnt der I/O-Thread die Messung.
+inline void bb_net_stun_run_(int gen, std::string list) {
+  std::vector<bb_NetAddr_> addrs;
+  for (size_t a0 = 0; addrs.size() < BB_NET_STUN_MAX;) {
+    const size_t comma = list.find(',', a0);
+    std::string one = bb_net_trim_(list.substr(a0, comma == std::string::npos ? std::string::npos : comma - a0));
+    if (!one.empty()) {
+      if (one.find(':') == std::string::npos) one += ":" + std::to_string(BB_NET_STUN_PORT);
+      bb_NetAddr_ a;
+      if (!bb_net_resolve_(one, a, 4)) a = bb_NetAddr_();
+      addrs.push_back(a);
+    }
+    if (comma == std::string::npos) break;
+    a0 = comma + 1;
+  }
+  auto& S = bb_net_;
+  std::lock_guard<std::mutex> g(S.m);
+  if (S.stunGen != gen) return;
+  S.stunSrv.clear();
+  for (auto& a : addrs) {
+    bb_NetStunSrv_ v;
+    v.addr = a;
+    S.stunSrv.push_back(v);
+  }
+  S.stunPhase = 1;
+}
+
+// unter dem Mutex aufrufen; beim Hosten und nach einer Migration
+inline void bb_net_stun_start_() {
+  auto& S = bb_net_;
+  const int gen = ++S.stunGen;
+  S.stunPhase = 0;
+  S.stunSrv.clear();
+  S.stunKeep = -1;
+  S.stunKeepWarned = false;
+  S.stunMap = bb_NetAddr_();
+  if (!S.isHost || S.sockH[0] == BB_INVALID_SOCKET || !bb_net_stun_on_()) return;
+  std::thread(bb_net_stun_run_, gen, bb_net_stun_list_()).detach();
+}
+
+inline void bb_net_stun_send_(bb_NetStunSrv_& v, int64_t now) {
+  if (v.tries == 0) bb_net_stun_new_request_(v);
+  bb_net_sendto_(bb_net_.sockH[0], v.addr, v.pkt);
+  v.sent = now;
+  ++v.tries;
+}
+
+// Ergebnis der ersten Messung ins Log (Punkt 3)
+inline void bb_net_stun_judge_() {
+  auto& S = bb_net_;
+  int answered = 0;
+  bool differ = false;
+  for (size_t i = 0; i < S.stunSrv.size(); ++i) {
+    const bb_NetStunSrv_& v = S.stunSrv[i];
+    if (!v.answered) continue;
+    if (!answered++) { S.stunMap = v.mapped; S.stunKeep = static_cast<int>(i); }
+    else if (!bb_net_same_addr_(v.mapped, S.stunMap)) differ = true;
+  }
+  const std::string asked = std::to_string(S.stunSrv.size()) + " server(s)";
+  if (!answered) {
+    bb_net_log_("STUN: no answer from " + asked);
+    std::cerr << "Net STUN: no server answered; others can reach this game through NAT only with a forwarded port\n";
+    return;
+  }
+  bb_NetAddr_ own = S.bind[0].fam ? S.bind[0] : bb_net_outgoing_ip_(4);
+  own.port = bb_net_sock_port_(S.sockH[0]);
+  std::string what;
+  if (!differ && bb_net_same_addr_(own, S.stunMap)) what = "no NAT";
+  else if (answered < 2) what = "mapping not compared (one server answered)";
+  else what = differ ? "mapping changes per destination" : "mapping stable";
+  bb_net_log_("STUN: " + std::to_string(answered) + " of " + asked + " answered; " + bb_net_class_(S.stunMap) +
+              ", " + what);
+  if (what == "no NAT") S.stunKeep = -1;   // nichts wach zu halten
+}
+
+// Im Takt des I/O-Threads, unter dem Mutex
+inline void bb_net_stun_tick_(int64_t now) {
+  auto& S = bb_net_;
+  if (!S.stunPhase || !S.isHost || S.sockH[0] == BB_INVALID_SOCKET) return;
+  if (S.stunPhase == 1) {
+    bool waiting = false;
+    for (auto& v : S.stunSrv) {
+      if (v.answered || !v.addr.fam) continue;
+      if (v.tries < BB_NET_STUN_TRIES) {
+        if (v.tries == 0 || now - v.sent >= BB_NET_STUN_RETRY) bb_net_stun_send_(v, now);
+        waiting = true;
+      } else if (now - v.sent < BB_NET_STUN_RETRY) {
+        waiting = true;
+      }
+    }
+    if (waiting) return;
+    bb_net_stun_judge_();
+    for (auto& v : S.stunSrv) v.tries = 0;
+    S.stunPhase = S.stunKeep >= 0 ? 2 : 0;
+    S.stunNext = now + BB_NET_STUN_KEEP;
+    return;
+  }
+  // Wachhalten: ein Server; antwortet er nicht, der naechste, der aufgeloest ist
+  bb_NetStunSrv_& v = S.stunSrv[S.stunKeep];
+  if (v.tries == 0) {
+    if (now >= S.stunNext) bb_net_stun_send_(v, now);
+  } else if (now - v.sent >= BB_NET_STUN_RETRY) {
+    if (v.tries < BB_NET_STUN_TRIES) {
+      bb_net_stun_send_(v, now);
+    } else {
+      if (!S.stunKeepWarned) bb_net_log_("STUN: no answer to the keep-alive, trying the next server");
+      S.stunKeepWarned = true;
+      v.tries = 0;
+      const int n = static_cast<int>(S.stunSrv.size());
+      for (int k = 1; k <= n; ++k) {
+        const int i = (S.stunKeep + k) % n;
+        if (S.stunSrv[i].addr.fam) { S.stunKeep = i; break; }
+      }
+      S.stunNext = now + BB_NET_STUN_RETRY;
+    }
+  }
+}
+
+// Ein Paket vom Spielsocket: true, wenn es STUN war (dann nicht weiter lesen).
+// Unter dem Mutex.
+inline bool bb_net_stun_packet_(bb_socket_t s, const bb_NetAddr_& from, const std::string& d, int64_t now) {
+  auto& S = bb_net_;
+  std::string tx;
+  bb_NetAddr_ m;
+  if (!bb_net_stun_parse_(d, tx, m)) return false;
+  if (s != S.sockH[0] || !S.stunPhase) return true;
+  for (size_t i = 0; i < S.stunSrv.size(); ++i) {
+    bb_NetStunSrv_& v = S.stunSrv[i];
+    if (v.tries == 0 || v.tx != tx || !bb_net_same_addr_(from, v.addr) || !m.fam) continue;
+    if (S.stunPhase == 1) {
+      if (!v.answered) { v.answered = true; v.mapped = m; }
+    } else if (static_cast<int>(i) == S.stunKeep) {
+      v.tries = 0;
+      S.stunNext = now + BB_NET_STUN_KEEP;
+      S.stunKeepWarned = false;
+      if (!bb_net_same_addr_(m, S.stunMap)) {
+        S.stunMap = m;
+        bb_net_log_("STUN: the mapping of the game port changed");
+      }
+    }
+    break;
+  }
+  return true;
+}
+
+// ============================================================
 // Takt: Neusenden, Lebenszeichen, Zeitueberschreitungen, Suche
 // ============================================================
 
@@ -1437,6 +1688,7 @@ inline void bb_net_tick_(int64_t now) {
     for (auto& a : S.joinAddrs) bb_net_sendto_(bb_net_sock_for_(a), a, w.b);
   }
   if (!S.started) return;
+  bb_net_stun_tick_(now);
   if (S.migrating) {
     if (now - S.migrateStart > BB_NET_MIGRATE) {
       // Der Kandidat antwortet nicht: er ist wohl mit dem Host gegangen. Der
@@ -1547,7 +1799,9 @@ inline void bb_net_thread_() {
         if (n <= 0) break;
         const bb_NetAddr_ fa = bb_net_from_sa_(from);
         if (!bb_net_fw_allows_(fa)) continue;   // nachgebaute Firewall (Test)
-        bb_net_on_packet_(s, fa, std::string(buf.data(), static_cast<size_t>(n)), now);
+        const std::string pkt(buf.data(), static_cast<size_t>(n));
+        if (bb_net_stun_packet_(s, fa, pkt, now)) continue;   // Antwort eines STUN-Servers
+        bb_net_on_packet_(s, fa, pkt, now);
       }
     }
     bb_net_tick_(now);
@@ -2304,6 +2558,10 @@ inline void bb_net_clear_session_() {
   S.cur = bb_NetMsg_();
   S.pendingOut.clear();
   S.joinNonces.clear();
+  ++S.stunGen;
+  S.stunPhase = 0;
+  S.stunSrv.clear();
+  S.stunMap = bb_NetAddr_();
   bb_net_close_pair_(S.sockH);
 }
 
@@ -2604,6 +2862,7 @@ inline int bb_net_host_(const std::string& name) {
               (S.sockH[1] != BB_INVALID_SOCKET ? "yes" : "no"));
   bb_net_reg_start_();
   bb_net_upnp_start_();
+  bb_net_stun_start_();
   return 2;
 }
 
@@ -2854,6 +3113,16 @@ inline void bb_NetGameUPnP(int enable) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   bb_net_.codeUpnp = enable != 0;
+}
+
+// STUN-Server fuer Hole Punching: "host:port[,host:port]", leer schaltet STUN
+// ab (NETWORK.md, "IPv4 durch NAT"). Eine Einstellung von aussen
+// (BLTZNXT_NET_STUN, stun = in der .net-Datei) gewinnt. Wirkt beim naechsten
+// HostNetGame.
+inline void bb_NetGameStun(const bbString& servers) {
+  bb_net_init_();
+  std::lock_guard<std::mutex> g(bb_net_.m);
+  bb_net_.codeStun = bb_net_trim_(servers);
 }
 
 // 1: der Router leitet den Spielport weiter, 0: nicht, -1: die Antwort steht noch aus.

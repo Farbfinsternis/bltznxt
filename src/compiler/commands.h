@@ -392,6 +392,7 @@ inline constexpr CmdInfo kCommands[] = {
   { "NetGameReport",       "%", "text$" },
   { "NetGameServer",       "",  "url$" },
   { "NetGameServerStatus", "%", "" },
+  { "NetGameStun",         "",  "servers$" },
   { "NetGameUPnP",         "",  "enable%" },
   { "NetMsgData",          "$", "" },
   { "NetMsgFrom",          "%", "" },

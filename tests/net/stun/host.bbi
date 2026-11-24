@@ -1,0 +1,37 @@
+; Gemeinsamer Host der STUN-Faelle (NETWORK.md, "IPv4 durch NAT", Paket S1).
+; Umgebung: WHO (Name), GPORT (Spielport), RUN_MS (so lange hosten),
+; NOSERVER=1 (ohne Listen-Server), COUNT (TCP-Port eines fake_stun.js, dessen
+; Zahl der Anfragen am Ende ausgegeben wird). Gibt die STUN-Zeilen des
+; Diagnose-Logs aus, ohne Zeitstempel.
+Include "../common.bb"
+If GetEnv("NOSERVER") = "" Then NetGameServer "http://" + LoUrl() + ":28806/games"
+NetGamePort Int(GetEnv("GPORT"))
+logfile$ = SystemProperty("tempdir") + "bltznxt-stun-" + GetEnv("WHO") + ".log"
+NetGameLog logfile
+Print "host " + HostNetGame("stun " + GetEnv("WHO"))
+t = MilliSecs() + Int(GetEnv("RUN_MS"))
+While MilliSecs() < t
+	While RecvNetMsg()
+	Wend
+	Delay 20
+Wend
+StopNetGame
+NetGameLog ""
+n = 0
+f = ReadFile(logfile)
+While Not Eof(f)
+	l$ = ReadLine(f)
+	p = Instr(l, "STUN:")
+	If p Then Print Mid(l, p) : n = n + 1
+Wend
+CloseFile f
+DeleteFile logfile
+If n = 0 Then Print "no STUN lines"
+If GetEnv("COUNT") <> ""
+	s = OpenTCPStream("127.0.0.1", Int(GetEnv("COUNT")))
+	While Not Eof(s)
+		l$ = ReadLine(s)
+		If l <> "" Then Print "server: " + l
+	Wend
+	CloseTCPStream s
+EndIf

@@ -732,12 +732,42 @@ Nutzer nach der Auswertung der ersten.
 
 | # | Paket | Fertig, wenn |
 |---|---|---|
-| S1 | STUN-Client im I/O-Thread, Einstellung `stun`, `NetGameStun`, Klasse im Log, Wachhalten alle 25 s | Fall `stun` grün; `stun = 0` schickt nichts |
+| S1 ✅ | STUN-Client im I/O-Thread, Einstellung `stun`, `NetGameStun`, Klasse im Log, Wachhalten alle 25 s | Fall `stun` grün; `stun = 0` schickt nichts – **erledigt 2026-11-24**, siehe unten |
 | S2 | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft |
 | S3 | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün |
 | S4 | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün |
 | S5 | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben |
 | S6 | Echter Versuch: Host hinter Carrier-NAT, Client nur IPv4 über Handy-Hotspot | Beitritt gelingt; Log zeigt `hole punched` |
+
+**Stand S1 (2026-11-24).** `bb_net.h`, Abschnitt „STUN“: Binding Request mit zufälliger
+Kennung, Antwort mit `XOR-MAPPED-ADDRESS`, ersatzweise `MAPPED-ADDRESS`. Ein Host mit
+IPv4-Spielport und Listen-Server löst die Servernamen in einem eigenen Thread auf (ohne Port
+gilt 3478, höchstens 4 Server) und fragt dann aus dem I/O-Thread alle Server vom Spielsocket aus,
+je bis zu 3 Versuche im Abstand von 500 ms. Der I/O-Thread erkennt STUN-Pakete am Magic Cookie
+und an zwei Null-Bits vorn, bevor er `BNX` erwartet; er nimmt nur Antworten mit passender
+Kennung vom gefragten Server an. Ergebnis im Diagnose-Log, nur als Klasse:
+`STUN: 2 of 2 server(s) answered; IPv4 public, mapping stable` (oder `mapping changes per
+destination`, `no NAT`, `mapping not compared (one server answered)`), bzw.
+`STUN: no answer from 2 server(s)` mit einer Zeile auf stderr. Danach fragt der Host alle 25 s
+den ersten Server, der geantwortet hat; ändert sich die Abbildung, steht
+`STUN: the mapping of the game port changed` im Log, antwortet er dreimal nicht, kommt der
+nächste Server dran. Ohne NAT entfällt das Wachhalten. Die Abbildung liegt in `S.stunMap`
+für S2. Nach einer Host-Migration misst der neue Host neu, `StopNetGame` beendet alles.
+Einstellung `stun = host:port[,…]` / `BLTZNXT_NET_STUN`, `0` oder leer schaltet ab; Befehl
+`NetGameStun servers$` (`commands.h`, `bin/blitzcc.exe` neu gebaut). Vorgabe
+`stun.l.google.com:19302,stun.cloudflare.com:3478`. STUN läuft nicht ohne Listen-Server und
+nicht bei `BIND` auf eine Loopback-Adresse, außer der Server ist von außen eingestellt – so
+schickt kein bestehender Test ein Paket an die öffentlichen Server.
+
+Prüfstand: `tests/net/fake_stun.js` (`--shift`, `--change-after`, `--plain`, `--silent`,
+Zahl der Anfragen auf TCP Port + 1), neue Anweisung `stun` in `run_net_tests.sh`, neuer Fall
+`stun` (nur IPv4) mit elf Hosts: Abbildung stabil und Wechsel nach 10 s beim Wachhalten (genau
+2 Anfragen in 28 s), je Ziel verschieden, ein stummer und ein antwortender Server, zwei stumme
+(stderr, Hosten geht weiter), kein NAT, nur `MAPPED-ADDRESS`, Rechnername `localhost`, ein
+nicht auflösbarer Name neben einem gültigen; keine STUN-Zeile mit `stun = 0`, mit Loopback-`BIND`
+ohne Einstellung und ohne Listen-Server (dort 0 Anfragen beim Server). Alle Netz-Fälle grün bis
+auf gelegentliche Ausfälle von `basic` und `reliable`, die mit dem Header vor S1 genauso
+auftreten (BUG-240).
 
 ## Messen am Original
 

@@ -1,0 +1,3 @@
+host 2
+no STUN lines
+server: requests 0

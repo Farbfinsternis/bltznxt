@@ -15,6 +15,9 @@
 #   fuzz <ms> [opt ...]                 Paket-Fuzzer (fuzz.js, Node.js) gegen
 #                                       die Adresse des Durchgangs; Ausgabe in
 #                                       fuzz.log
+#   stun <ms> <port> [opt ...]          nachgebauter STUN-Server (fake_stun.js,
+#                                       Node.js), nur 127.0.0.1; Zahl der
+#                                       Anfragen auf TCP <port> + 1
 #   timeout <s>                        Zeitlimit des Falls (Vorgabe 40)
 #   v4only                              Fall nur im IPv4-Durchgang (UPnP leitet
 #                                       nur IPv4 weiter)
@@ -63,7 +66,7 @@ v6text() { sed -e 's/127\.0\.0\.1:\([0-9]\)/[::1]:\1/g' -e 's/127\.0\.0\.1/::1/g
 for c in $CASES; do
     dir="tests/net/$c"
     [ -f "$dir/case.txt" ] || continue
-    if grep -q "^server\|^igd\|^fuzz" "$dir/case.txt" && [ -z "$NODE" ]; then
+    if grep -q "^server\|^igd\|^fuzz\|^stun" "$dir/case.txt" && [ -z "$NODE" ]; then
         echo "SKIP (no Node.js for the list server or router): net/$c"
         ((SKIP++)); continue
     fi
@@ -118,6 +121,10 @@ for c in $CASES; do
             igd)
                 ( sleep "$(awk "BEGIN{print $a/1000}")"
                   exec $NODE tests/net/fake_igd.js --port "$b" --lifetime "$limit" $rest > "$out/igd.log" 2>&1 ) &
+                SERVERPIDS="$SERVERPIDS $!" ;;
+            stun)
+                ( sleep "$(awk "BEGIN{print $a/1000}")"
+                  exec $NODE tests/net/fake_stun.js --port "$b" --lifetime "$limit" $rest > "$out/stun_$b.log" 2>&1 ) &
                 SERVERPIDS="$SERVERPIDS $!" ;;
             fuzz)
                 ( sleep "$(awk "BEGIN{print $a/1000}")"
