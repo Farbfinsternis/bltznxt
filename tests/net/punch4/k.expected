@@ -1,0 +1,4 @@
+join 1
+join: trying 1 address (IPv4), game from the list server
+join: STUN mapping found, knocking over IPv4
+join: joined over IPv4 after N s (hole punched)

@@ -480,6 +480,13 @@ struct bb_NetState_ {
   int joinReject = 0;                      // Grund einer Ablehnung (BB_NR_*), fuers Log
   int64_t migrateBegin = 0;                // Beginn der Migration, fuers Log
   int64_t joinKnockAt = 0;                 // wann der Listen-Server es angenommen hat
+  // Hole Punching ueber IPv4 (NETWORK.md, "IPv4 durch NAT", Paket S3): eigene
+  // Abbildung per STUN vom Client-Socket, dann Klopfen mit ihr
+  int joinPunch = 0;                       // 0 keins, 1 laeuft, 2 Klopfen angenommen, -1 gescheitert
+  int64_t joinPunchAt = 0;
+  bool joinStunOn = false;                 // joinStun ist der Server, den der Client fragt
+  bb_NetStunSrv_ joinStun;
+  bb_NetAddr_ joinMap;                     // eigene Abbildung, fam 0 = noch keine
   std::string joinName;
   int joinResult = 0;                      // 0 laeuft, 1 beigetreten, -1 abgelehnt
   std::string joinReason;
@@ -1581,6 +1588,14 @@ inline void bb_net_stun_judge_() {
 // Im Takt des I/O-Threads, unter dem Mutex
 inline void bb_net_stun_tick_(int64_t now) {
   auto& S = bb_net_;
+  // Client beim Beitritt (Paket S3): bis zu 3 Anfragen vom Client-Socket
+  if (S.joining && S.joinStunOn && !S.joinMap.fam && S.sockC[0] != BB_INVALID_SOCKET &&
+      S.joinStun.tries < BB_NET_STUN_TRIES && (S.joinStun.tries == 0 || now - S.joinStun.sent >= BB_NET_STUN_RETRY)) {
+    if (S.joinStun.tries == 0) bb_net_stun_new_request_(S.joinStun);
+    bb_net_sendto_(S.sockC[0], S.joinStun.addr, S.joinStun.pkt);
+    S.joinStun.sent = now;
+    ++S.joinStun.tries;
+  }
   if (!S.stunPhase || !S.isHost || S.sockH[0] == BB_INVALID_SOCKET) return;
   if (S.stunPhase == 1) {
     bool waiting = false;
@@ -1628,6 +1643,12 @@ inline bool bb_net_stun_packet_(bb_socket_t s, const bb_NetAddr_& from, const st
   std::string tx;
   bb_NetAddr_ m;
   if (!bb_net_stun_parse_(d, tx, m)) return false;
+  // Beitritt mit Hole Punching: Abbildung des Client-Sockets (Paket S3)
+  if (s == S.sockC[0] && S.joining && S.joinStunOn && S.joinStun.tries > 0 && tx == S.joinStun.tx &&
+      bb_net_same_addr_(from, S.joinStun.addr) && m.fam == 4 && !S.joinMap.fam) {
+    S.joinMap = m;
+    return true;
+  }
   if (s != S.sockH[0] || !S.stunPhase) return true;
   for (size_t i = 0; i < S.stunSrv.size(); ++i) {
     bb_NetStunSrv_& v = S.stunSrv[i];
@@ -1692,6 +1713,7 @@ inline void bb_net_tick_(int64_t now) {
     w.str(bb_net_app_());
     for (auto& a : bb_net_discover_targets_()) bb_net_sendto_(bb_net_sock_for_(a), a, w.b);
   }
+  if (S.joining && S.joinStunOn) bb_net_stun_tick_(now);   // Hole Punching beim Beitritt (S3)
   if (S.joining && S.joinResult == 0 && now - S.joinLast >= 250) {
     S.joinLast = now;
     bb_NetW_ w = bb_net_pkt_(BB_NK_JOIN);
@@ -2735,12 +2757,14 @@ inline void bb_net_prefer_(bb_NetOffer_& o, bool own_global6) {
 // Alle Adressen zu addr: steht addr bei einem Spiel der letzten Suche, auch
 // dessen andere Adressen (JoinNetGame mit NetGameIP$); knock_token wird die
 // Kennung eines Spiels vom Listen-Server, zum Klopfen. Unter dem Mutex.
-inline bb_NetAddrs_ bb_net_listed_addrs_(const bb_NetAddr_& addr, uint32_t& knock_token) {
+inline bb_NetAddrs_ bb_net_listed_addrs_(const bb_NetAddr_& addr, uint32_t& knock_token, bb_NetAddr_& map4) {
   knock_token = 0;
+  map4 = bb_NetAddr_();
   for (auto& o : bb_net_.list)
     for (auto& a : o.addrs)
       if (bb_net_same_addr_(a, addr)) {
         knock_token = o.lan ? 0 : o.token;
+        if (!o.lan) map4 = o.map4;
         return bb_net_merge_addrs_(addr, o.addrs);
       }
   return {addr};
@@ -2803,12 +2827,71 @@ inline void bb_net_knock_run_(uint32_t nonce, std::string url, std::string body)
   bb_net_.joinKnockAt = bb_net_now_();
 }
 
+// Hole Punching ueber IPv4 (NETWORK.md, "IPv4 durch NAT", Punkt 6): eigene
+// Abbildung vom Client-Socket per STUN erfragen (der I/O-Thread sendet und
+// wiederholt), dann mit ihr beim Listen-Server klopfen. Der Host schickt ihr
+// KNOCK vom Spielport, das oeffnet seinen NAT; der Client schickt schon JOIN
+// an map4, das oeffnet seinen eigenen. Eigener Thread, JOIN laeuft weiter.
+inline void bb_net_punch_run_(uint32_t nonce, std::string url, std::string knock, std::string list) {
+  auto& S = bb_net_;
+  bb_NetAddr_ srv;
+  for (size_t a0 = 0; !srv.fam;) {   // der erste Server, der sich aufloesen laesst
+    const size_t comma = list.find(',', a0);
+    std::string one = bb_net_trim_(list.substr(a0, comma == std::string::npos ? std::string::npos : comma - a0));
+    if (!one.empty()) {
+      if (one.find(':') == std::string::npos) one += ":" + std::to_string(BB_NET_STUN_PORT);
+      bb_NetAddr_ a;
+      if (bb_net_resolve_(one, a, 4)) srv = a;
+    }
+    if (comma == std::string::npos) break;
+    a0 = comma + 1;
+  }
+  bb_NetAddr_ map;
+  {
+    std::lock_guard<std::mutex> g(S.m);
+    if (S.joinNonce != nonce || S.joinPunch != 1) return;
+    if (srv.fam) {
+      S.joinStun = bb_NetStunSrv_();
+      S.joinStun.addr = srv;
+      S.joinMap = bb_NetAddr_();
+      S.joinStunOn = true;
+    }
+  }
+  for (bool waiting = srv.fam != 0; waiting;) {
+    bb_net_sleep_(5);
+    std::lock_guard<std::mutex> g(S.m);
+    if (S.joinNonce != nonce || !S.joining) return;
+    map = S.joinMap;
+    waiting = !map.fam && (S.joinStun.tries < BB_NET_STUN_TRIES || bb_net_now_() - S.joinStun.sent < BB_NET_STUN_RETRY);
+  }
+  if (!map.fam) {
+    bb_net_log_("join: no STUN answer, no hole punching");
+    std::lock_guard<std::mutex> g(S.m);
+    if (S.joinNonce == nonce) S.joinPunch = -1;
+    return;
+  }
+  bb_net_log_("join: STUN mapping found, knocking over IPv4");
+  int status = 0;
+  const std::string resp = bb_net_trim_(bb_net_http_(true, url, knock + "&ip4=" + bb_net_urlenc_(bb_net_ip_text_(map)) +
+                                                                  "&port=" + std::to_string(map.port), 5000, status));
+  const bool ok = status == 200 && resp == "ok";
+  if (!ok)
+    bb_net_log_("knock over IPv4: refused (" + (resp.compare(0, 3, "err") == 0 ? resp.substr(0, 24)
+                                                : "HTTP " + std::to_string(status)) + ")");
+  std::lock_guard<std::mutex> g(S.m);
+  if (S.joinNonce != nonce || S.joinPunch != 1) return;
+  S.joinPunch = ok ? 2 : -1;
+  S.joinPunchAt = bb_net_now_();
+}
+
 // Beitritt an den Adressen addrs (alle zugleich, die erste Antwort gewinnt);
 // 1 beigetreten, 0 nicht (Grund auf stderr, wenn quiet = false). knock_token:
 // das Spiel stammt vom Listen-Server und hat diese Kennung; hat es eine
 // IPv6-Adresse, klopft der Client dort an und wartet laenger, bis der Host
-// nachgefragt und seine Firewall geoeffnet hat.
-inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool quiet, uint32_t knock_token = 0) {
+// nachgefragt und seine Firewall geoeffnet hat. map4: Abbildung des
+// Spielports hinter dem NAT des Hosts (Feld 7); dann Hole Punching ueber IPv4.
+inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool quiet, uint32_t knock_token = 0,
+                        const bb_NetAddr_& map4 = bb_NetAddr_()) {
   auto& S = bb_net_;
   if (addrs.empty()) return 0;
   const int64_t start = bb_net_now_();
@@ -2816,6 +2899,9 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
     std::lock_guard<std::mutex> g(S.m);
     S.joining = true;
     S.joinAddrs = addrs;
+    S.joinPunch = 0;
+    S.joinStunOn = false;
+    S.joinMap = bb_NetAddr_();
     S.joinName = name;
     S.joinNonce = S.rng() | 1u;
     S.joinOwn = bb_net_own_addrs_();
@@ -2838,8 +2924,20 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
               .detach();
           break;
         }
+    // Hole Punching ueber IPv4: das Spiel hat eine Abbildung, dieser Rechner
+    // einen IPv4-Socket und STUN ist an (wie beim Hosten)
+    if (knock_token && map4.fam == 4 && S.sockC[0] != BB_INVALID_SOCKET && !url.empty() && bb_net_stun_on_()) {
+      bool listed = false;
+      for (auto& a : S.joinAddrs) listed = listed || bb_net_same_addr_(a, map4);
+      if (!listed && S.joinAddrs.size() < BB_NET_ADDRS) S.joinAddrs.push_back(map4);
+      S.joinPunch = 1;
+      std::thread(bb_net_punch_run_, S.joinNonce, url,
+                  "a=knock&app=" + bb_net_urlenc_(bb_net_app_()) + "&token=" + std::to_string(knock_token),
+                  bb_net_stun_list_())
+          .detach();
+    }
   }
-  int result = 0, knock = 0, reject = 0, fam = 0;
+  int result = 0, knock = 0, reject = 0, fam = 0, punch = 0;
   std::string reason;
   for (;;) {
     {
@@ -2847,10 +2945,14 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
       int64_t end = start + 3000;
       if (S.joinKnock == 1) end = std::max(end, start + 6000);   // Antwort des Listen-Servers abwarten
       if (S.joinKnock == 2) end = std::max(end, S.joinKnockAt + BB_NET_KNOCK_POLL + 2000);
+      if (S.joinPunch == 1) end = std::max(end, start + 8000);   // STUN (bis 1,5 s) und Listen-Server abwarten
+      if (S.joinPunch == 2) end = std::max(end, S.joinPunchAt + BB_NET_KNOCK_POLL + 2000);
       if (S.joinResult != 0 || bb_net_now_() >= end) {
         result = S.joinResult;
         reason = S.joinReason;
         knock = S.joinKnock;
+        punch = S.joinPunch;
+        S.joinStunOn = false;
         reject = S.joinReject;
         const auto hp = S.peers.find(S.hostMachine);
         if (result == 1 && hp != S.peers.end()) fam = hp->second.addr.fam;
@@ -2861,7 +2963,8 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
     bb_net_sleep_(5);
   }
   const std::string took = bb_net_secs_(bb_net_now_() - start);
-  const char* knocked = knock == 2 ? " (knock accepted)" : knock == -1 ? " (knock refused)" : "";
+  std::string knocked = knock == 2 ? " (knock accepted)" : knock == -1 ? " (knock refused)" : "";
+  if (punch == 2) knocked += result == 1 ? " (hole punched)" : " (no answer after knocking over IPv4)";
   if (result == 1) {
     bb_net_log_(std::string("join: joined over ") + bb_net_fam_name_(fam) + " after " + took + knocked);
     return 1;
@@ -2959,7 +3062,7 @@ inline int bb_StartNetGame() {
       bb_net_sleep_(pause);
     }
     for (auto& o : bb_net_find_(round == 0 ? 1000 : 500))
-      if (bb_net_join_(o.addrs, "", true, o.lan ? 0 : o.token)) return 1;
+      if (bb_net_join_(o.addrs, "", true, o.lan ? 0 : o.token, o.map4)) return 1;
   }
   return bb_net_host_(bb_net_default_name_());
 }
@@ -2982,7 +3085,7 @@ inline int bb_JoinNetGame(const bbString& game_name, const bbString& ip_address)
     for (auto& o : bb_net_find_(1000)) {
       if (!want.empty() && bb_net_lower_(o.name) != want) continue;
       any = true;
-      if (bb_net_join_(o.addrs, game_name, true, o.lan ? 0 : o.token)) return 1;
+      if (bb_net_join_(o.addrs, game_name, true, o.lan ? 0 : o.token, o.map4)) return 1;
     }
     std::cerr << "JoinNetGame: " << (any ? "could not join" : "found no") << " game '" << game_name << "'\n";
     return 0;
@@ -2994,11 +3097,12 @@ inline int bb_JoinNetGame(const bbString& game_name, const bbString& ip_address)
   }
   bb_NetAddrs_ addrs;
   uint32_t token = 0;
+  bb_NetAddr_ map4;
   {
     std::lock_guard<std::mutex> g(bb_net_.m);
-    addrs = bb_net_listed_addrs_(a, token);   // NetGameIP$ eines gefundenen Spiels: auch seine anderen Adressen
+    addrs = bb_net_listed_addrs_(a, token, map4);   // NetGameIP$ eines gefundenen Spiels: auch seine anderen Adressen
   }
-  return bb_net_join_(addrs, game_name, false, token);
+  return bb_net_join_(addrs, game_name, false, token, map4);
 }
 
 inline void bb_StopNetGame() {

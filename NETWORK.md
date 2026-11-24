@@ -735,7 +735,7 @@ Nutzer nach der Auswertung der ersten.
 |---|---|---|
 | S1 ✅ | STUN-Client im I/O-Thread, Einstellung `stun`, `NetGameStun`, Klasse im Log, Wachhalten alle 25 s | Fall `stun` grün; `stun = 0` schickt nichts – **erledigt 2026-11-24**, siehe unten |
 | S2 ◐ | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft – **2026-11-24 bis auf `games.php` live**, siehe unten |
-| S3 | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün |
+| S3 ✅ | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün – **erledigt 2026-11-24**, siehe unten |
 | S4 | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün |
 | S5 | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben |
 | S6 | Echter Versuch: Host hinter Carrier-NAT, Client nur IPv4 über Handy-Hotspot | Beitritt gelingt; Log zeigt `hole punched` |
@@ -796,6 +796,25 @@ Klopfen mit privater und Loopback-`ip4` `err ip4`, Port 0 `err port`, öffentlic
 `a=knocks` gibt beide zurück. Netz-Reihe 32/33, rot nur `reliable` (BUG-240). **Offen:**
 `games.php` ist ungeprüft (kein PHP auf diesem Rechner); der Nutzer lädt sie hoch, dann von Hand
 mit curl dieselben Prüfungen wie im Fall.
+
+**Stand S3 (2026-11-24).** `JoinNetGame` (auch über `StartNetGame` und mit `NetGameIP$` eines
+gefundenen Spiels) mit einem Spiel vom Listen-Server, das `map4` trägt: Hat dieser Rechner einen
+IPv4-Socket und ist STUN an (gleiche Regel wie beim Hosten), kommt `map4` zu den Zieladressen
+der JOINs, und ein eigener Thread (`bb_net_punch_run_`) löst den ersten STUN-Server auf; der
+I/O-Thread fragt ihn vom Client-Socket aus (bis 3 Versuche, 500 ms). Mit der Abbildung klopft
+der Client beim Listen-Server (`a=knock&ip4=&port=`), der Host schickt ihr KNOCK vom
+IPv4-Spielport (S2). Der Beitritt wartet dabei bis 8 s auf STUN und Listen-Server, nach einem
+angenommenen Klopfen bis 5 s danach (wie bei IPv6). Log: `join: STUN mapping found, knocking
+over IPv4` bzw. `join: no STUN answer, no hole punching`, am Ende `(hole punched)` oder
+`(no answer after knocking over IPv4)`. Ein Klopfen über IPv6 läuft unabhängig davon weiter.
+
+Prüfstand: neuer Fall `punch4` (nur IPv4): Host und drei Clients hinter der nachgebauten
+Firewall, Host mit `fake_stun.js` in der Liste. Dora tritt direkt mit Adresse bei (kein
+Listen-Server): `no answer`. Nils über die Liste mit `stun = 0`: `no answer`. Kim über die Liste
+mit STUN: `hole punched` nach 3,1 s, ihre Nachricht kommt beim Host an. Ein NAT mit
+Portübersetzung lässt sich auf einem Rechner nicht nachbauen; die Firewall bildet das Filtern
+nach, das Hole Punching überwinden muss. Ob die Abbildung hinter einem echten NAT stimmt, zeigt
+erst S6.
 
 ## Messen am Original
 
