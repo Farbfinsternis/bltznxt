@@ -4,7 +4,7 @@ Stand: 2026-10-27 · **Umgesetzt** in [bb_net.h](src/compiler/bb_net.h), Nutzer-
 [NETWORKING.md](NETWORKING.md), Tests in [tests/net/](tests/net/). UPnP gebaut und am echten
 Router geprüft 2026-10-29, `games.php` auf echtem Webspace geprüft 2026-10-29. IPv6
 (Abschnitt „IPv6“, Konzept 2026-10-29): Pakete 6.1 bis 6.4 umgesetzt 2026-11-17 (`games.php`
-auf bltznxt.com geprüft), 6.5 entfällt (Router kann es nicht), 6.6 erledigt, 6.7 steht aus; das Release wartet darauf. Neu 2026-11-24: Konzept „IPv4 durch NAT: STUN und Hole Punching“ (Pakete S1–S6, noch nicht freigegeben). Release-Plan: als Nächstes kommt das Network Update
+auf bltznxt.com geprüft), 6.5 entfällt (Router kann es nicht), 6.6 erledigt, 6.7 steht aus; das Release wartet darauf. Neu 2026-11-24: Konzept „IPv4 durch NAT: STUN und Hole Punching“ (Pakete S1–S6, Entscheidungen getroffen, kommt vor das Release). Release-Plan: als Nächstes kommt das Network Update
 (nur Mehrspieler), danach IDE.
 
 Blitz3D hatte zwei Netzwerk-Schichten: rohe TCP- und UDP-Streams (bei uns seit 2026-09-30
@@ -719,14 +719,14 @@ Nutzer nach der Auswertung der ersten.
   tritt **nur über IPv4** bei (IPv6 dort im Adapter abschalten oder `BLTZNXT_NET_BIND` auf die
   IPv4-Adresse). Danach ein Netchat-Durchgang mit externen Testern.
 
-### Offene Entscheidungen
+### Entscheidungen (vom Nutzer übernommen 2026-11-24)
 
-| # | Frage | Vorschlag |
+| # | Frage | Entscheidung |
 |---|---|---|
-| 1 | Öffentliche STUN-Server als Vorgabe? | ✔ **Ja** (Nutzer 2026-11-24): Google und Cloudflare |
-| 2 | Neuer Befehl `NetGameStun` oder nur die Einstellung von außen? | Befehl dazu: Ein Spiel mit eigenem STUN-Server soll ihn im Code setzen können, wie den Listen-Server |
+| 1 | Öffentliche STUN-Server als Vorgabe? | **Ja**: Google und Cloudflare |
+| 2 | Neuer Befehl `NetGameStun` oder nur die Einstellung von außen? | **Befehl dazu**: Ein Spiel mit eigenem STUN-Server soll ihn im Code setzen können, wie den Listen-Server |
 | 3 | Kommt das vor das Release des Network Update oder danach? | **Davor.** Ohne Hole Punching ist Hosten übers Internet für die meisten Anschlüsse nur mit IPv6 auf beiden Seiten möglich; das Listenformat ändert sich ohnehin (Feld 7), und das ist noch in keinem Release |
-| 4 | Relais für die verbleibenden Fälle? | Nicht jetzt. Erst die NAT-Klassen aus den Berichten auswerten, dann entscheiden, ob sich ein eigener Server lohnt |
+| 4 | Relais für die verbleibenden Fälle? | **Nicht jetzt.** Erst die NAT-Klassen aus den Berichten auswerten, dann entscheiden, ob sich ein eigener Server lohnt |
 
 ### Arbeitspakete STUN
 
