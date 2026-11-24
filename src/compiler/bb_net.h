@@ -461,6 +461,10 @@ struct bb_NetState_ {
   std::map<int, bb_NetPeer_> peers;
   std::map<int, bb_NetMachine_> machines;
   std::map<int, bb_NetPlayer_> players;
+  // Namen gegangener Spieler, bis das Programm ihre 101 gelesen und die naechste
+  // Nachricht geholt hat (BUG-240): die 100, Nachrichten und die 101 selbst
+  // liegen oft noch in der Schlange, wenn der Spieler schon weg ist
+  std::map<int, std::string> goneNames;
   std::deque<bb_NetMsg_> queue;
   size_t queueBytes = 0;                   // Nutzdaten in queue
   bool queueWarned = false;
@@ -936,6 +940,17 @@ inline void bb_net_event_(int type, int from) {
   bb_net_.queue.push_back(std::move(m));
 }
 
+// Ein fremder Spieler ist gegangen: austragen, Namen behalten (BUG-240), 101
+inline void bb_net_player_left_(int id) {
+  auto& S = bb_net_;
+  const auto it = S.players.find(id);
+  if (it != S.players.end()) {
+    S.goneNames[id] = it->second.name;
+    S.players.erase(it);
+  }
+  bb_net_event_(101, id);
+}
+
 // Eine Nachricht so verteilen, wie der Host es tut. origin = Programm, von dem
 // sie kommt. An alle: alle ausser dem Absender. An einen Spieler: an dessen
 // Programm, auch an das eigene (lokal an lokal).
@@ -969,8 +984,7 @@ inline void bb_net_remove_machine_(int machine, const char* why = nullptr) {
     if (pl.machine == machine) ids.push_back(id);
   S.peers.erase(machine);
   for (int id : ids) {
-    S.players.erase(id);
-    bb_net_event_(101, id);
+    bb_net_player_left_(id);
     if (S.isHost)
       for (auto& [mid, p] : S.peers) bb_net_send_rel_(p, bb_net_id_payload_(BB_NS_PDEL, id));
   }
@@ -1022,7 +1036,7 @@ inline void bb_net_host_gone_(int64_t now, const char* why = "timeout") {
   std::vector<int> ids;
   for (auto& [id, pl] : S.players)
     if (pl.machine == old) ids.push_back(id);
-  for (int id : ids) { S.players.erase(id); bb_net_event_(101, id); }
+  for (int id : ids) bb_net_player_left_(id);
   S.machines.erase(old);
   int cand = 0, best = INT_MAX;
   for (auto& [id, mc] : S.machines)
@@ -1075,8 +1089,7 @@ inline void bb_net_deliver_(int machine, const std::string& pl, bool reliable) {
     const auto it = S.players.find(id);
     if (!r.ok || it == S.players.end()) return;
     if (S.isHost && it->second.machine != machine) return;
-    S.players.erase(it);
-    bb_net_event_(101, id);
+    bb_net_player_left_(id);
     if (S.isHost)
       for (auto& [mid, peer] : S.peers)
         if (mid != machine) bb_net_send_rel_(peer, pl);
@@ -1699,7 +1712,7 @@ inline void bb_net_tick_(int64_t now) {
       std::vector<int> ids;
       for (auto& [id, pl] : S.players)
         if (pl.machine == gone) ids.push_back(id);
-      for (int id : ids) { S.players.erase(id); bb_net_event_(101, id); }
+      for (int id : ids) bb_net_player_left_(id);
       S.machines.erase(gone);
       int cand = 0, best = INT_MAX;
       for (auto& [id, mc] : S.machines)
@@ -1742,11 +1755,17 @@ inline void bb_net_tick_(int64_t now) {
       w.u32(static_cast<uint32_t>(now));
       bb_net_send_peer_(p, w.b);
     }
+    // Rueckzug je Paket hoechstens bis zum Vierfachen der Wartezeit (mindestens
+    // 200 ms, hoechstens 2 s). Bis 2026-11-24 verdoppelte jede Wiederholung bis
+    // 2 s: bei 20 % Verlust in beide Richtungen brauchen einige Pakete 8 bis 10
+    // Versuche und hielten als Nachzuegler die Zustellung in Reihenfolge
+    // sekundenlang auf (10 000 Nachrichten: ueber 50 s, BUG-240).
+    const int backoffCap = std::min(2000, std::max(200, 4 * bb_net_rto_(p)));
     for (auto& [seq, o] : p.unacked) {
       if (now - o.sent < o.rto) continue;
       bb_net_send_peer_(p, o.pkt);
       o.sent = now;
-      o.rto = std::min(o.rto * 2, 2000);
+      o.rto = std::min(o.rto * 2, backoffCap);
       ++o.tries;
     }
     bb_net_pump_(p, now);
@@ -2584,6 +2603,7 @@ inline void bb_net_clear_session_() {
   S.peers.clear();
   S.machines.clear();
   S.players.clear();
+  S.goneNames.clear();
   S.queue.clear();
   S.queueBytes = 0;
   S.cur = bb_NetMsg_();
@@ -3021,7 +3041,9 @@ inline bbString bb_NetPlayerName(int player) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   const auto it = bb_net_.players.find(player);
-  return it == bb_net_.players.end() ? bbString("<unknown>") : it->second.name;
+  if (it != bb_net_.players.end()) return it->second.name;
+  const auto gone = bb_net_.goneNames.find(player);
+  return gone == bb_net_.goneNames.end() ? bbString("<unknown>") : gone->second;
 }
 
 inline int bb_NetPlayerLocal(int player) {
@@ -3061,6 +3083,8 @@ inline void bb_SendNetMsg(int type, const bbString& msg, int from_player, int to
 inline int bb_RecvNetMsg() {
   bb_net_need_game_();
   std::lock_guard<std::mutex> g(bb_net_.m);
+  // die 101 ist gelesen: der Name des Gegangenen wird nicht mehr gebraucht
+  if (bb_net_.cur.type == 101) bb_net_.goneNames.erase(bb_net_.cur.from);
   if (bb_net_.queue.empty()) return 0;
   bb_net_.cur = std::move(bb_net_.queue.front());
   bb_net_.queueBytes -= std::min(bb_net_.queueBytes, bb_net_.cur.data.size());

@@ -1,0 +1,4 @@
+start h 0
+start a 400
+start b 1200
+timeout 20
