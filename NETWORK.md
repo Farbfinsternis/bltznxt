@@ -4,7 +4,7 @@ Stand: 2026-10-27 · **Umgesetzt** in [bb_net.h](src/compiler/bb_net.h), Nutzer-
 [NETWORKING.md](NETWORKING.md), Tests in [tests/net/](tests/net/). UPnP gebaut und am echten
 Router geprüft 2026-10-29, `games.php` auf echtem Webspace geprüft 2026-10-29. IPv6
 (Abschnitt „IPv6“, Konzept 2026-10-29): Pakete 6.1 bis 6.4 umgesetzt 2026-11-17 (`games.php`
-auf bltznxt.com geprüft), 6.5 entfällt (Router kann es nicht), 6.6 erledigt, 6.7 steht aus; das Release wartet darauf. Release-Plan: als Nächstes kommt das Network Update
+auf bltznxt.com geprüft), 6.5 entfällt (Router kann es nicht), 6.6 erledigt, 6.7 steht aus; das Release wartet darauf. Neu 2026-11-24: Konzept „IPv4 durch NAT: STUN und Hole Punching“ (Pakete S1–S6, noch nicht freigegeben). Release-Plan: als Nächstes kommt das Network Update
 (nur Mehrspieler), danach IDE.
 
 Blitz3D hatte zwei Netzwerk-Schichten: rohe TCP- und UDP-Streams (bei uns seit 2026-09-30
@@ -54,7 +54,7 @@ Original-Compiler lehnt sie ab; die übrigen 12 Beispiele übersetzen. „Lobby-
 | 6 | Die Unterschiede zu Blitz3D werden **klar und deutlich dokumentiert** (Nutzer-Doku, Release Notes, Website) | Wer ein altes Projekt mitbringt, soll vorher wissen, was anders ist |
 | 7 | Die **Programmkennung** wird auch beim Beitritt geprüft (Handshake), nicht nur bei der Suche | Mit direkter IP oder an einem weitergeleiteten Port soll ein Programm nicht blind einem fremden beitreten |
 | 8 | Ein **Schalter von außen** (Umgebungsvariable oder Datei neben der Exe) steuert `StartNetGame()`: feste IP oder Listen-Server | Alte Programme bekommen Internet-Mehrspieler ohne Umbau |
-| 9 | **Listen-Server** als zweite Quelle der Spielsuche, mit Referenz-Server zum Selbstbetrieb; dazu UPnP am Router. Hole Punching erst mit dem Treffpunkt (Phase 2) | Bewährtes Prinzip aus Blitz-Zeiten (damals PHP + Datenbank); jeder Entwickler betreibt seinen eigenen, BLTZNXT braucht keinen zentralen Dienst |
+| 9 | **Listen-Server** als zweite Quelle der Spielsuche, mit Referenz-Server zum Selbstbetrieb; dazu UPnP am Router. Hole Punching erst mit dem Treffpunkt (Phase 2; 2026-11-24 vorgezogen über öffentliche STUN-Server, Abschnitt „IPv4 durch NAT“) | Bewährtes Prinzip aus Blitz-Zeiten (damals PHP + Datenbank); jeder Entwickler betreibt seinen eigenen, BLTZNXT braucht keinen zentralen Dienst |
 
 ## Was der Nutzer wissen muss (Grundlage für die Nutzer-Doku)
 
@@ -308,7 +308,7 @@ Beitritt scheitert, wenn der Router die Pakete nicht durchlässt. Drei Stufen:
 |---|---|---|
 | 1 | Portweiterleitung von Hand | Immer möglich; steht in der Nutzer-Doku |
 | 2 | **UPnP/NAT-PMP**: `HostNetGame` bittet den Router selbst um eine Weiterleitung (Bibliothek `miniupnpc`, BSD-Lizenz), `StopNetGame` gibt sie zurück | **Network-Update**. Hilft bei den meisten Heim-Routern, nicht bei Carrier-NAT |
-| 3 | **Hole Punching**: der Server nennt beiden Seiten gleichzeitig die öffentliche UDP-Adresse der anderen, beide senden sofort | Später, mit dem Treffpunkt (VISION.md, Phase 2). Braucht einen kleinen UDP-Dienst; ein PHP-Skript sieht nur HTTP über TCP, nicht die UDP-Adresse |
+| 3 | **Hole Punching**: der Server nennt beiden Seiten gleichzeitig die öffentliche UDP-Adresse der anderen, beide senden sofort | Später, mit dem Treffpunkt (VISION.md, Phase 2). Braucht einen kleinen UDP-Dienst; ein PHP-Skript sieht nur HTTP über TCP, nicht die UDP-Adresse. **Überholt 2026-11-24:** die UDP-Adresse liefern öffentliche STUN-Server, siehe „IPv4 durch NAT: STUN und Hole Punching“ |
 | 4 | **IPv6**: ohne NAT, nur die Firewall des Routers steht im Weg | Konzept 2026-10-29, Abschnitt „IPv6“. Hilft gerade bei Carrier-NAT, wenn beide Seiten IPv6 haben |
 
 Offen: ob der Listen-Server bei der Anmeldung prüfen soll, ob der Host von außen erreichbar ist,
@@ -567,6 +567,177 @@ keinen Dienst `WANIPv6FirewallControl` (IGD 2). Nach Entscheidung 3 bleibt die U
 weg: ohne einen Router, der sie kann, ließe sie sich nicht prüfen. Für IPv6 bleiben das
 Klopfen (6.4) und die Freigabe von Hand (Weg c, Nutzer-Doku in 6.6). Am Router wurde nichts
 geändert.
+
+## IPv4 durch NAT: STUN und Hole Punching (Konzept 2026-11-24)
+
+### Warum
+
+Blitz3D war leicht, weil man an seinem Netz nichts einstellen musste. Diese Leichtigkeit will der
+Nutzer retten; Parität zu Blitz3D darf dafür weichen (Nutzer, 2026-11-24). Heute muss der Host
+Pakete **von außen** annehmen, und das scheitert für IPv4 an fast jedem heutigen Anschluss:
+
+- Die erste Rückmeldung aus dem Netchat-Test (2026-11-24, `samples/netchat/KONZEPT.md`): Ein
+  Tester mit nur IPv4 findet den Raum des Nutzers über die Liste, der Beitritt bekommt keine
+  Antwort.
+- Der Host-Bericht des Nutzers zur selben Zeit: `IPv4 private, IPv6 global`, `UPnP: no router
+  answered`, `joins received 0`. Der Anschluss hängt hinter Carrier-NAT (gemessen 2026-10-29,
+  Abschnitt „IPv6“). Dort hilft weder UPnP noch eine Weiterleitung von Hand; erreichbar ist der
+  Host nur über IPv6, und nur für Spieler, die selbst IPv6 haben.
+
+Stufe 3 der Tabelle „Erreichbarkeit: NAT“ (Hole Punching) stand bisher auf „später, mit dem
+Treffpunkt“, weil ein PHP-Skript die UDP-Adresse eines Programms nicht sehen kann. Dieses Konzept
+holt sie ohne eigenen UDP-Dienst vor: Die UDP-Adresse liefern **öffentliche STUN-Server**,
+vermittelt wird weiter über den Listen-Server, den es schon gibt.
+
+### Die Idee
+
+**STUN** (RFC 8489) ist ein kleiner Standarddienst: Ein Programm schickt ein UDP-Paket, der
+Server antwortet mit der Adresse und dem Port, unter denen das Paket bei ihm ankam, also hinter
+allen NATs. Jeder Browser fragt so vor einem Videoanruf; Google, Cloudflare und andere betreiben
+öffentliche Server ohne Anmeldung.
+
+Damit wird das Klopfen aus 6.4 zum Hole Punching für IPv4:
+
+1. Der Host fragt **vom IPv4-Spielsocket aus** einen STUN-Server und kennt danach seine
+   öffentliche Adresse mit Port (die „Abbildung“). Er meldet sie beim Listen-Server mit an.
+2. Ein Client, der einem Spiel aus der Liste beitreten will, fragt **von seinem IPv4-Client-Socket
+   aus**, kennt damit seine eigene Abbildung und klopft mit ihr beim Listen-Server (`a=knock`, wie
+   bei IPv6).
+3. Der Host holt die Klopfer ab (alle 3 s, wie heute) und schickt KNOCK-Pakete an die
+   Abbildung des Clients; das öffnet seinen NAT für genau diese Gegenstelle. Der Client schickt
+   gleichzeitig JOIN an die Abbildung des Hosts; das öffnet seinen eigenen NAT. Sobald beide
+   Seiten gesendet haben, kommen die Pakete durch, und der Beitritt läuft wie bisher.
+
+Alles geschieht in der Laufzeit. Alte Programme rufen weiter `HostNetGame`, `JoinNetGame`,
+`StartNetGame` und `FindNetGames` auf, ohne Änderung und ohne Einstellung.
+
+### Was es löst und was nicht
+
+| Fall | Ergebnis |
+|---|---|
+| Heimrouter ohne UPnP, ohne Weiterleitung | ✔ der häufigste Fall |
+| Carrier-NAT (DS-Lite, viele Kabel-, Glasfaser- und Mobilfunkanschlüsse) | ✔ wenn der Anbieter die Abbildung je Socket stabil hält (endpunktunabhängig); viele tun das, nicht alle |
+| NAT, der je Ziel einen anderen Port vergibt („symmetrisch“, manche Mobilfunknetze und Firmen) | ✘ die Abbildung, die STUN sieht, gilt nur für den STUN-Server |
+| Firewall, die ausgehendes UDP sperrt (der erste Netchat-Tester) | ✘ |
+| Beide Spieler im selben LAN | unverändert über die Suche im LAN |
+
+Für die beiden ✘-Fälle bleibt nur ein **Relais** (ein Rechner, der Pakete weiterreicht, für
+Firmen über TCP 443). Das braucht einen eigenen Server und ist nicht Teil dieses Konzepts.
+Damit sich die Frage beantworten lässt, wie viele Spieler es bräuchten, misst die Laufzeit die
+Art des NAT gleich mit (Punkt 3 unten), und der Netchat-Bericht zeigt sie.
+
+### Plan
+
+**1. STUN in der Laufzeit.** Eigener kleiner Client in `bb_net.h`, ohne Bibliothek (wie der
+UPnP-Client): Binding Request mit 20 Byte Kopf (Magic Cookie `0x2112A442`, 12 Byte zufällige
+Transaktionskennung), Antwort mit `XOR-MAPPED-ADDRESS`, ersatzweise `MAPPED-ADDRESS`. Die Anfrage
+geht **über den Socket, dessen Abbildung gebraucht wird** (Spielport beim Host, Client-Socket beim
+Beitritt), sonst stimmt der Port nicht. Die Antwort kommt deshalb auf dem Spielsocket an: Der
+I/O-Thread erkennt STUN-Antworten am Magic Cookie und an der Transaktionskennung, bevor er auf
+`BNX` prüft. Der Hostname des STUN-Servers wird einmal aufgelöst (`getaddrinfo`, IPv4). Bis zu
+3 Versuche im Abstand von 500 ms, dann gilt der Server als stumm. Nur IPv4: Für IPv6 gibt es
+kein NAT, dort bleibt das Klopfen aus 6.4.
+
+**2. Vorgabe und Einstellung.** Vorgabe sind öffentliche Server (Entscheidung des Nutzers
+2026-11-24), zwei verschiedene Betreiber, damit einer ausfallen darf:
+`stun.l.google.com:19302` und `stun.cloudflare.com:3478`.
+- Einstellung `stun = host:port[,host:port]` in der `.net`-Datei, Umgebungsvariable
+  `BLTZNXT_NET_STUN`; `stun = 0` schaltet STUN ab (dann alles wie heute).
+- Neuer Befehl `NetGameStun server$` (leer = aus), wie `NetGameServer` und `NetGameUPnP`; von
+  außen gewinnt vor dem Code, wie bei allen Net-Einstellungen.
+- STUN läuft nur, wenn ein Listen-Server eingestellt ist. Ohne ihn gibt es niemanden, der die
+  Abbildungen vermittelt, und ein reines LAN-Spiel soll keine Pakete ins Internet schicken.
+
+**3. Art des NAT messen.** Der Host fragt beim Start **beide** Server. Gleiche Abbildung bei
+beiden → endpunktunabhängig, Hole Punching sollte gehen. Verschiedene Ports → symmetrisch,
+Hole Punching geht voraussichtlich nicht. Abbildung gleich der eigenen Adresse → kein NAT.
+Ins Diagnose-Log (`NetGameLog`) kommt nur die Klasse, keine Adresse und kein Port:
+`STUN: public IPv4, mapping stable` / `mapping changes per destination` / `no NAT` /
+`no answer`. Der Client fragt beim Beitritt nur einen Server (schneller); die Klasse misst er
+nur, wenn er Zeit hat (Suche läuft ohnehin 1,5 s), sonst nicht.
+
+**4. Abbildung wach halten.** Ein NAT vergisst eine UDP-Abbildung nach 30 s bis wenigen
+Minuten ohne Verkehr. Der Host fragt deshalb alle 25 s erneut (ein Paket hin, eins zurück); das
+hält die Abbildung offen und bemerkt, wenn sie sich ändert. Ändert sie sich, meldet der Host
+die neue beim nächsten Lebenszeichen. Der Client braucht das nicht: Er fragt unmittelbar vor
+dem Beitritt, danach hält der Spielverkehr (PING alle 250 ms) die Abbildung offen.
+
+**5. Listen-Server** (`games.php` und `listserver.js` gleich):
+- `a=host` und `a=beat` nehmen `map4=ip:port` an. Nur eine öffentliche IPv4-Adresse (nicht
+  privat, nicht 100.64/10, nicht Loopback); `listserver.js --allow-local-ip4` erlaubt für Tests
+  127.0.0.1.
+- Die Liste bekommt ein siebtes Feld `map4` (`ip:port`, leer, wo keine bekannt ist). Feld 2
+  und 3 bleiben, wie sie sind: Mit Weiterleitung oder UPnP gilt weiterhin die Absenderadresse
+  mit dem Spielport.
+- `a=knock` nimmt statt `ip6=` auch `ip4=` (öffentlich, wie oben) mit `port=`; `a=knocks` gibt
+  je Klopfer `addr<TAB>port` zurück, `addr` in der Familie, in der geklopft wurde. Grenzen wie
+  bei 6.4: 30 s gültig, höchstens 16 je Spiel, 60 Anfragen je IP und Minute.
+
+**6. Beitritt.** `JoinNetGame` mit einem Spiel aus der Liste, das `map4` trägt, und eigener
+IPv4: STUN vom Client-Socket (bis 1,5 s, parallel zum JOIN an die bisherigen Adressen), dann
+Klopfen mit der eigenen Abbildung, JOIN zusätzlich an `map4`. Die erste Antwort gewinnt wie
+heute; die Wartezeit nach einem angenommenen Klopfen (5 s) bleibt. Ins Log:
+`join: joined over IPv4 (hole punched)` bzw. `(no answer after knock)`, damit die Berichte
+zeigen, wie oft es klappt.
+
+**7. Host-Migration.** Jeder Client nimmt seine STUN-Abbildung in seine Adressliste im JOIN
+auf (Mechanismus aus 6.2). Wird ein Client Host, kennt er so die Abbildungen der anderen, und
+die anderen kennen seine. Damit die RESUME-Pakete der anderen durch seinen NAT kommen, schickt
+der neue Host sofort KNOCK an alle Adressen aller Rechner. Danach fragt er STUN für sich selbst
+neu (sein Client-Socket ist jetzt nicht mehr der Spielsocket) und meldet sich wie heute beim
+Listen-Server an.
+
+**8. Datenschutz** (Nutzer-Doku): Der Betreiber des STUN-Servers sieht die öffentliche Adresse
+und den Port eines Programms und die Uhrzeit, keine Namen und keine Inhalte. Das ist dasselbe,
+was jeder Videoanruf im Browser preisgibt. Abschaltbar mit `stun = 0`; wer will, betreibt einen
+eigenen Server (etwa coturn) und trägt ihn ein. Der Listen-Server zeigt `map4` allen, die die
+Liste abrufen, wie heute schon die IPv4-Adresse.
+
+**9. Netchat.** Die Verbindungszeile des Berichts nennt die Klasse aus Punkt 3, die Hosting-Zeile
+zählt Beitritte über Hole Punching. Ob dafür eine zweite Testrunde kommt, entscheidet der
+Nutzer nach der Auswertung der ersten.
+
+### Prüfstand
+
+- `tests/net/fake_stun.js` (Node.js, wie `fake_igd.js`): antwortet auf Binding Requests;
+  Schalter `--map same` (gibt die echte Absenderadresse zurück), `--map shift` (gibt einen
+  verschobenen Port zurück, für die Klasse „changes per destination“ mit zwei Instanzen),
+  `--silent` (antwortet nie).
+- Fälle über 127.0.0.1 (IPv4-Fälle laufen nur im IPv4-Durchgang, `v4only`):
+  - `stun` – Host mit zwei falschen STUN-Servern: Log zeigt die richtige Klasse; mit einem
+    stummen Server die Klasse aus dem anderen; mit zwei stummen `no answer`, Hosten geht trotzdem.
+  - `punch4` – Host und Client hinter der nachgebauten Firewall (`BLTZNXT_NET_FIREWALL=1`);
+    direkter Beitritt scheitert, Beitritt über die Liste mit STUN und Klopfen gelingt. Ein NAT
+    mit Portübersetzung lässt sich auf einem Rechner nicht nachbauen; die Firewall bildet das
+    Filtern nach, das beim Hole Punching überwunden werden muss.
+  - `migrate_punch` – wie `migrate`, aber alle hinter der Firewall: Der neue Host klopft, die
+    anderen kommen per RESUME durch.
+  - `stun = 0` und kein Listen-Server: kein einziges STUN-Paket (Protokoll von `fake_stun.js`).
+- Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen, Ablehnung privater Adressen, gegen
+  `listserver.js` in der Testreihe und von Hand gegen `games.php` auf bltznxt.com.
+- **Echter Beweis:** der Rechner des Nutzers (Carrier-NAT) hostet, ein Laptop am Handy-Hotspot
+  tritt **nur über IPv4** bei (IPv6 dort im Adapter abschalten oder `BLTZNXT_NET_BIND` auf die
+  IPv4-Adresse). Danach ein Netchat-Durchgang mit externen Testern.
+
+### Offene Entscheidungen
+
+| # | Frage | Vorschlag |
+|---|---|---|
+| 1 | Öffentliche STUN-Server als Vorgabe? | ✔ **Ja** (Nutzer 2026-11-24): Google und Cloudflare |
+| 2 | Neuer Befehl `NetGameStun` oder nur die Einstellung von außen? | Befehl dazu: Ein Spiel mit eigenem STUN-Server soll ihn im Code setzen können, wie den Listen-Server |
+| 3 | Kommt das vor das Release des Network Update oder danach? | **Davor.** Ohne Hole Punching ist Hosten übers Internet für die meisten Anschlüsse nur mit IPv6 auf beiden Seiten möglich; das Listenformat ändert sich ohnehin (Feld 7), und das ist noch in keinem Release |
+| 4 | Relais für die verbleibenden Fälle? | Nicht jetzt. Erst die NAT-Klassen aus den Berichten auswerten, dann entscheiden, ob sich ein eigener Server lohnt |
+
+### Arbeitspakete STUN
+
+| # | Paket | Fertig, wenn |
+|---|---|---|
+| S1 | STUN-Client im I/O-Thread, Einstellung `stun`, `NetGameStun`, Klasse im Log, Wachhalten alle 25 s | Fall `stun` grün; `stun = 0` schickt nichts |
+| S2 | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft |
+| S3 | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün |
+| S4 | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün |
+| S5 | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben |
+| S6 | Echter Versuch: Host hinter Carrier-NAT, Client nur IPv4 über Handy-Hotspot | Beitritt gelingt; Log zeigt `hole punched` |
 
 ## Messen am Original
 
