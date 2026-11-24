@@ -1020,6 +1020,26 @@ inline void bb_net_become_host_(int64_t now) {
               (S.sockH[0] != BB_INVALID_SOCKET ? "yes" : "no") + ", IPv6 " +
               (S.sockH[1] != BB_INVALID_SOCKET ? "yes" : "no") + ", " + std::to_string(S.machines.size()) +
               " program(s) expected");
+  // An alle Adressen aller anderen Rechner klopfen (NETWORK.md, "IPv4 durch
+  // NAT", Punkt 7, Paket S4): dieser Rechner hat bisher nur mit dem alten Host
+  // gesprochen; ohne eigene Pakete verwerfen sein NAT bzw. die Firewall seines
+  // Routers die RESUME-Bitten der anderen. Ihre Adressen sind die, unter denen
+  // der alte Host sie sah (hinter einem NAT ihre Abbildung), und die, die sie
+  // selbst genannt haben.
+  {
+    const std::string knock = bb_net_pkt_(BB_NK_KNOCK).b;
+    int knocked = 0;
+    for (auto& [id, mc] : S.machines) {
+      if (id == S.myMachine) continue;
+      for (auto& a : mc.addrs) {
+        const bb_socket_t s = bb_net_sock_for_(a);
+        if (s == BB_INVALID_SOCKET) continue;
+        for (int i = 0; i < 3; ++i) bb_net_sendto_(s, a, knock);
+        ++knocked;
+      }
+    }
+    if (knocked) bb_net_log_("migration: knocked at " + std::to_string(knocked) + " address(es) of the other programs");
+  }
   bb_net_event_(102, -1);
   bb_net_reg_start_();
   bb_net_upnp_start_();
