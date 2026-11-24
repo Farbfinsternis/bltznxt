@@ -40,11 +40,12 @@ StopNetGame
 | Message to one of your own players | Never arrives | Arrives (local to local). A message to everyone (`to_player = 0`) still skips the sending program |
 | A host that crashes | DirectPlay noticed nothing for at least 17 s and blocked the other programs | Noticed after 5 s; the oldest remaining program becomes host |
 | Timing | `JoinNetGame` about 6 s, `StopNetGame` about 3 s | `JoinNetGame` a few milliseconds, `StopNetGame` at most 0.5 s; `StartNetGame` about 1 s when it finds a game, about 2 s before it hosts |
+| Name of a player who left | `<unknown>` | The name stays available until the program has read the player's 101 and fetched the next message, then `<unknown>`. A program that reads a 100 late, after the player already left, can still ask for the name |
 | Limits | — | Messages up to 16 MB (`SendNetMsg` refuses longer ones on stderr); at most 64 programs per game (a 65th gets `JoinNetGame: the game is full`), 4096 players per game, player names up to 1024 bytes; at most 64 MB of messages wait for `RecvNetMsg`, further ones are dropped with a note on stderr. These keep a program that is open to the internet from running out of memory |
 
 Unchanged: the return values, `reliable = 1` as default, long messages (1 MB tested),
 a 100 for every player already in the game right after joining, no 100 for your own players,
-`NetPlayerName$` returning `<unknown>` for unknown players and `<all>` for 0, and the runtime
+`NetPlayerName$` returning `<unknown>` for unknown players (and, see above, for players who left once their 101 has been read) and `<all>` for 0, and the runtime
 errors "Multiplayer game not started" (sending or receiving without a game) and "Multiplayer
 game already started" (hosting or joining twice).
 
@@ -62,6 +63,7 @@ game already started" (hosting or joining twice).
 | `NetGamePort port` | Game port, default 2350 |
 | `NetGameServer url$` | List server for internet games; `""` switches it off |
 | `NetGameUPnP enable` | Ask the router to forward the game port while hosting (UPnP); default on, 0 switches it off, for example for LAN-only games |
+| `NetGameStun servers$` | STUN servers for NAT hole punching, `"host:port,host:port"`; `""` switches hole punching off. Default: `stun.l.google.com:19302,stun.cloudflare.com:3478`. Takes effect at the next `HostNetGame`/`JoinNetGame` (see [IPv4 behind NAT](#ipv4-behind-nat-hole-punching)) |
 | `NetGameForwarded()` | While hosting: 1 if the router forwards the game port, 0 if not, -1 while the answer is still pending (a few seconds after hosting) |
 | `NetGameServerStatus()` | HTTP status of the last list request to the list server: 200 if it worked, the error otherwise (404: the list server is gone), 0 without an answer, -1 if none was made yet |
 | `NetGameLog file$` | Writes a diagnostic log of the network code to `file$` (see below); `""` stops it |
@@ -86,7 +88,8 @@ When a join fails, the reason goes to stderr, for example
 
 `NetGameLog file$` (or `log = file` in the `.net` file, or `BLTZNXT_NET_LOG`) writes what the
 network code does, one line per event with the seconds since the log was opened: which
-families this computer has, hosting, UPnP, the list server, knocking, every join with the
+families this computer has, hosting, UPnP, STUN and the kind of NAT, the list server, knocking and
+hole punching, every join with the
 family it used and how long it took, host migrations and lost connections. It is meant to be
 shared when something does not work, so it never contains addresses or ports of other
 computers, player or game names, or messages; addresses only appear as a kind ("IPv4
@@ -101,13 +104,17 @@ carrier-grade NAT", "IPv6 global"):
 [    5.582] join: joined over IPv6 after 3.0 s (knock accepted)
 ```
 
+A host behind NAT also logs what STUN found, for example
+`STUN: 2 of 2 server(s) answered; IPv4 public, mapping stable` (hole punching should work) or
+`... mapping changes per destination` (it will not; see below).
+
 ## Settings from outside
 
 Old programs can be pointed at another game or list server without changing their code. The
 first source that sets a value wins:
 
 1. Environment variables `BLTZNXT_NET_JOIN`, `BLTZNXT_NET_SERVER`, `BLTZNXT_NET_APP`,
-   `BLTZNXT_NET_PORT`, `BLTZNXT_NET_LAN`, `BLTZNXT_NET_UPNP`, `BLTZNXT_NET_LOG`
+   `BLTZNXT_NET_PORT`, `BLTZNXT_NET_LAN`, `BLTZNXT_NET_UPNP`, `BLTZNXT_NET_STUN`, `BLTZNXT_NET_LOG`
 2. A file `<program>.net` next to the program, one setting per line:
    ```
    ; comment
@@ -117,10 +124,11 @@ first source that sets a value wins:
    port   = 2350
    lan    = 0                 ; do not search the LAN
    upnp   = 0                 ; do not ask the router to forward the port
+   stun   = 0                 ; no NAT hole punching (or: stun = myserver.example:3478)
    log    = net.log           ; diagnostic log, see above
    ```
-3. What the program sets with `NetGameServer`, `NetGameApp`, `NetGamePort`, `NetGameUPnP` and
-   `NetGameLog`
+3. What the program sets with `NetGameServer`, `NetGameApp`, `NetGamePort`, `NetGameUPnP`,
+   `NetGameStun` and `NetGameLog`
 
 ## Internet games
 
@@ -144,10 +152,39 @@ behind carrier-grade NAT (DS-Lite, many mobile networks): there the router gets 
 but its own address is not public. BlitzNext says which case it is on stderr, for example
 `Net UPnP: no router answered; to host over the Internet, forward UDP port 2350 to this
 computer by hand`. Then forward the port by hand, host on another machine, or use IPv6 (next
-section). NAT hole punching for IPv4 is planned, not yet built. UPnP only forwards IPv4.
+section). Most of the time none of that is needed, because BlitzNext also punches a hole through
+the NAT by itself (next section). UPnP only forwards IPv4.
 
 While a game is hosted with UPnP, its port is open to the internet, not only to the LAN. A game
 meant only for the LAN can switch it off with `NetGameUPnP 0`.
+
+### IPv4 behind NAT: hole punching
+
+Nearly every computer sits behind a router that translates addresses (NAT), many lines also
+behind the provider's carrier-grade NAT. Such a router lets answers in, but drops packets from
+the internet that nobody asked for, so a host behind it cannot be reached, and with
+carrier-grade NAT no forwarding helps. BlitzNext gets through without any settings, for games
+found through a list server:
+
+1. The host asks a public **STUN server** from its game port under which address and port it
+   appears on the internet, and reports that to the list server along with its game.
+2. A player who joins asks the same from their own side and tells the list server
+   ("knocking", as for IPv6).
+3. The host fetches the knock within 3 seconds and sends the player a few packets, while the
+   player already sends its join to the host's public address. Once both sides have sent, both
+   routers let the other side's packets in.
+
+The host keeps its mapping alive with one small STUN packet every 25 seconds. When a host drops
+out, the new host knocks at every other program, so they can reconnect to it.
+
+This works with most home routers and many carrier-grade NATs. It does not work behind a NAT that
+uses a different port for every destination ("symmetric", found in some mobile networks and
+companies; the log says `mapping changes per destination`) and behind firewalls that block
+outgoing UDP altogether, as in many companies. There only a relay would help, which BlitzNext does
+not have. Hole punching only runs when a list server is set; a game meant only for the LAN sends
+nothing to STUN servers. `NetGameStun ""`, `stun = 0` or `BLTZNXT_NET_STUN=0` switch it off;
+`NetGameStun "myserver.example:3478"` uses your own server (for example coturn) instead of the
+public ones.
 
 ### IPv6
 
@@ -187,8 +224,14 @@ on request (UPnP IGD 2 or PCP); BlitzNext does not use that.
 
 A game that is hosted through a list server shows its public IP addresses to everyone who reads
 the list, and the operator of the list server stores them while the game runs. A player who
-knocks shows their IPv6 address to the list server and the host; the list server keeps it until
-the host has fetched it and treats it as expired after 30 seconds.
+knocks shows their IPv6 address, or with hole punching their public IPv4 address and port, to the
+list server and the host; the list server keeps it until the host has fetched it and treats it as
+expired after 30 seconds.
+
+For hole punching, the operator of the STUN server sees the public address and port of a program
+that hosts or joins a game from a list server, and when it did so, but no names and no content.
+This is the same that every video call in a browser reveals. A host also shows its public port
+in the list. `stun = 0` switches it off.
 
 For IPv6, Windows uses changing ("temporary") addresses for outgoing connections, and BlitzNext
 reports the one the system picks. Like an IPv4 address it reveals the line, but it does not
@@ -213,5 +256,7 @@ again over ::1: joining, messages, 20 % packet loss, host migration, a crashed h
 search, the list server, and UPnP against a simulated router (`tests/net/fake_igd.js`). Further
 cases mix the families (a client with IPv4 only and one with IPv6 only in one game, a host
 migration across families, a list server reached over IPv4 for a host with IPv6) and check
-knocking against a simulated router firewall. A real router can be checked
+knocking against a simulated router firewall, STUN against a simulated STUN server
+(`tests/net/fake_stun.js`), and hole punching on join and after a host migration behind the
+simulated firewall. A real router can be checked
 with [samples/network/upnpcheck.bb](samples/network/upnpcheck.bb). `bash tests/run_tests.sh` includes it.

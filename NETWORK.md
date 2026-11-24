@@ -736,8 +736,8 @@ Nutzer nach der Auswertung der ersten.
 | S1 ✅ | STUN-Client im I/O-Thread, Einstellung `stun`, `NetGameStun`, Klasse im Log, Wachhalten alle 25 s | Fall `stun` grün; `stun = 0` schickt nichts – **erledigt 2026-11-24**, siehe unten |
 | S2 ◐ | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft – **2026-11-24 bis auf `games.php` live**, siehe unten |
 | S3 ✅ | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün – **erledigt 2026-11-24**, siehe unten |
-| S4 | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün |
-| S5 | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben |
+| S4 ✅ | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün – **erledigt 2026-11-24**, siehe unten |
+| S5 ✅ | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben – **erledigt 2026-11-24**, siehe unten |
 | S6 | Echter Versuch: Host hinter Carrier-NAT, Client nur IPv4 über Handy-Hotspot | Beitritt gelingt; Log zeigt `hole punched` |
 
 **Stand S1 (2026-11-24).** `bb_net.h`, Abschnitt „STUN“: Binding Request mit zufälliger
@@ -815,6 +815,31 @@ mit STUN: `hole punched` nach 3,1 s, ihre Nachricht kommt beim Host an. Ein NAT 
 Portübersetzung lässt sich auf einem Rechner nicht nachbauen; die Firewall bildet das Filtern
 nach, das Hole Punching überwinden muss. Ob die Abbildung hinter einem echten NAT stimmt, zeigt
 erst S6.
+
+**Stand S4 (2026-11-24).** Anders als im Plan (Punkt 7) nehmen die Clients ihre STUN-Abbildung
+nicht eigens in den JOIN auf: Hinter einem endpunktunabhängigen NAT ist die Absenderadresse, die
+der alte Host sieht und in WELCOME/MADD an alle verteilt (Stand 6.2), schon genau diese Abbildung;
+hinter einem symmetrischen NAT hülfe die STUN-Abbildung ohnehin nicht. Neu ist nur: Wer Host wird
+(`bb_net_become_host_`), schickt sofort drei KNOCK an jede Adresse jedes anderen Rechners, vom
+Client-Socket der passenden Familie (über ihn laufen auch die RESUME-Antworten). Log:
+`migration: knocked at n address(es) of the other programs`. Danach misst der neue Host STUN
+für seinen Spielport neu (S1) und meldet sich mit `map4` an (S2).
+
+Prüfstand: neuer Fall `migrate_punch` wie `migrate_kill`, aber beide Clients hinter der
+nachgebauten Firewall (der alte Host nicht, er wird hart beendet). Ohne das Klopfen verwirft der
+neue Host A die RESUME-Bitten von B; B gibt A auf und wird selbst Host (geprüft). Mit dem
+Klopfen grün über IPv4 und IPv6.
+
+**Stand S5 (2026-11-24).** NETWORKING.md: `NetGameStun` in der Befehlstabelle, `stun` und
+`BLTZNXT_NET_STUN` bei den Einstellungen, neuer Abschnitt „IPv4 behind NAT: hole punching“
+(Ablauf, Wachhalten, Migration, Grenzen: symmetrischer NAT und gesperrtes UDP, nur mit
+Listen-Server, abschalten, eigener Server), Datenschutz (STUN-Betreiber, Klopfen mit IPv4),
+STUN-Zeilen im Diagnose-Log, Namensregel für gegangene Spieler (BUG-240) in der Tabelle der
+Unterschiede, Prüfstand. listserver/README.md (mit S2), KNOWN_ISSUES.md, roadmap.md.
+Netchat: Die Verbindungszeile des Berichts nennt die Klasse der ersten STUN-Messung
+(`; NAT: IPv4 public, mapping stable`), die Raumzeile Beitritte über Hole Punching
+(`joined 2x (1x by hole punching)`); von Hand mit `listserver.js` und `fake_stun.js` geprüft,
+die Netchat-Fälle bleiben grün. Offen bleiben S2 (`games.php` hochladen und prüfen) und S6.
 
 ## Messen am Original
 

@@ -216,11 +216,17 @@ Function BuildReport$(ended$)
 	ReadLog()
 	connection$ = "unknown" : sockets$ = "" : upnp$ = "UPnP not used" : listOk = 0 : listFail = 0
 	firstJoin$ = "" : joinFails = 0 : in4 = 0 : in6 = 0 : migrations = 0
+	nat$ = "" : punched = 0
 	For l.LogLine = Each LogLine
 		e$ = EventText(l\txt)
 		If StartsWith(e, "this computer: ") Then connection = Mid(e, 16)
 		If StartsWith(e, "client sockets: ") Then sockets = Mid(e, 17)
 		If StartsWith(e, "UPnP: ") Then upnp = "UPnP: " + Mid(e, 7)
+		; STUN (NETWORK.md, "IPv4 durch NAT"): nur die Klasse, die erste Messung zaehlt
+		If StartsWith(e, "STUN: ") And nat = "" And (Instr(e, " answered; ") Or StartsWith(e, "STUN: no answer"))
+			If Instr(e, " answered; ") Then nat = Mid(e, Instr(e, " answered; ") + 11) Else nat = "no STUN answer"
+		EndIf
+		If StartsWith(e, "join: joined ") And Instr(e, "(hole punched)") Then punched = punched + 1
 		If StartsWith(e, "list server: registered") Or (StartsWith(e, "list server: ") And Instr(e, " game(s), ")) Then listOk = listOk + 1
 		If StartsWith(e, "list server: no list") Or StartsWith(e, "list server: registration failed") Then listFail = listFail + 1
 		If StartsWith(e, "join: joined ") And firstJoin = "" Then firstJoin = Mid(e, 14)
@@ -237,7 +243,9 @@ Function BuildReport$(ended$)
 
 	RepSum(1) = "Connection: " + connection
 	If sockets <> "" Then RepSum(1) = RepSum(1) + " (client sockets: " + sockets + ")"
+	If nat <> "" Then RepSum(1) = RepSum(1) + "; NAT: " + nat
 	RepSum(2) = "Rooms: " + rooms + " other seen; joined " + JoinedCount + "x"
+	If punched > 0 Then RepSum(2) = RepSum(2) + " (" + punched + "x by hole punching)"
 	If firstJoin <> "" Then RepSum(2) = RepSum(2) + " (first " + firstJoin + ")"
 	RepSum(2) = RepSum(2) + ", joins without success " + joinFails + "; hosted " + HostedCount + "x"
 	RepSum(3) = "Hosting: joins received over IPv4 " + in4 + ", over IPv6 " + in6 + "; " + upnp

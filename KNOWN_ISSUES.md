@@ -110,7 +110,9 @@ These are not bugs but decisions, and they will stay:
   the LAN, joins a game it finds or hosts one. A BlitzNext program cannot join a game of a
   program built with the original Blitz3D. Message types travel as full integers instead of
   bytes, a message to one of the program's own players arrives, and a crashed host is
-  replaced after 5 s. Games run over IPv4 and IPv6; `JoinNetGame` also takes IPv6 addresses,
+  replaced after 5 s. The name of a player who left stays available until the program has read
+  the player's 101. Games run over IPv4 and IPv6, and a host behind NAT is reached by hole
+  punching through public STUN servers when a list server is set; `JoinNetGame` also takes IPv6 addresses,
   with a port in brackets (`"[2a03:ed00::1]:2350"`). All differences and the new commands for
   finding games are in [NETWORKING.md](NETWORKING.md).
 
