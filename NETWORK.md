@@ -734,7 +734,7 @@ Nutzer nach der Auswertung der ersten.
 | # | Paket | Fertig, wenn |
 |---|---|---|
 | S1 ✅ | STUN-Client im I/O-Thread, Einstellung `stun`, `NetGameStun`, Klasse im Log, Wachhalten alle 25 s | Fall `stun` grün; `stun = 0` schickt nichts – **erledigt 2026-11-24**, siehe unten |
-| S2 ◐ | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft – **2026-11-24 bis auf `games.php` live**, siehe unten |
+| S2 ✅ | Listen-Server: `map4`, Feld 7, `ip4=` beim Klopfen (`listserver.js` und `games.php`) | Tests gegen `listserver.js` grün; `games.php` auf bltznxt.com von Hand geprüft – **erledigt 2026-11-24, `games.php` live geprüft 2026-11-28**, siehe unten |
 | S3 ✅ | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün – **erledigt 2026-11-24**, siehe unten |
 | S4 ✅ | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün – **erledigt 2026-11-24**, siehe unten |
 | S5 ✅ | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben – **erledigt 2026-11-24**, siehe unten |
@@ -839,7 +839,23 @@ Unterschiede, Prüfstand. listserver/README.md (mit S2), KNOWN_ISSUES.md, roadma
 Netchat: Die Verbindungszeile des Berichts nennt die Klasse der ersten STUN-Messung
 (`; NAT: IPv4 public, mapping stable`), die Raumzeile Beitritte über Hole Punching
 (`joined 2x (1x by hole punching)`); von Hand mit `listserver.js` und `fake_stun.js` geprüft,
-die Netchat-Fälle bleiben grün. Offen bleiben S2 (`games.php` hochladen und prüfen) und S6.
+die Netchat-Fälle bleiben grün. Offen bleibt S6.
+
+**Geprüft 2026-11-28** (`games.php` vom Nutzer hochgeladen, bestehende Datenbank): von Hand mit
+curl dieselben Fälle wie in `listserver_map4` unter der Kennung `chk` – Liste mit sieben Feldern
+(Spalte `map4` von selbst angelegt), `map4` privat, Carrier-NAT und Port 0 abgelehnt, öffentlich
+angenommen, Lebenszeichen ersetzt `map4`, ein privates lässt es stehen; Klopfen mit privater und
+Loopback-`ip4` `err ip4`, Port 0 `err port`, öffentlich und IPv6 `ok`, `a=knocks` gibt beide
+zurück; nach `a=bye` ist die Liste leer.
+
+**NAT des Entwickleranschlusses gemessen 2026-11-28** (Carrier-NAT, siehe „IPv6“): ein Host mit
+den Vorgabe-Servern und `games.php` (Kennung `natprobe`, Spielport 2351, 30 s, ohne `BIND`):
+`STUN: 2 of 2 server(s) answered; IPv4 public, mapping stable`, `list server: public IPv4
+mapping reported`. Die Abbildung ist bei Google und Cloudflare dieselbe (endpunktunabhängig), der
+Port weicht vom Spielport ab (der Anbieter übersetzt Ports), die Adresse ist dieselbe, die
+`games.php` aus der HTTP-Verbindung sieht. Das Wachhalten nach 25 s bekam Antwort, die Abbildung
+blieb gleich. Hole Punching sollte damit an diesem Anschluss gehen; ob das Filtern des Anbieters
+mitspielt, zeigt S6.
 
 ## Messen am Original
 
