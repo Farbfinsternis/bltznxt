@@ -362,3 +362,27 @@ weiterhin alle Räume. Die Selbsttest-Zusammenfassung zeigt `joins failed n` (de
 mehr in `netchat_report/r.expected`: Kai findet dort den Raum seines hart beendeten Vorgängers).
 Neuer Fall `netchat_dead`; alle fünf Netchat-Fälle über 127.0.0.1 und ::1 grün. **Offen:** Das
 Testpaket muss neu gebaut und auf bltznxt.com hochgeladen werden.
+
+## Runde 2 (vorbereitet 2026-11-28)
+
+Anlass: In Runde 1 fanden ein Tester nur mit IPv4 und der Host des Nutzers (Carrier-NAT, nur über
+IPv6 erreichbar) nicht zueinander. Seitdem hat BLTZNXT Hole Punching für IPv4 über öffentliche
+STUN-Server (NETWORK.md, „IPv4 durch NAT“, S1–S5); am Anschluss des Nutzers gemessen:
+`mapping stable`. Runde 2 soll zeigen, ob Hole Punching zwischen echten Anschlüssen klappt (S6)
+und wie viele Anschlüsse einen symmetrischen NAT haben (dafür bräuchte es ein Relais).
+
+Änderungen an Netchat:
+- Kopf des Berichts: `(package 6.7, round 2)`, damit sich die Runden trennen lassen.
+- Verbindungszeile mit der NAT-Klasse der ersten STUN-Messung (`; NAT: IPv4 public, mapping
+  stable`), Raumzeile mit Beitritten über Hole Punching (`joined 2x (1x by hole punching)`).
+- Ein Bericht je Lauf: `netchat-report-2026-11-28_1830.txt` statt einer Datei, die jeder Start
+  überschreibt; die Startzeit (Ortszeit) steht auch in der Zeile „Duration“. So lassen sich der
+  Bericht eines Testers und der des Hosts aus derselben Zeit nebeneinanderlegen. Die Marke
+  `.unsent` nennt in ihrer ersten Zeile die Datei, die sie meint; eine Marke aus Runde 1 (dort
+  steht ein Satz) gilt für `netchat-report.txt`. Im Selbsttest bleibt der feste Name.
+- Seit Runde 1 außerdem: kein Raumwechsel im Minutentakt mehr (`DeadRoom`, „Erste Rückmeldung“).
+- LIESMICH.txt/README.txt: Hinweis auf Runde 2, Dateiname des Berichts, STUN im Abschnitt
+  „Was übertragen wird“.
+
+Paket: `bash samples/netchat/paket.sh netchat-round-2` → `dist/netchat-round-2/`. Hochladen und
+Ankündigen macht der Nutzer; sein eigener Host sollte die neue Fassung laufen lassen.

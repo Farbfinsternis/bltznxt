@@ -8,6 +8,10 @@ Routern aller Art und hinter Carrier-NAT (DS-Lite, Mobilfunk). Das kommt dem
 Network-Update von BLTZNXT zugute, einer freien Programmiersprache für Spiele:
 https://bltznxt.com
 
+Neu in Runde 2: Netchat schlägt ein Loch durch den Router ("Hole Punching").
+Damit sollten sich auch Rechner erreichen, die in Runde 1 nicht zueinander
+fanden, weil einer nur IPv4 hatte und der andere hinter Carrier-NAT saß.
+
 
 So geht's
 ---------
@@ -48,9 +52,15 @@ Was übertragen wird
 - Der Bericht am Ende enthält nur Zahlen und Verbindungsarten ("IPv6 global",
   "IPv4 privat"), keine Adressen, keine Namen, keine Chat-Texte. Er geht nur
   nach Enter an bltznxt.com; der Server speichert dazu weder deine IP-Adresse
-  noch die Uhrzeit. Er liegt außerdem als netchat-report.txt neben dem
-  Programm – du kannst ihn lesen, bevor du ihn sendest, oder ihn im
-  BLTZNXT-Discord posten.
+  noch die Uhrzeit. Er liegt außerdem neben dem Programm, für jeden Start
+  eine eigene Datei mit Datum und Uhrzeit im Namen, etwa
+  netchat-report-2026-11-28_1830.txt. Du kannst ihn lesen, bevor du ihn
+  sendest, oder ihn im BLTZNXT-Discord posten. Die Startzeit steht auch im Bericht, damit sich
+  Berichte derselben Zeit zuordnen lassen.
+- Für das Hole Punching fragt Netchat einen öffentlichen STUN-Server (Google
+  oder Cloudflare), unter welcher Adresse es im Internet erscheint. Der
+  Betreiber sieht dabei deine öffentliche IP-Adresse, wie bei jedem
+  Videoanruf im Browser, aber keine Namen und keine Nachrichten.
 
 
 Gut zu wissen

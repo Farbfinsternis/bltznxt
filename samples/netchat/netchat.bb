@@ -101,6 +101,7 @@ Global Received, IgnoredCount, RateHits
 
 ; Bericht (Abschnitt "Bericht")
 Global ReportFile$, UnsentFile$, LogFile$
+Global ReportDir$, RunStart$   ; Ordner der Berichte; Startzeit (Ortszeit) fuer Dateiname und Bericht
 Global StartTime, LastSave, SaveMs
 Global PeakPeople, Sent, HostedCount, JoinedCount, LostCount
 
@@ -144,9 +145,14 @@ Function ReportPaths()
 	Else
 		dir = SystemProperty("tempdir")
 	EndIf
+	ReportDir = dir
 	base$ = "netchat-report"
 	If Auto Then base = base + "-" + AutoName      ; mehrere Programme in einem Ordner
-	ReportFile = dir + base + ".txt"
+	; Runde 2: jeder Lauf bekommt seine eigene Datei mit der Startzeit im Namen,
+	; damit sich Berichte von Host und Tester derselben Zeit nebeneinanderlegen
+	; lassen (Runde 1 ueberschrieb sie). Die Marke "nicht gesendet" nennt in
+	; ihrer ersten Zeile die Datei, die sie meint. Im Selbsttest fester Name.
+	If Auto Then ReportFile = dir + base + ".txt" Else ReportFile = dir + base + "-" + FileStamp() + ".txt"
 	UnsentFile = dir + base + ".unsent"
 	If Auto
 		LogFile = dir + base + ".log"
@@ -155,6 +161,17 @@ Function ReportPaths()
 	EndIf
 	If GetEnv("BLTZNXT_NET_LOG") <> "" Then LogFile = GetEnv("BLTZNXT_NET_LOG")   ; gewinnt vor NetGameLog
 	SaveMs = EnvInt("NETCHAT_SAVE_MS", 30000)
+End Function
+
+; Startzeit als "2026-11-28 18:30" (RunStart) und "2026-11-28_1830" (Dateiname)
+Function FileStamp$()
+	d$ = CurrentDate()      ; "28 Nov 2026"
+	t$ = CurrentTime()      ; "18:30:05"
+	m = (Instr("JanFebMarAprMayJunJulAugSepOctNovDec", Mid(d, 4, 3)) + 2) / 3
+	If m = 0 Then m = (Instr("JanFebMrzAprMaiJunJulAugSepOktNovDez", Mid(d, 4, 3)) + 2) / 3   ; deutsche Kurznamen
+	ymd$ = Right(d, 4) + "-" + Right("0" + m, 2) + "-" + Left(d, 2)
+	RunStart = ymd + " " + Left(t, 5)
+	Return ymd + "_" + Left(t, 2) + Mid(t, 4, 2)
 End Function
 
 ; Jeden gefundenen Netchat-Raum merken (nur die Zahl kommt in den Bericht)
@@ -251,9 +268,10 @@ Function BuildReport$(ended$)
 	RepSum(3) = "Hosting: joins received over IPv4 " + in4 + ", over IPv6 " + in6 + "; " + upnp
 	RepSum(4) = "Room: at most " + PeakPeople + " people; " + Sent + " messages sent, " + Received + " received; host migrations " + migrations + ", connection lost " + LostCount + "x"
 	RepSum(5) = "Duration: " + (secs / 60) + " min " + (secs Mod 60) + " s, " + ended + "; list server answered " + listOk + "x, failed " + listFail + "x"
+	If RunStart <> "" Then RepSum(5) = RepSum(5) + "; started " + RunStart + " local time"
 
 	nl$ = Chr(10)
-	rep$ = "Netchat report " + REPORT_VERSION + " - BLTZNXT network test (package 6.7)" + nl
+	rep$ = "Netchat report " + REPORT_VERSION + " - BLTZNXT network test (package 6.7, round 2)" + nl
 	For i = 1 To 5
 		rep = rep + RepSum(i) + nl
 	Next
@@ -306,6 +324,7 @@ Function SaveReport(text$, unsent)
 	If unsent
 		f = WriteFile(UnsentFile)
 		If f
+			WriteLine f, ReportFile
 			WriteLine f, "This report was not sent yet; Netchat offers it at the next start."
 			CloseFile f
 		EndIf
@@ -318,8 +337,8 @@ Function ForgetUnsent()
 	If FileType(UnsentFile) = 1 Then DeleteFile UnsentFile
 End Function
 
-Function LoadReport$()
-	f = ReadFile(ReportFile)
+Function LoadReport$(file$)
+	f = ReadFile(file)
 	If f = 0 Then Return ""
 	r$ = ""
 	While Not Eof(f)
@@ -393,8 +412,17 @@ End Function
 
 ; Beim Start: ein Bericht vom letzten Mal, der nicht gesendet wurde?
 Function OfferUnsent()
-	If FileType(UnsentFile) <> 1 Or FileType(ReportFile) <> 1 Then Return True
-	text$ = LoadReport()
+	If FileType(UnsentFile) <> 1 Then Return True
+	; erste Zeile der Marke: die Datei; eine Marke aus Runde 1 hat dort einen Satz
+	f = ReadFile(UnsentFile)
+	old$ = ""
+	If f Then old = ReadLine(f) : CloseFile f
+	If FileType(old) <> 1 Then old = ReportDir + "netchat-report.txt"
+	If FileType(old) <> 1
+		ForgetUnsent()
+		Return True
+	EndIf
+	text$ = LoadReport(old)
 	If text = ""
 		ForgetUnsent()
 		Return True
