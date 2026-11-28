@@ -1,8 +1,11 @@
 import * as monaco from 'monaco-editor';
+import { TOKEN_TYPES, scanDeclarations, mergeDeclarations, semanticTokens, encodeTokens } from './semantic.js';
 
 // Die Sprache wird nicht beim Import registriert, sondern in install() — die
 // Erweiterung "language-blitz" schaltet sich damit sauber an und ab.
 const LANGUAGE_ID = 'blitz3d';
+/** URI-Schema schreibgeschützter Vorschau-Editoren (editor.createPreview). */
+const PREVIEW_SCHEME = 'bltznxt-preview';
 
 // Keywords sind für die Ablaufsteuerung (control flow) — die stehen fest,
 // sie gehören zur Sprache und nicht zur Runtime.
@@ -32,6 +35,42 @@ let commands = [];
 let installed = false;
 /** @type {monaco.IDisposable | null} */
 let tokensProvider = null;
+/** Meldet Monaco, dass die semantischen Token neu berechnet werden sollen. */
+const semanticChanged = new monaco.Emitter();
+/** @type {Map<string, { version: number, decls: any }>} Deklarationen je Modell */
+const declCache = new Map();
+
+function declarationsOf(model) {
+	const key = model.uri.toString();
+	const version = model.getVersionId();
+	const hit = declCache.get(key);
+	if (hit && hit.version === version) return hit.decls;
+	const decls = scanDeclarations(model.getValue());
+	declCache.set(key, { version, decls });
+	return decls;
+}
+
+/**
+ * Eigene Funktionen, Types, Konstanten und Sprungziele färben. Deklarationen
+ * kommen aus allen offenen Blitz-Dateien — so färbt sich auch eine Funktion,
+ * die in einer anderen geöffneten Include-Datei steht.
+ */
+function registerSemanticTokens() {
+	return monaco.languages.registerDocumentSemanticTokensProvider(LANGUAGE_ID, {
+		onDidChange: semanticChanged.event,
+		getLegend: () => ({ tokenTypes: TOKEN_TYPES, tokenModifiers: [] }),
+		provideDocumentSemanticTokens(model) {
+			const models = monaco.editor.getModels().filter((m) => m.getLanguageId() === LANGUAGE_ID && !m.isDisposed());
+			for (const key of declCache.keys()) if (!models.some((m) => m.uri.toString() === key)) declCache.delete(key);
+			// Vorschau-Modelle (Einstellungsseite) zählen nur für sich selbst
+			const sources = models.filter((m) => m === model || m.uri.scheme !== PREVIEW_SCHEME);
+			const decls = mergeDeclarations(sources.map(declarationsOf));
+			const reserved = new Set([...KEYWORDS, ...commands.map((c) => c.name)].map((n) => n.toLowerCase()));
+			return { data: encodeTokens(semanticTokens(model.getValue(), decls, reserved)) };
+		},
+		releaseDocumentSemanticTokens() {}
+	});
+}
 
 // 2. Syntax Highlighting mit Monarch definieren
 function registerTokens() {
@@ -51,7 +90,7 @@ function registerTokens() {
 				[/^\s*#\w+/, 'keyword.directive'],
 
 				// Label: .name am Zeilenanfang
-				[/^\s*\.[a-zA-Z_]\w*/, 'type.identifier'],
+				[/^\s*\.[a-zA-Z_]\w*/, 'label'],
 
 				// Hex- und Binärliterale ($FF, %1010) vor den Type-Hints
 				[/\$[0-9a-fA-F]+/, 'number.hex'],
@@ -61,26 +100,27 @@ function registerTokens() {
 				[/[a-zA-Z_]\w*[%#!$]?/, {
 					cases: {
 						'@keywords': 'keyword',
-						'@commands': 'type.identifier',
+						'@commands': 'command',
 						'@default': 'identifier'
 					}
 				}],
 
-				// Feldzugriff auf Typen
-				[/\\/, 'operator'],
-
-				// Strings
-				[/"([^"\\]|\\.)*$/, 'string.invalid'], // nicht geschlossener String
+				// Strings. Blitz kennt keine Escape-Folgen: "C:\daten\" ist vollständig.
+				[/"[^"]*$/, 'string.invalid'], // nicht geschlossener String
 				[/"/, 'string', '@string'],
 
-				// Zahlen
+				// Zahlen (vor den Operatoren, damit ".5" eine Zahl bleibt)
 				[/\d*\.\d+([eE][\-+]?\d+)?/, 'number.float'],
-				[/\d+/, 'number']
+				[/\d+/, 'number'],
+
+				// Feldzugriff auf Typen, Rechen- und Vergleichszeichen, Klammern
+				[/\\/, 'operator'],
+				[/[=<>+\-*\/^&|~.]/, 'operator'],
+				[/[()[\],:]/, 'delimiter']
 			],
 
 			string: [
-				[/[^\\"]+/, 'string'],
-				[/\\./, 'string.escape.invalid'],
+				[/[^"]+/, 'string'],
 				[/"/, 'string', '@pop']
 			]
 		}
@@ -134,6 +174,7 @@ function registerCompletions() {
 export function setCommands(list) {
 	commands = Array.isArray(list) ? list : [];
 	registerTokens();
+	semanticChanged.fire();
 	return commands.length;
 }
 
@@ -146,6 +187,22 @@ export function install() {
 	installed = true;
 	registerTokens();
 	const completions = registerCompletions();
+	const semantic = registerSemanticTokens();
+	// Ändert sich eine andere Datei (neue Funktion in einer Include), sollen
+	// alle offenen Dateien neu gefärbt werden — gebündelt, nicht je Tastendruck.
+	let pending = null;
+	const refreshAll = () => {
+		clearTimeout(pending);
+		pending = setTimeout(() => semanticChanged.fire(), 400);
+	};
+	const watchModel = (m) => (m.getLanguageId() === LANGUAGE_ID ? m.onDidChangeContent(refreshAll) : null);
+	const modelSubs = monaco.editor.getModels().map(watchModel).filter(Boolean);
+	const onCreate = monaco.editor.onDidCreateModel((m) => {
+		const sub = watchModel(m);
+		if (sub) modelSubs.push(sub);
+		refreshAll();
+	});
+	const onDispose = monaco.editor.onWillDisposeModel(refreshAll);
 	// Kommentare mit ";", Klammern; nichts wird von selbst geschlossen (wie im
 	// Original). Ein Wort ist ein Bezeichner mit optionalem Typkennzeichen.
 	const configuration = monaco.languages.setLanguageConfiguration(LANGUAGE_ID, {
@@ -155,6 +212,12 @@ export function install() {
 	});
 	return () => {
 		installed = false;
+		clearTimeout(pending);
+		semantic.dispose();
+		onCreate.dispose();
+		onDispose.dispose();
+		for (const s of modelSubs) s.dispose();
+		declCache.clear();
 		completions.dispose();
 		configuration.dispose();
 		if (tokensProvider) tokensProvider.dispose();
@@ -162,4 +225,4 @@ export function install() {
 	};
 }
 
-export { LANGUAGE_ID };
+export { LANGUAGE_ID, PREVIEW_SCHEME };

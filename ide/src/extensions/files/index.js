@@ -129,7 +129,7 @@ export default {
 			{ command: 'file.close', icon: icons.close, group: '1_file', order: 4 }
 		],
 
-		views: [{ id: 'files.welcome', location: 'editor', when: '!document.active', mount: (el, c) => mountWelcome(el, c) }]
+		views: [{ id: 'files.welcome', location: 'editor', when: '!tab.active', mount: (el, c) => mountWelcome(el, c) }]
 	}),
 
 	activate(ctx) {
@@ -173,7 +173,7 @@ function commandsOf(ctx) {
 	return [
 		{ id: 'file.new', title: 'file.new', run: () => ops().newFile() },
 		{ id: 'file.open', title: 'file.open', enabledWhen: 'files.available', run: () => ops().open() },
-		{ id: 'file.close', title: 'file.close', enabledWhen: anyDoc, run: (id) => ops().close(id) },
+		{ id: 'file.close', title: 'file.close', enabledWhen: 'tab.active', run: (id) => ops().close(id) },
 		{ id: 'file.closeAll', title: 'file.closeAll', enabledWhen: 'documents.count', run: () => ops().closeAll() },
 		{ id: 'file.save', title: 'file.save', enabledWhen: `${anyDoc} && files.available`, run: () => ops().save() },
 		{ id: 'file.saveAs', title: 'file.saveAs', enabledWhen: `${anyDoc} && files.available`, run: () => ops().save({ as: true }) },
@@ -287,7 +287,8 @@ export function createFileOps(ctx) {
 	 * @returns {Promise<boolean>} `false`: abgebrochen oder gescheitert (dann wurde es gemeldet)
 	 */
 	async function save({ as = false, doc = documents.active } = {}) {
-		if (!doc) return true;
+		// Eine Seite (Einstellungen, Hilfe) hat nichts zu speichern
+		if (!doc || doc.kind === 'page') return true;
 		let target = doc.uri;
 
 		if (!target || as) {

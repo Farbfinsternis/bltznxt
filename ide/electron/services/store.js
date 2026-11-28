@@ -58,5 +58,7 @@ async function remove(name) {
 
 module.exports = {
 	api: { read, write, remove },
-	setBaseDir
+	setBaseDir,
+	/** Der Benutzerordner der IDE (für Dienste, die daneben eigene Ordner führen). */
+	getBaseDir: () => baseDir
 };

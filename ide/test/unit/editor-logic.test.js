@@ -6,7 +6,13 @@ import assert from 'node:assert/strict';
 
 import { buildCaseMap, casingEdits } from '../../src/extensions/language-blitz/casing.js';
 import { parseOutline } from '../../src/extensions/outline/parse.js';
-import { resolveTheme, validateTheme, themeToMonaco } from '../../src/core/themes.js';
+import {
+	resolveTheme, validateTheme, themeToMonaco, completeEditorColors, completeUi,
+	ALL_EDITOR_COLORS, UI_KEYS, UI_DARK, UI_LIGHT
+} from '../../src/core/themes.js';
+import {
+	scanDeclarations, mergeDeclarations, semanticTokens, encodeTokens, identifiers, TOKEN_TYPES
+} from '../../src/extensions/language-blitz/semantic.js';
 import { createContext } from '../../src/core/context.js';
 import { createContributions } from '../../src/core/contributions.js';
 import { createKeybindings } from '../../src/core/keybindings.js';
@@ -134,6 +140,125 @@ test('themes: Übersetzung für Monaco — Schlüsselwort und Befehl gleiche Far
 	assert.equal(m.colors['editor.background'], '#225588');
 	assert.equal(themeToMonaco({ ...classic, dark: false }).base, 'vs');
 	assert.equal(themeToMonaco({ ...classic, monaco: { 'editor.background': '#000000' } }).colors['editor.background'], '#000000');
+});
+
+test('themes: weitere Farbklassen werden aus den sieben abgeleitet', () => {
+	const c = completeEditorColors(classic.editor);
+	assert.equal(c.command, '#aaffff'); // wie Schlüsselwort
+	assert.equal(c.label, '#aaffff');
+	assert.equal(c.function, '#ffffff'); // wie Bezeichner
+	assert.equal(c.type, '#ffffff');
+	assert.equal(c.constant, '#ffffff');
+	assert.equal(c.operator, '#eeeeee'); // wie Standard
+	assert.equal(c.selection, '#eeeeee40');
+	assert.equal(c.lineNumber, '#eeeeee99');
+	for (const key of ALL_EDITOR_COLORS) assert.ok(c[key], key);
+	const own = completeEditorColors({ ...classic.editor, function: '#123456', selection: '#00000080' });
+	assert.equal(own.function, '#123456');
+	assert.equal(own.selection, '#00000080');
+});
+
+test('themes: Monaco bekommt eigene Regeln für Befehle, Labels und semantische Token', () => {
+	const m = themeToMonaco({ ...classic, editor: { ...classic.editor, command: '#111111', function: '#222222', type: '#333333', constant: '#444444', label: '#555555' } });
+	const color = (token) => m.rules.find((r) => r.token === token).foreground;
+	assert.equal(color('command'), '111111');
+	assert.equal(color('userFunction'), '222222');
+	assert.equal(color('userType'), '333333');
+	assert.equal(color('userConstant'), '444444');
+	assert.equal(color('label'), '555555');
+	assert.equal(color('keyword'), 'aaffff');
+	// Jeder semantische Tokentyp braucht eine Regel, sonst fiele er auf die Standardfarbe
+	for (const type of TOKEN_TYPES) assert.ok(m.rules.some((r) => r.token === type), type);
+	assert.equal(color('userLabel'), '555555');
+	// Durchscheinende Farbe: Regeln nehmen nur RGB, Flächen behalten Alpha
+	const t = themeToMonaco({ ...classic, editor: { ...classic.editor, operator: '#ff000080', selection: '#ff000080' } });
+	assert.equal(t.rules.find((r) => r.token === 'operator').foreground, 'ff0000');
+	assert.equal(t.colors['editor.selectionBackground'], '#ff000080');
+	assert.equal(t.colors['editor.inactiveSelectionBackground'], '#ff000025');
+});
+
+test('themes: Prüfung der freiwilligen Farben und der Oberfläche', () => {
+	assert.deepEqual(validateTheme({ ...classic, editor: { ...classic.editor, function: '#12345678' } }), []);
+	assert.match(validateTheme({ ...classic, editor: { ...classic.editor, function: 'rot' } })[0], /function/);
+	assert.match(validateTheme({ ...classic, ui: { '--bg': 'schwarz' } })[0], /--bg/);
+	assert.match(validateTheme({ ...classic, ui: { bg: '#000000' } })[0], /CSS-Variable/);
+	assert.match(validateTheme({ ...classic, id: 'mit leerzeichen' })[0], /id darf/);
+});
+
+test('themes: Oberfläche ergänzt sich aus heller oder dunkler Vorgabe', () => {
+	assert.equal(completeUi(classic)['--bg'], UI_DARK['--bg']);
+	assert.equal(completeUi({ ...classic, dark: false })['--bg'], UI_LIGHT['--bg']);
+	const own = completeUi({ ...classic, ui: { '--accent': '#ff0000' } });
+	assert.equal(own['--accent'], '#ff0000');
+	assert.equal(own['--fg'], UI_DARK['--fg']);
+	for (const key of UI_KEYS) assert.ok(own[key], key);
+});
+
+// ------------------------------------------------------- semantische Färbung
+
+const SRC = [
+	'Const MAX_X = 10, MAX_Y = 20 : Const SPEED# = 1.5',
+	'Type Punkt',
+	'  Field x, y',
+	'  Field naechster.Punkt',
+	'End Type',
+	'',
+	'Function Bewege.Punkt(punkt.Punkt, dx)',
+	'  punkt\\x = punkt\\x + dx * SPEED',
+	'  Return punkt',
+	'End Function',
+	'',
+	'p.Punkt = New Punkt : Print "Bewege MAX_X" ; Bewege im Kommentar',
+	'For q.Punkt = Each Punkt : Bewege(q, MAX_X) : Next',
+	'Goto ende',
+	'.ende',
+	'x = First Punkt : y = Last Punkt'
+].join('\n');
+
+test('semantic: Deklarationen von Funktionen, Types und Konstanten', () => {
+	const d = scanDeclarations(SRC);
+	assert.deepEqual([...d.functions], ['bewege']);
+	assert.deepEqual([...d.types], ['punkt']);
+	assert.deepEqual([...d.constants].sort(), ['max_x', 'max_y', 'speed']);
+	assert.deepEqual([...scanDeclarations('Print "Const A = 1" ; Const B = 2').constants], []);
+});
+
+test('semantic: Vorkommen werden gefärbt, Strings, Kommentare und Felder nicht', () => {
+	const lines = SRC.split('\n');
+	const tokens = semanticTokens(SRC, scanDeclarations(SRC), new Set(['print', 'return']));
+	const at = (ln) => tokens.filter((t) => t.line === ln).map((t) => `${lines[ln].substr(t.start, t.length)}:${t.type}`);
+	assert.deepEqual(at(0), ['MAX_X:userConstant', 'MAX_Y:userConstant', 'SPEED:userConstant']);
+	assert.deepEqual(at(1), ['Punkt:userType']);
+	assert.deepEqual(at(3), ['Punkt:userType']);
+	// "punkt" ist eine Variable vom Type Punkt — nur der Type hinter dem Punkt wird gefärbt
+	assert.deepEqual(at(6), ['Bewege:userFunction', 'Punkt:userType', 'Punkt:userType']);
+	// Felder hinter "\" nicht, Konstante schon
+	assert.deepEqual(at(7), ['SPEED:userConstant']);
+	assert.deepEqual(at(11), ['Punkt:userType', 'Punkt:userType']);
+	assert.deepEqual(at(12), ['Punkt:userType', 'Punkt:userType', 'Bewege:userFunction', 'MAX_X:userConstant']);
+	assert.deepEqual(at(13), ['ende:userLabel']);
+	assert.deepEqual(at(14), []); // Sprungmarke am Zeilenanfang färbt Monarch
+	assert.deepEqual(at(15), ['Punkt:userType', 'Punkt:userType']);
+});
+
+test('semantic: Deklarationen aus mehreren Dateien, Kodierung für Monaco', () => {
+	const a = scanDeclarations('Function Laden()\nEnd Function');
+	const b = scanDeclarations('Const LEBEN = 3');
+	const both = mergeDeclarations([a, b]);
+	const tokens = semanticTokens('Laden() : x = LEBEN', both);
+	assert.deepEqual(tokens.map((t) => t.type), ['userFunction', 'userConstant']);
+	const data = encodeTokens([
+		{ line: 0, start: 2, length: 3, type: 'userType' },
+		{ line: 0, start: 8, length: 2, type: 'userFunction' },
+		{ line: 2, start: 1, length: 4, type: 'userLabel' }
+	]);
+	assert.deepEqual([...data], [0, 2, 3, 1, 0, 0, 6, 2, 0, 0, 2, 1, 4, 3, 0]);
+	assert.equal(TOKEN_TYPES.length, 4);
+});
+
+test('semantic: Bezeichner-Zerlegung überspringt Zahlen, Hex und Typkennzeichen', () => {
+	const ids = identifiers('a$ = $FF + 1e5 + b# ; c').map((i) => i.name);
+	assert.deepEqual(ids, ['a', 'b']);
 });
 
 // ---------------------------------------------------------- passive Kürzel

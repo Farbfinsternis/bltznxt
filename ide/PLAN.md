@@ -418,6 +418,29 @@ Die Grundlage steht schon: ein Theme ist ein Datenbeitrag zum Punkt `themes`
 - Tests: Kern (Ableitung, Prüfung, Laden) mit `node --test`; Einstellungsseite und Umschalten im
   UI-Test.
 
+**Stand 2026-11-28 (Zweig `ide-update`, nicht committet):** umgesetzt; `npm test` 172/172, Smoke und UI-Test (131 Prüfungen, davon 6 für die Einstellungsseite) grün.
+- `core/themes.js`: zwölf weitere Klassen (`EXTRA_COLORS`) mit Ableitung, Oberflächen-Vorgaben
+  `UI_DARK`/`UI_LIGHT`, Theme-Dateien (`parseThemeFile`, `serializeTheme`, Format 1).
+- Färbung: Befehle (`command`), Labels und Operatoren per Monarch; eigene Funktionen, Types,
+  Konstanten und Sprungziele als **semantische Token** (`language-blitz/semantic.js`). Types nur an
+  Type-Stellen (`p.Punkt`, `New`, `Each`, `First`, `Last`), weil Blitz die Namensräume trennt.
+  Deklarationen kommen aus allen offenen Dateien — Includes über Dateigrenzen kommen später.
+  Nebenbei behoben: Zeichenketten mit `\` („C:\daten\“) beendeten die Färbung nicht; Klammern
+  wurden trotz abgeschalteter Klammerpaar-Färbung gelb.
+- Theme-Dateien: Main-Dienst `themes` (`<Benutzerordner>/themes/*.json`, beobachtet), Befehle
+  Import/Export/Ordner öffnen; ohne Backend im kleinen Speicher der Plattform.
+- **Seiten als Reiter**: Dokumente mit `kind: 'page'`; Kontext `tab.active` und `page.id`,
+  `document.active` heißt jetzt „ein Text ist vorne“. Die Hilfe (P4) kann darauf aufsetzen.
+- Einstellungsseite (Erweiterung `settings`, *File › Settings…*, Strg+,): Theme-Bereich und alle
+  übrigen Einstellungen aus den Schemata. Ein mitgeliefertes Theme bleibt unverändert, die erste
+  Änderung legt eine Kopie an.
+- **Schrift bleibt Einstellung, nicht Teil des Themes** (anders als oben geplant): ein
+  weitergegebenes Theme soll niemandem die Schrift umstellen. Neu: `editor.lineHeight`.
+- Import `blitzide.prefs`: sieben Farben als Theme „Blitz3D (imported)“, dazu Tabbreite,
+  Blockcursor und Schrift (außer der Bitmapschrift „blitz“).
+- Offen: Datei-Dialoge (Import/Export, `blitzide.prefs`) von Hand in Electron prüfen; deutsche
+  Texte mit der Zweitsprache.
+
 ### P9 — Projekte
 BLTZNXT fügt der Blitz3D-Idee ein Projektsystem hinzu — **optional**. Ohne Projekt bleibt alles
 wie in P1–P3 (Arbeitsordner = Ordner der Datei, namenlose Tabs im Temp-Ordner); ein eigenes Icon

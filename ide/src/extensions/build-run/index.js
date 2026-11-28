@@ -338,7 +338,7 @@ function createController(ctx) {
 	 * @returns {Promise<boolean>} `true`: der Vorgang wurde gestartet
 	 */
 	async function build(mode, { doc = documents.active } = {}) {
-		if (!doc) return false;
+		if (!doc || doc.kind === 'page') return false;
 		if (!(await files().saveNamed())) return false;
 
 		let output;

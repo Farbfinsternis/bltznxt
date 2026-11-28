@@ -154,13 +154,13 @@ export function createShell({ root, app }) {
 					role: 'tab',
 					'aria-selected': active && active.id === doc.id ? 'true' : 'false',
 					'data-doc': doc.id,
-					title: doc.uri || doc.title,
+					title: doc.kind === 'page' ? i18n.t(doc.title) : doc.uri || doc.title,
 					onclick: () => documents.activate(doc.id),
 					onauxclick: (ev) => {
 						if (ev.button === 1 && closable) app.run('file.close', doc.id);
 					}
 				},
-					h('span', { class: 'tab-title', text: doc.title }),
+					h('span', { class: 'tab-title', text: doc.kind === 'page' ? i18n.t(doc.title) : doc.title }),
 					h('span', { class: 'tab-dirty', text: doc.dirty ? '●' : '' }),
 					closable && h('button', {
 						class: 'tab-close',

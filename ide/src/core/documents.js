@@ -8,6 +8,9 @@
 //   kind 'file'     hat einen Pfad (`uri`), auch wenn er noch nicht existiert
 //   kind 'scratch'  namenlos: "einfach schnell etwas schreiben". Bekommt erst
 //                   beim Speichern einen Pfad und wird dann zur Datei.
+//   kind 'page'     eine Seite der IDE ohne Text (Einstellungen, später Hilfe):
+//                   `page` ist ihr Name, `label` der Textschlüssel für den
+//                   Reiter. Je Name gibt es höchstens eine; sie ist nie geändert.
 //
 // Kodierung und Zeilenende gehören zum Dokument, weil eine Datei beim
 // Speichern so herauskommen muss, wie sie hereinkam (Windows-1252, CRLF, ...).
@@ -21,7 +24,9 @@ import { createEmitter } from './events.js';
  * @typedef {object} Document
  * @property {number} id
  * @property {string | null} uri          Pfad, `null` bei namenlosen
- * @property {'file' | 'scratch'} kind
+ * @property {'file' | 'scratch' | 'page'} kind
+ * @property {string} [page]              Name der Seite (nur kind 'page')
+ * @property {string} [label]             Textschlüssel des Reiters (nur kind 'page')
  * @property {string} title               Dateiname oder "<untitled>"
  * @property {string} text
  * @property {string} savedText           Stand der letzten Speicherung
@@ -50,7 +55,8 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 	const samePath = (a, b) =>
 		caseInsensitivePaths ? String(a).toLowerCase() === String(b).toLowerCase() : a === b;
 
-	function makeTitle(uri, untitledNumber) {
+	function makeTitle(uri, untitledNumber, label) {
+		if (label) return label;
 		if (uri) return basename(uri);
 		return untitledNumber > 1 ? `<untitled ${untitledNumber}>` : '<untitled>';
 	}
@@ -59,7 +65,7 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 		// `dirty` und `title` folgen aus dem Rest — nie getrennt gespeichert.
 		return Object.defineProperties(doc, {
 			dirty: { get() { return this.text !== this.savedText; }, enumerable: true },
-			title: { get() { return makeTitle(this.uri, this._untitled); }, enumerable: true }
+			title: { get() { return makeTitle(this.uri, this._untitled, this.kind === 'page' ? this.label : ''); }, enumerable: true }
 		});
 	}
 
@@ -70,6 +76,7 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 	 * @returns {Document}
 	 */
 	function open(init = {}) {
+		if (init.kind === 'page') return openPage(init);
 		const uri = init.uri ?? null;
 		if (uri) {
 			for (const d of docs.values()) {
@@ -89,6 +96,36 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 			encoding: init.encoding ?? 'utf-8',
 			eol: init.eol ?? '\n',
 			_untitled: uri ? 0 : ++untitledCount
+		});
+		docs.set(doc.id, doc);
+		events.emit('opened', doc);
+		if (init.activate !== false) activate(doc.id);
+		return doc;
+	}
+
+	/**
+	 * Eine Seite öffnen (`{ kind: 'page', page, label }`) — ist sie schon offen,
+	 * wird sie nur aktiv.
+	 */
+	function openPage(init) {
+		if (typeof init.page !== 'string' || !init.page) throw new Error('Seite ohne Namen');
+		for (const d of docs.values()) {
+			if (d.kind === 'page' && d.page === init.page) {
+				if (init.activate !== false) activate(d.id);
+				return d;
+			}
+		}
+		const doc = wrap({
+			id: nextId++,
+			uri: null,
+			kind: 'page',
+			page: init.page,
+			label: init.label || init.page,
+			text: '',
+			savedText: '',
+			encoding: 'utf-8',
+			eol: '\n',
+			_untitled: 0
 		});
 		docs.set(doc.id, doc);
 		events.emit('opened', doc);
@@ -132,6 +169,7 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 	function setText(id, text) {
 		const doc = docs.get(id);
 		if (!doc) throw new Error(`Unbekanntes Dokument ${id}`);
+		if (doc.kind === 'page') throw new Error('Eine Seite hat keinen Text');
 		text = lf(text);
 		if (doc.text === text) return;
 		doc.text = text;
@@ -148,6 +186,7 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 	function markSaved(id, where = {}) {
 		const doc = docs.get(id);
 		if (!doc) throw new Error(`Unbekanntes Dokument ${id}`);
+		if (doc.kind === 'page') return;
 		const moved = where.uri !== undefined && where.uri !== doc.uri;
 		if (where.uri !== undefined) {
 			doc.uri = where.uri;

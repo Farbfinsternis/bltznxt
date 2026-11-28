@@ -23,7 +23,9 @@
 
 import * as monaco from 'monaco-editor';
 import './workers.js';
-import { LANGUAGE_ID } from '../language-blitz/blitz3d.js';
+import { LANGUAGE_ID, PREVIEW_SCHEME } from '../language-blitz/blitz3d.js';
+
+let previewCount = 0;
 import { resolveTheme, themeToMonaco, validateTheme } from '../../core/themes.js';
 import { icons } from './icons.js';
 
@@ -82,6 +84,11 @@ export default {
 					type: 'string',
 					default: "Consolas, 'Courier New', monospace",
 					description: 'Editor font.'
+				},
+				'editor.lineHeight': {
+					type: 'number',
+					default: 0,
+					description: 'Line height in pixels (0 = automatic from the font size).'
 				},
 				// Original: edit_tabs 4
 				'editor.tabSize': { type: 'number', default: 4, description: 'Width of a tab in spaces.' },
@@ -196,6 +203,10 @@ function createController(ctx) {
 		if (model) return model;
 		model = monaco.editor.createModel(doc.text, LANGUAGE_ID);
 		model.setEOL(eolOf(doc));
+		// Bunte Klammerpaare sind eine Eigenschaft des Modells, nicht nur des Editors:
+		// ohne das hier färbt Monaco Klammern trotz `bracketPairColorization: false`
+		// gelb statt in der Theme-Farbe für Operatoren.
+		model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
 		model.onDidChangeContent(() => {
 			if (applying) return;
 			documents.setText(doc.id, model.getValue(LF()));
@@ -206,7 +217,7 @@ function createController(ctx) {
 
 	function show(doc) {
 		if (!editor) return;
-		editor.setModel(doc ? modelFor(doc) : null);
+		editor.setModel(doc && doc.kind !== 'page' ? modelFor(doc) : null);
 		updateStatus();
 	}
 
@@ -215,7 +226,7 @@ function createController(ctx) {
 		const statusbar = ctx.services.tryGet('statusbar');
 		if (!statusbar) return;
 		const doc = documents.active;
-		if (!editor || !doc || !editor.getModel()) {
+		if (!editor || !doc || doc.kind === 'page' || !editor.getModel()) {
 			statusbar.clear('editor.position');
 			return;
 		}
@@ -228,6 +239,7 @@ function createController(ctx) {
 		return {
 			fontSize: settings.get('editor.fontSize'),
 			fontFamily: settings.get('editor.fontFamily'),
+			lineHeight: Math.max(0, settings.get('editor.lineHeight')),
 			tabSize: settings.get('editor.tabSize'),
 			cursorStyle: settings.get('editor.blockCursor') ? 'block' : 'line'
 		};
@@ -249,6 +261,8 @@ function createController(ctx) {
 			autoSurround: 'never',
 			// Das Original kennt nur die sieben Farben des Themes, keine bunten Klammerpaare
 			bracketPairColorization: { enabled: false },
+			// Eigene Funktionen, Types und Konstanten (language-blitz/semantic.js)
+			'semanticHighlighting.enabled': true,
 			// Das Rechtsklickmenü ist das Bearbeiten-Menü der IDE (siehe unten)
 			contextmenu: false
 		});
@@ -338,11 +352,42 @@ function createController(ctx) {
 			/** Diagnosen eines Absenders (etwa 'blitzcc') als Marker am Dokument anzeigen. */
 			setDiagnostics(docId, owner, diagnostics) {
 				const doc = documents.get(docId);
-				const model = models.get(docId) || (doc ? modelFor(doc) : null);
+				const model = models.get(docId) || (doc && doc.kind !== 'page' ? modelFor(doc) : null);
 				if (model) monaco.editor.setModelMarkers(model, owner, toMonacoMarkers(diagnostics));
 			},
 			clearDiagnostics(owner) {
 				for (const model of models.values()) monaco.editor.setModelMarkers(model, owner, []);
+			},
+			/**
+			 * Ein kleiner, schreibgeschützter Editor mit einem festen Text — etwa als
+			 * Vorschau auf der Einstellungsseite. Er folgt Theme und Schrift wie der
+			 * große. Gibt eine Funktion zum Abbauen zurück.
+			 */
+			createPreview(el, text) {
+				// Eigenes Schema: die Deklarationen der Vorschau sollen keine echte Datei färben
+				const model = monaco.editor.createModel(String(text), LANGUAGE_ID, monaco.Uri.parse(`${PREVIEW_SCHEME}:/preview-${++previewCount}.bb`));
+				model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
+				const preview = monaco.editor.create(el, {
+					model,
+					readOnly: true,
+					domReadOnly: true,
+					automaticLayout: true,
+					minimap: { enabled: false },
+					scrollBeyondLastLine: false,
+					contextmenu: false,
+					renderLineHighlight: 'all',
+					bracketPairColorization: { enabled: false },
+					'semanticHighlighting.enabled': true,
+					...options()
+				});
+				const off = settings.onDidChange((e) => {
+					if (e.key.startsWith('editor.')) preview.updateOptions(options());
+				});
+				return () => {
+					off();
+					preview.dispose();
+					model.dispose();
+				};
 			},
 			/** Der rohe Monaco-Editor — nur für Erweiterungen, die wirklich an Monaco hängen. */
 			get monaco() {

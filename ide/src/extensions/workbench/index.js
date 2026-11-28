@@ -9,7 +9,7 @@
 //   * meldet eine unlesbare Einstellungsdatei
 
 import pkg from '../../../package.json';
-import { resolveTheme } from '../../core/themes.js';
+import { resolveTheme, validateTheme, completeUi } from '../../core/themes.js';
 
 export default {
 	id: 'workbench',
@@ -118,7 +118,7 @@ export default {
 		const { settings, context, i18n } = ctx;
 
 		// Farben der Oberfläche aus dem gewählten Theme (CSS-Variablen; siehe shell.css).
-		// Ein Theme ohne `ui` lässt die Vorgabe stehen.
+		// Was ein Theme nicht setzt, kommt aus der hellen oder dunklen Vorgabe.
 		let applied = [];
 		const clearUiTheme = () => {
 			for (const name of applied) document.documentElement.style.removeProperty(name);
@@ -126,9 +126,10 @@ export default {
 		};
 		const applyUiTheme = () => {
 			clearUiTheme();
-			const theme = resolveTheme(ctx.contributions.get('themes'), settings.get('workbench.theme'));
+			const valid = ctx.contributions.get('themes').filter((t) => validateTheme(t).length === 0);
+			const theme = resolveTheme(valid, settings.get('workbench.theme'));
 			if (!theme) return;
-			for (const [name, value] of Object.entries(theme.ui || {})) {
+			for (const [name, value] of Object.entries(completeUi(theme))) {
 				document.documentElement.style.setProperty(name, value);
 				applied.push(name);
 			}
@@ -155,7 +156,8 @@ export default {
 		// Fenstertitel: Pfad der aktiven Datei, wie im Original ("Blitz3D - <Datei>")
 		const syncTitle = () => {
 			const doc = ctx.documents.active;
-			document.title = doc ? `${doc.dirty ? '* ' : ''}${doc.uri || doc.title} - BLTZNXT IDE` : 'BLTZNXT IDE';
+			const name = doc && doc.kind === 'page' ? i18n.t(doc.title) : doc && (doc.uri || doc.title);
+			document.title = doc ? `${doc.dirty ? '* ' : ''}${name} - BLTZNXT IDE` : 'BLTZNXT IDE';
 		};
 		syncTitle();
 		for (const name of ['activated', 'saved', 'renamed', 'closed', 'changed']) {

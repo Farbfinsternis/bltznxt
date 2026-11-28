@@ -132,7 +132,11 @@ export function createExtensionHost(deps) {
 				set: settings.set,
 				reset: settings.reset,
 				onDidChange: settings.onDidChange,
-				registerSchema: (entries) => track(settings.registerSchema(entries))
+				registerSchema: (entries) => track(settings.registerSchema(entries)),
+				// Für die Einstellungsseite: welche Schlüssel es gibt und wie sie beschrieben sind
+				keys: settings.keys,
+				describe: settings.describe,
+				onDidChangeSchema: settings.onDidChangeSchema
 			},
 			i18n: {
 				t: i18n.t,

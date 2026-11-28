@@ -115,7 +115,7 @@ async function scenarioNormal() {
 	const fileMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : ''))`);
 	check('Datei-Menü wie im Original angeordnet, gesperrt was nichts tun kann',
-		fileMenu.join('|') === 'New [Ctrl+N]|Open... [Ctrl+O]|Open Folder...|-|Close [Ctrl+F4] (aus)|Close All (aus)|-|Save [Ctrl+S] (aus)|Save As... (aus)|Save All (aus)|-|Next File [Ctrl+Tab] (aus)|Previous File [Ctrl+Shift+Tab] (aus)|-|Exit',
+		fileMenu.join('|') === 'New [Ctrl+N]|Open... [Ctrl+O]|Open Folder...|-|Close [Ctrl+F4] (aus)|Close All (aus)|-|Save [Ctrl+S] (aus)|Save As... (aus)|Save All (aus)|-|Next File [Ctrl+Tab] (aus)|Previous File [Ctrl+Shift+Tab] (aus)|-|Settings... [Ctrl+,]|-|Exit',
 		fileMenu.join('|'));
 	await js(win, `document.body.click()`);
 
@@ -386,6 +386,40 @@ async function scenarioEditor() {
 	check('Theme zurück: Oberflächenfarben wieder die Vorgabe',
 		await js(win, `getComputedStyle(document.documentElement).getPropertyValue('--bg-alt').trim()`) === '#252526');
 
+	// --- Einstellungsseite (P8): Reiter, Kopie beim Ändern, Theme-Dateien ----------------------
+	// Der Testordner ist zugleich der Benutzerordner: Themes liegen in dir/themes
+	const themesDir = path.join(dir, 'themes');
+	await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+	await waitFor(win, `window.__ide.app.documents.active && window.__ide.app.documents.active.kind === 'page' && document.querySelectorAll('.settings-color').length > 20`, 5000);
+	check('Einstellungen: eigener Reiter, Speichern und Starten gesperrt',
+		await js(win, `document.querySelector('.tab.active .tab-title').textContent === 'Settings' && !window.__ide.app.commands.isEnabled('file.save') && !window.__ide.app.commands.isEnabled('program.run')`));
+	await waitFor(win, `document.querySelectorAll('.settings-preview .view-line').length > 5`, 5000);
+	check('Einstellungen: Vorschau zeigt das Beispielprogramm im Theme',
+		await js(win, `getComputedStyle(document.querySelector('.settings-preview .monaco-editor-background')).backgroundColor`) === cssColor(classic.background));
+	await js(win, `(() => { const s = document.querySelector('[data-color="function"] .settings-swatch'); s.value = '#ff8800'; s.dispatchEvent(new Event('input')); return 0; })()`);
+	const copyFile = path.join(themesDir, 'blitz3d-classic-copy.json');
+	await waitFor(win, `window.__ide.app.services.get('themes').isUser('blitz3d-classic-copy') && window.__ide.app.services.get('themes').current().editor.function === '#ff8800'`, 5000);
+	await sleep(800); // Speichern ist um 400 ms verzögert
+	check('Einstellungen: erste Änderung am mitgelieferten Theme legt eine eigene Kopie an',
+		await js(win, `window.__ide.app.settings.get('workbench.theme')`) === 'blitz3d-classic-copy' &&
+		fs.existsSync(copyFile) && JSON.parse(fs.readFileSync(copyFile, 'utf8')).editor.function === '#ff8800',
+		fs.existsSync(themesDir) ? fs.readdirSync(themesDir).join() : 'kein Ordner');
+	// Eine von Hand angelegte Datei erscheint, ohne die IDE neu zu starten
+	fs.writeFileSync(path.join(themesDir, 'handarbeit.json'), JSON.stringify({ label: 'Handarbeit', dark: false, editor: { ...classic, default: '#000000', background: '#ffffee' } }));
+	check('Einstellungen: neue Theme-Datei im Ordner erscheint von selbst',
+		await waitFor(win, `window.__ide.app.services.get('themes').all().some((t) => t.id === 'handarbeit') && [...document.querySelectorAll('.settings-theme-row option')].some((o) => o.textContent === 'Handarbeit')`, 5000));
+	fs.writeFileSync(path.join(themesDir, 'kaputt.json'), '{ nicht json');
+	check('Einstellungen: kaputte Theme-Datei wird gemeldet, nicht geladen',
+		await waitFor(win, `window.__ide.app.services.get('themes').problems.some((p) => p.startsWith('kaputt.json')) && !document.querySelector('.settings-problems').hidden`, 5000));
+	await js(win, `window.__ide.app.settings.set('workbench.theme', 'handarbeit')`);
+	await sleep(300);
+	check('Einstellungen: eigenes helles Theme färbt Editor und Oberfläche',
+		await js(win, `getComputedStyle(document.querySelector('.settings-preview .monaco-editor-background')).backgroundColor`) === 'rgb(255, 255, 238)' &&
+		await js(win, `getComputedStyle(document.documentElement).getPropertyValue('--bg-alt').trim()`) === '#f3f3f3');
+	await js(win, `window.__ide.app.settings.set('workbench.theme', 'blitz-classic'); window.__ide.app.run('file.close'); 0`);
+	await waitFor(win, `!window.__ide.app.documents.list().some((d) => d.kind === 'page')`, 3000);
+	fs.rmSync(themesDir, { recursive: true, force: true });
+
 	// --- Geöffnete Datei bleibt, wie sie ist ------------------------------------------------------
 	await js(win, `window.__ide.app.documents.close(window.__ide.app.documents.active.id)`);
 	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(lower)}); 0`);
@@ -573,7 +607,7 @@ async function scenarioBuild() {
 			const panel = document.querySelector('.panel-body').getBoundingClientRect();
 			return last.bottom <= panel.bottom + 1 && last.top >= panel.top;
 		})()`));
-	check('Neben der Quelle bleibt nichts liegen', !fs.existsSync(path.join(dir, 'hallo.exe')) && fs.readdirSync(dir).filter((n) => !n.endsWith('.json')).sort().join() === 'hallo.bb,kaputt.bb,lang.bb', fs.readdirSync(dir).sort().join());
+	check('Neben der Quelle bleibt nichts liegen', !fs.existsSync(path.join(dir, 'hallo.exe')) && fs.readdirSync(dir).filter((n) => !n.endsWith('.json') && n !== 'themes').sort().join() === 'hallo.bb,kaputt.bb,lang.bb', fs.readdirSync(dir).sort().join());
 	check('F6 ist jetzt frei (es gibt etwas Gebautes)', await js(win, `window.__ide.app.commands.isEnabled('program.rerun')`));
 
 	// --- F7 auf einer Datei mit Fehler: Marker, Cursor, Dialog, Ausgabe ----------------------------------

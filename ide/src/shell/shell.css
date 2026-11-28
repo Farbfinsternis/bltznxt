@@ -685,3 +685,244 @@ body.resizing {
 .outline-item:hover {
 	background: var(--bg-hover);
 }
+
+/* ---- Einstellungsseite (Erweiterung "settings") ------------------------------------------ */
+
+.settings-page {
+	display: flex;
+	background: var(--bg);
+}
+
+.settings-nav {
+	flex: none;
+	width: 160px;
+	padding: 12px 0;
+	border-right: 1px solid var(--border);
+	background: var(--bg-alt);
+	overflow: auto;
+}
+
+.settings-nav-item {
+	display: block;
+	width: 100%;
+	text-align: left;
+	background: none;
+	border: 0;
+	padding: 5px 16px;
+	color: var(--fg-dim);
+}
+
+.settings-nav-item:hover {
+	background: var(--bg-hover);
+	color: var(--fg);
+}
+
+.settings-body {
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+	padding: 8px 24px 48px;
+}
+
+.settings-section {
+	max-width: 860px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--border);
+}
+
+.settings-heading {
+	font-size: 18px;
+	font-weight: 600;
+	margin: 18px 0 10px;
+}
+
+.settings-subheading {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--fg-dim);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	margin: 18px 0 6px;
+}
+
+.settings-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 6px 0;
+	flex-wrap: wrap;
+}
+
+.settings-label {
+	color: var(--fg);
+}
+
+.settings-theme-row .settings-label {
+	min-width: 100px;
+}
+
+.settings-input {
+	box-sizing: border-box;
+	padding: 3px 6px;
+	background: var(--bg-raised);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	font: inherit;
+}
+
+.settings-input:focus,
+.settings-button:focus-visible {
+	outline: 1px solid var(--accent);
+}
+
+select.settings-input {
+	min-width: 200px;
+}
+
+.settings-text {
+	width: 320px;
+	max-width: 100%;
+}
+
+.settings-number {
+	width: 90px;
+}
+
+.settings-button {
+	padding: 3px 12px;
+	background: var(--bg-hover);
+	border: 1px solid var(--border);
+	border-radius: 3px;
+}
+
+.settings-button:hover:not(:disabled) {
+	background: var(--bg-active);
+}
+
+.settings-button:disabled {
+	color: var(--fg-disabled);
+}
+
+.settings-note {
+	color: var(--fg-dim);
+	margin: 8px 0;
+}
+
+.settings-problems {
+	color: var(--danger);
+	margin: 8px 0;
+}
+
+.settings-problem {
+	font-family: Consolas, monospace;
+	font-size: 12px;
+	padding-left: 12px;
+}
+
+.settings-preview {
+	position: relative;
+	height: 330px;
+	border: 1px solid var(--border);
+	margin: 8px 0;
+}
+
+.settings-check {
+	cursor: default;
+}
+
+.settings-colors {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+	gap: 2px 24px;
+}
+
+.settings-color {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 0;
+}
+
+.settings-color-label {
+	flex: 1;
+	min-width: 0;
+}
+
+.settings-swatch {
+	width: 34px;
+	height: 22px;
+	padding: 0 2px;
+	background: var(--bg-raised);
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	cursor: pointer;
+}
+
+.settings-hex {
+	width: 100px;
+	font-family: Consolas, monospace;
+}
+
+.settings-color.derived .settings-hex {
+	color: var(--fg-dim);
+	font-style: italic;
+}
+
+.settings-reset {
+	width: 24px;
+	padding: 0;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: 3px;
+	color: var(--fg-dim);
+}
+
+.settings-reset:hover {
+	border-color: var(--border);
+	color: var(--fg);
+}
+
+.settings-color .settings-reset[hidden] {
+	display: inline-block !important;
+	visibility: hidden;
+}
+
+.settings-setting {
+	justify-content: space-between;
+	padding: 6px 0;
+	flex-wrap: nowrap;
+}
+
+.settings-setting-text {
+	min-width: 0;
+}
+
+.settings-key {
+	color: var(--fg-dim);
+	font-family: Consolas, monospace;
+	font-size: 11px;
+}
+
+.settings-setting-control {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.settings-setting-control .settings-reset[hidden] {
+	display: inline-block !important;
+	visibility: hidden;
+}
+
+.settings-json {
+	max-width: 360px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: Consolas, monospace;
+	font-size: 12px;
+	color: var(--fg-dim);
+}
