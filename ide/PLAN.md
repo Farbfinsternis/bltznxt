@@ -5,6 +5,9 @@ so wie beim Compiler zuerst Kompatibilität, dann mehr. Und: **nichts ist in Ste
 Alles Folgende ist ein Arbeitsplan, kein Vertrag; wo ein Punkt sich als falsch erweist, wird er
 geändert und hier nachgezogen.
 
+Nachgeführt 2026-11-28: Wünsche für das **IDE-Update** (Themes, Projekte, Steam) in Abschnitt 3
+(P8–P10) und Abschnitt 4 (Fragen 6–10). Gearbeitet wird daran auf dem Zweig `ide-update`.
+
 Quelle der Bestandsaufnahme: `blitzide/` und `debugger/` im offiziellen Repo
 (github.com/blitz-research/blitz3d, gelesen 2026-09-29: `mainframe.cpp`, `editor.cpp`, `libs.cpp`,
 `prefs.cpp`, `funclist.cpp`, `blitzide.rc`, `debugger/*`), dazu die Installation unter `F:\dev\Blitz3D`.
@@ -173,6 +176,10 @@ sobald der Compiler sie anbietet; die IDE fragt Fähigkeiten ab, statt eine Vers
 - Später, **optional**: eine Ordnerübersicht ab dem Arbeitsordner und ein `.bltznxt`-Ordner für
   Einstellungen pro Ordner (Kommandozeile, Debug). Das ist eine Erweiterung; ohne sie
   funktioniert alles wie im Original.
+- **Projekte kommen dazu, ersetzen aber nichts** (entschieden 2026-11-28, P9): Standard bleibt
+  „einfach loslegen“. Wer will, legt über *Datei › Neues Projekt* ein echtes Projekt mit einer
+  `.bltzprj`-Datei an; nur dort gibt es eigenes Icon, Versionsangaben und Steam. Ohne Projekt
+  verhält sich die IDE wie oben beschrieben.
 
 ### Einstellungen und Zustand
 - **Einstellungen** (JSON, geschichtet: Vorgabe → Benutzer → optional Ordner). Unbekannte
@@ -376,8 +383,85 @@ Erst **Protokoll entwerfen**, dann bauen; beides gehört in `KNOWN_ISSUES.md` er
 
 ### Danach (jeweils eine Erweiterung, keine Reihenfolge)
 Sprung zur Definition und Vervollständigung eigener Funktionen/Typen über `Include`-Grenzen,
-Ordnerübersicht, Haltepunkte, Snippets, Formatierer, Themes, Erweiterungen von außen,
+Ordnerübersicht, Haltepunkte, Snippets, Formatierer, Erweiterungen von außen,
 mehrere Fenster, Git-Anzeige, Live-Vorschau von Medien.
+
+### IDE-Update: was über die Blitz3D-IDE hinausgeht
+
+Das IDE-Update (nach dem Network- und dem Debugger-Update) bringt vor
+allem Dinge, die die Original-IDE nicht hatte. P8 und P9 hängen nicht an P4–P7 und dürfen vorher
+kommen; P8 zieht dafür die Einstellungsseite aus P5 vor. Reihenfolge: P8, dann P9; P10 ist ein
+eigenes Update.
+
+### P8 — Editor-Themes und Einstellungsseite
+Vorbild sind die alternativen BlitzMax-IDEs, in denen man komplette Editor-Themes bauen konnte.
+Die Grundlage steht schon: ein Theme ist ein Datenbeitrag zum Punkt `themes`
+(`src/core/themes.js`: sieben Editorfarben des Originals, optional `monaco` und `ui`).
+- **Mehr Farbklassen.** Heute teilen sich Schlüsselwörter und eingebaute Befehle eine Farbe
+  (`keyword` / `type.identifier`). Neu unterscheidbar: Schlüsselwörter, eingebaute Befehle, eigene
+  Funktionen, Types, Konstanten, Labels, Operatoren; dazu Auswahl, aktuelle Zeile, Zeilennummern,
+  Cursor, Einrückungslinien. Fehlt eine neue Farbe, wird sie aus den sieben Grundfarben abgeleitet
+  — die drei vorhandenen Themes und `blitzide.prefs` bleiben damit gültig.
+- **Oberfläche mitfärben**: Menü, Symbolleiste, Reiter, Seitenleiste, unteres Panel, Statuszeile
+  über die `ui`-Variablen; ein Theme ohne `ui` erbt hell oder dunkel nach `dark`.
+- **Schrift** gehört dazu (Familie, Größe, Zeilenhöhe), Tabbreite und Blockcursor bleiben
+  Editor-Einstellungen.
+- **Theme-Dateien**: JSON im Benutzerordner (`themes/*.json`), beim Start geladen und bei Änderung
+  neu eingelesen; Import und Export, damit man sie weitergeben kann. Reine Daten, kein Code —
+  Weitergeben ist ungefährlich. Ungültige Dateien werden mit Meldung übergangen (`validateTheme`),
+  nie mit Absturz.
+- **Einstellungsseite** (aus P5 vorgezogen): aus den Schemata der Erweiterungen erzeugt, als Tab;
+  Bereich *Theme* mit Auswahl, Farbwählern je Klasse und **Live-Vorschau** an einem festen
+  Beispielprogramm. „Als neues Theme speichern“ legt eine Kopie an; eingebaute Themes bleiben
+  unverändert.
+- **Import `blitzide.prefs`** (Farben, Schrift, Tabbreite) als eigenes Theme „Blitz3D (importiert)“.
+- Tests: Kern (Ableitung, Prüfung, Laden) mit `node --test`; Einstellungsseite und Umschalten im
+  UI-Test.
+
+### P9 — Projekte
+BLTZNXT fügt der Blitz3D-Idee ein Projektsystem hinzu — **optional**. Ohne Projekt bleibt alles
+wie in P1–P3 (Arbeitsordner = Ordner der Datei, namenlose Tabs im Temp-Ordner); ein eigenes Icon
+muss man dann selbst über die Schalter von `blitzcc` setzen, Steam gibt es nicht.
+- **Projektdatei `<name>.bltzprj`** im Projektordner, JSON, mit Formatversion. Pfade relativ zur
+  Projektdatei. Inhalt: Name, Hauptdatei, EXE-Name und Ausgabeordner, Icon, Versionsangaben
+  (Version, Produktname, Hersteller, Copyright), Kommandozeile, Debug an/aus; Abschnitt `steam`
+  vorgesehen, aber erst mit P10 belegt. Unbekannte Schlüssel bleiben beim Speichern erhalten.
+  Was nur die IDE angeht (offene Reiter, Cursor), steht im Zustand, nicht in der Projektdatei — die
+  Datei bleibt so ruhig, dass sie gut in Git liegt.
+- **Menü Datei**: *Neues Projekt…* (Name, Ordner, optional Icon; legt Ordner, `.bltzprj` und eine
+  leere Hauptdatei an), *Projekt öffnen…*, *Projekt aus aktueller Datei…* (macht ein bestehendes
+  Programm zum Projekt; erste Fälle: Friendly Fire, BLTZCRFT), *Projekt schließen*, zuletzt
+  geöffnete Projekte. *Projekteinstellungen…* öffnet einen Tab, der aus einem Schema erzeugt
+  wird wie die Einstellungsseite aus P8.
+- **Ein Projekt zur Zeit.** Fenstertitel zeigt den Projektnamen, die Seitenleiste den
+  Projektordner, die offenen Reiter des Projekts kommen beim Öffnen wieder.
+- **F5/F6/F7 bauen im Projekt immer die Hauptdatei**, nicht den aktiven Reiter (bei vielen
+  Includes startet man sonst aus Versehen `waffen.bb`). *Programm erstellen…* schlägt EXE-Name und
+  Ausgabeordner aus dem Projekt vor. Ohne Projekt wie im Original.
+- Eine `.bb` aus einem Projektordner öffnet sich als gewöhnliche Datei; die IDE lädt kein Projekt
+  von selbst. Eine `.bltzprj` öffnet sich als Projekt (Dialog, Ziehen, Kommandozeile).
+- **Compiler: nur Schalter** (Frage 7). Die IDE übersetzt die Projektdatei in Schalter;
+  `blitzcc` kennt keine Projekte. Neu in `blitzcc`, Namen noch festzulegen:
+  - `-icon "datei"` — `.ico` oder `.png` (PNG wird in ein ICO mit mehreren Größen umgerechnet,
+    `stb_image` ist schon da). Windows: Ressource per `windres` aus der MinGW-Werkzeugkette in die
+    EXE, dazu dasselbe Bild als Fenster-Icon. Linux: Fenster-Icon über SDL aus eingebetteten Daten
+    (Programmdateien haben dort kein Icon).
+  - Versionsangaben als Windows-`VERSIONINFO` in derselben Ressource; unter Linux ohne Wirkung.
+  - Die IDE fragt ab, ob der Compiler die Schalter kennt (Toolchain-Adapter, Abschnitt 2), und
+    meldet es, statt einen Fehler von einem Original-`blitzcc` zu erzeugen.
+  - Compiler-Änderung → volle Testsuite.
+- Tests: Lesen/Schreiben/Migration der Projektdatei und Übersetzung in Schalter im Kern; Smoke
+  gegen echten `blitzcc` mit `-icon` (Ressource in der EXE prüfen); UI-Test Neues Projekt → F5.
+
+### P10 — Steam (eigenes Update, nur mit Projekt)
+Kein Teil des IDE-Updates. Laut `VISION.md` gehören Plattform-Dienste ins **Plugin-System**
+(Ersatz für Userlibs), nicht in den Kern — Steam wäre dessen erster Fall, also kommt zuerst das
+Plugin-System. Vorher ein Konzept wie `NETWORK.md`: Befehlsumfang (Errungenschaften, Statistiken,
+Cloud-Speicher, Overlay, Ranglisten, Lobbys/Relais), Laden von `steam_api` erst zur Laufzeit
+(Programme laufen auch ohne Steam), C-Schnittstelle des SDK wegen MinGW, Rückrufe je Bild
+(z. B. in `Flip`), **Lizenzfrage** (dürfen SDK-Header ins Repo, oder lädt jeder das SDK selbst?).
+Entwickelt und getestet mit Valves Test-App-ID 480. Anteil der IDE: Abschnitt `steam` in der
+Projektdatei (App-ID), beim Bauen `steam_appid.txt` und die Laufzeit-DLL neben die EXE.
 
 ---
 
@@ -397,6 +481,19 @@ mehrere Fenster, Git-Anzeige, Live-Vorschau von Medien.
 5. **Kodierung: Windows-1252, außer die Datei ist gültiges UTF-8.** Beim Öffnen wird erkannt;
    gespeichert wird in derselben Kodierung, Zeilenenden bleiben wie vorgefunden. Eine unveränderte
    Datei bleibt byte-gleich (Test in P1).
+
+### Entschieden 2026-11-28 (IDE-Update)
+
+6. **Projekte sind optional.** BLTZNXT baut nicht auf Projekten auf; Standard ist „einfach
+   loslegen“, zur Not mit temporären Dateien. Echte Projekte legt man über *Datei › Neues Projekt*
+   an. Ohne Projekt gibt es kein Steam, und um ein eigenes Icon kümmert man sich selbst.
+7. **`blitzcc` bekommt nur Schalter**, liest die Projektdatei nicht. Die IDE übersetzt das Projekt
+   in Schalter; wer ohne IDE baut, gibt sie selbst an. Das Format lebt so nur an einer Stelle.
+8. **Endung `.bltzprj`** — nach dem Muster von BLTZNXT, ohne Vokale.
+9. **Steam nur im Projekt und als eigenes Update** nach dem Plugin-System (P10), nicht im IDE-Update.
+10. **Arbeit am IDE-Update auf dem Zweig `ide-update`.** Auf `main` liegt das unveröffentlichte
+    Network-Update; zusammengeführt wird nach Network- und Debugger-Release. Netzwerk-Funde aus dem
+    laufenden Netchat-Test gehen vor.
 
 ## 5. Regeln für die Arbeit daran
 
