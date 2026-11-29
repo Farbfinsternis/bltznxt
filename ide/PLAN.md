@@ -438,8 +438,13 @@ Die Grundlage steht schon: ein Theme ist ein Datenbeitrag zum Punkt `themes`
   weitergegebenes Theme soll niemandem die Schrift umstellen. Neu: `editor.lineHeight`.
 - Import `blitzide.prefs`: sieben Farben als Theme „Blitz3D (imported)“, dazu Tabbreite,
   Blockcursor und Schrift (außer der Bitmapschrift „blitz“).
-- Offen: Datei-Dialoge (Import/Export, `blitzide.prefs`) von Hand in Electron prüfen; deutsche
-  Texte mit der Zweitsprache.
+- Datei-Dialoge (2026-11-29): Theme-Import/-Export und `blitzide.prefs` laufen im UI-Test über
+  die Knöpfe der Einstellungsseite, mit dem, was die IDE dem System-Dialog mitgibt (Titel, Filter,
+  vorgeschlagener Name); dazu Rückfrage bei vorhandener id, kaputte Datei, Abbrechen,
+  unvollständige `blitzide.prefs` (Windows-1252, CRLF). Behoben: Export und Prefs-Import trugen
+  den Menütext mit „...“ als Fenstertitel. Eine weitergegebene Datei bringt ihre `id` mit; die
+  gilt beim Import, nicht der Dateiname.
+- Offen: deutsche Texte mit der Zweitsprache.
 
 ### P9 — Projekte
 BLTZNXT fügt der Blitz3D-Idee ein Projektsystem hinzu — **optional**. Ohne Projekt bleibt alles

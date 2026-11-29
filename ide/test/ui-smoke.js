@@ -416,6 +416,7 @@ async function scenarioEditor() {
 	check('Einstellungen: eigenes helles Theme färbt Editor und Oberfläche',
 		await js(win, `getComputedStyle(document.querySelector('.settings-preview .monaco-editor-background')).backgroundColor`) === 'rgb(255, 255, 238)' &&
 		await js(win, `getComputedStyle(document.documentElement).getPropertyValue('--bg-alt').trim()`) === '#f3f3f3');
+	await scenarioThemeFiles(win, dir, themesDir);
 	await js(win, `window.__ide.app.settings.set('workbench.theme', 'blitz-classic'); window.__ide.app.run('file.close'); 0`);
 	await waitFor(win, `!window.__ide.app.documents.list().some((d) => d.kind === 'page')`, 3000);
 	fs.rmSync(themesDir, { recursive: true, force: true });
@@ -553,6 +554,126 @@ async function scenarioEditor() {
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
 	fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// Theme-Import/-Export und blitzide.prefs über die Knöpfe der Einstellungsseite
+// (P8). Die System-Dialoge beantwortet der Stub; geprüft wird auch, was die IDE
+// ihnen mitgibt (Titel, Filter, vorgeschlagener Name). Erwartet die offene
+// Einstellungsseite mit dem Theme "handarbeit".
+async function scenarioThemeFiles(win, dir, themesDir) {
+	const asked = [];
+	dialogService.setImpl({
+		open: async (o) => { asked.push(o); return dialogStub.openAnswers.shift() ?? null; },
+		save: async (o) => { asked.push(o); return dialogStub.saveAnswers.shift() ?? null; },
+		folder: async () => dialogStub.folderAnswers.shift() ?? null
+	});
+	const click = (action) => js(win, `document.querySelector('[data-action="${action}"]').click()`);
+	const until = async (fn, timeout = 5000) => {
+		const end = Date.now() + timeout;
+		while (Date.now() < end) { if (fn()) return true; await sleep(50); }
+		return false;
+	};
+	const themeNow = () => js(win, `window.__ide.app.settings.get('workbench.theme')`);
+	const dialogOpen = () => waitFor(win, `document.querySelector('.dialog') !== null`, 3000);
+	const filterOf = (o) => (o && o.filters ? o.filters.map((f) => f.extensions.join('+')).join() : '');
+	const outDir = path.join(dir, 'weitergeben');
+	fs.mkdirSync(outDir, { recursive: true });
+
+	// Export des eigenen Themes
+	const exported = path.join(outDir, 'handarbeit.json');
+	dialogStub.saveAnswers.push(exported);
+	await click('themes.export');
+	const exportOk = await until(() => fs.existsSync(exported));
+	const ex = exportOk ? JSON.parse(fs.readFileSync(exported, 'utf8')) : {};
+	const exOpts = asked.at(-1) || {};
+	check('Theme-Export: Dialog mit Titel, JSON-Filter und Vorschlag "handarbeit.json", Datei geschrieben',
+		exOpts.title === 'Export theme' && exOpts.defaultPath === 'handarbeit.json' && filterOf(exOpts) === 'json' &&
+		ex.label === 'Handarbeit' && ex.editor && ex.editor.background === '#ffffee',
+		`${exOpts.title} | ${exOpts.defaultPath} | ${filterOf(exOpts)} | ${ex.label}`);
+
+	// Export eines mitgelieferten Themes: Name ausgeschrieben, nicht der Textschlüssel
+	const exportedBuiltin = path.join(outDir, 'classic.json');
+	dialogStub.saveAnswers.push(exportedBuiltin);
+	await js(win, `void window.__ide.app.commands.execute('themes.export', 'blitz-classic'); 0`);
+	await until(() => fs.existsSync(exportedBuiltin));
+	const exB = fs.existsSync(exportedBuiltin) ? JSON.parse(fs.readFileSync(exportedBuiltin, 'utf8')) : {};
+	check('Theme-Export: mitgeliefertes Theme trägt seinen Namen, nicht den Textschlüssel',
+		asked.at(-1).defaultPath === 'blitz-classic.json' && exB.label === 'Blitz3D Classic', `${asked.at(-1).defaultPath} | ${exB.label}`);
+
+	// Import einer weitergegebenen Datei
+	const shared = path.join(outDir, 'geteilt.json');
+	fs.writeFileSync(shared, JSON.stringify({ ...ex, id: 'geteilt', label: 'Geteilt', editor: { ...ex.editor, background: '#eeffee' } }));
+	dialogStub.openAnswers.push([shared]);
+	await click('themes.import');
+	const imported = await waitFor(win, `window.__ide.app.services.get('themes').isUser('geteilt') && window.__ide.app.settings.get('workbench.theme') === 'geteilt'`, 5000);
+	const imOpts = asked.at(-1) || {};
+	check('Theme-Import: Dialog mit Titel und JSON-Filter; Theme landet im Ordner und wird aktiv',
+		imported && imOpts.title === 'Import theme' && filterOf(imOpts) === 'json' && fs.existsSync(path.join(themesDir, 'geteilt.json')),
+		`${imported} | ${imOpts.title} | ${filterOf(imOpts)} | ${fs.existsSync(themesDir) ? fs.readdirSync(themesDir).join() : ''}`);
+
+	// Gleiche id noch einmal: Rückfrage; Nein lässt alles, Ja ersetzt
+	fs.writeFileSync(shared, JSON.stringify({ ...ex, id: 'geteilt', label: 'Geteilt', editor: { ...ex.editor, background: '#ddffdd' } }));
+	dialogStub.openAnswers.push([shared]);
+	await click('themes.import');
+	const askedReplace = await dialogOpen();
+	await clickDialog(win, 'no');
+	await sleep(300);
+	const afterNo = await js(win, `window.__ide.app.services.get('themes').current().editor.background`);
+	dialogStub.openAnswers.push([shared]);
+	await click('themes.import');
+	await dialogOpen();
+	await clickDialog(win, 'yes');
+	const replaced = await waitFor(win, `window.__ide.app.services.get('themes').current().editor.background === '#ddffdd'`, 5000);
+	check('Theme-Import: vorhandene id fragt nach; Nein behält, Ja ersetzt', askedReplace && afterNo === '#eeffee' && replaced, `${askedReplace} | ${afterNo} | ${replaced}`);
+
+	// Kaputte Datei: Meldung, nichts ändert sich; Abbrechen im Dialog: gar nichts
+	const broken = path.join(outDir, 'kaputt.json');
+	fs.writeFileSync(broken, '{ kein json');
+	dialogStub.openAnswers.push([broken]);
+	await click('themes.import');
+	const brokenMsg = await dialogOpen();
+	await clickDialog(win, 'ok');
+	await click('themes.import'); // Stub ohne Antwort = Abbrechen
+	await sleep(300);
+	check('Theme-Import: kaputte Datei meldet sich, Abbrechen tut nichts; Theme bleibt',
+		brokenMsg && await themeNow() === 'geteilt' && await js(win, `document.querySelector('.dialog') === null`));
+
+	// blitzide.prefs der Original-IDE (Windows-1252, CRLF, Hexfarben ohne führende Nullen)
+	const before = await js(win, `JSON.stringify(['editor.tabSize', 'editor.blockCursor', 'editor.fontFamily', 'editor.fontSize'].map((k) => window.__ide.app.settings.get(k)))`);
+	const prefs = path.join(outDir, 'blitzide.prefs');
+	fs.writeFileSync(prefs, Buffer.from(['prg_debug\t1', 'win_maximized\t1', 'font_editor\tCourier New 11', 'font_tabs\tverdana 8',
+		'rgb_bkgrnd\t225588', 'rgb_string\tff66', 'rgb_ident\tffffff', 'rgb_keyword\taaffff', 'rgb_comment\tffee00',
+		'rgb_digit\t33ffdd', 'rgb_default\teeeeee', 'edit_tabs\t3', 'edit_blkcursor\t1', 'cmd_line\t', 'file_recent\tC:\\Spiele\\Größe.bb', ''].join('\r\n'), 'latin1'));
+	dialogStub.openAnswers.push([prefs]);
+	await click('importPrefs');
+	const prefsOk = await waitFor(win, `window.__ide.app.services.get('themes').current().label === 'Blitz3D (imported)'`, 5000);
+	const prOpts = asked.at(-1) || {};
+	const got = await js(win, `(() => { const s = window.__ide.app.settings, th = window.__ide.app.services.get('themes').current();
+		return [th.editor.background, th.editor.string, s.get('editor.tabSize'), s.get('editor.blockCursor'), s.get('editor.fontFamily'), s.get('editor.fontSize')].join('|'); })()`);
+	check('blitzide.prefs: Dialog mit Titel und .prefs-Filter; Farben, Tabbreite, Blockcursor und Schrift übernommen',
+		prefsOk && prOpts.title === 'Import Blitz3D colours' && filterOf(prOpts) === 'prefs' &&
+		got === `#225588|#00ff66|3|true|'Courier New', Consolas, monospace|15`,
+		`${prOpts.title} | ${filterOf(prOpts)} | ${got}`);
+
+	const partial = path.join(outDir, 'halb.prefs');
+	fs.writeFileSync(partial, 'rgb_bkgrnd\t225588\r\n');
+	const themeBefore = await themeNow();
+	dialogStub.openAnswers.push([partial]);
+	await click('importPrefs');
+	const partialMsg = await dialogOpen();
+	await clickDialog(win, 'ok');
+	await sleep(200);
+	check('blitzide.prefs: unvollständige Datei meldet sich, kein neues Theme',
+		partialMsg && await themeNow() === themeBefore &&
+		await js(win, `window.__ide.app.services.get('themes').all().filter((t) => t.label === 'Blitz3D (imported)').length`) === 1);
+
+	// Editor-Einstellungen zurück, die weiteren Prüfungen erwarten die Vorgaben
+	await js(win, `(() => { const v = ${before}; ['editor.tabSize', 'editor.blockCursor', 'editor.fontFamily', 'editor.fontSize'].forEach((k, i) => window.__ide.app.settings.set(k, v[i])); return 0; })()`);
+	dialogService.setImpl({
+		open: async () => dialogStub.openAnswers.shift() ?? null,
+		save: async () => dialogStub.saveAnswers.shift() ?? null,
+		folder: async () => dialogStub.folderAnswers.shift() ?? null
+	});
 }
 
 async function scenarioBuild() {

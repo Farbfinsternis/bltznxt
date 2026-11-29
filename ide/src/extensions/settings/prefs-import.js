@@ -59,7 +59,7 @@ export async function importPrefs(ctx) {
 	if (!platform.hasBackend) return null;
 	const dialogs = ctx.services.get('dialogs');
 	const paths = await platform.invoke('dialog', 'open', {
-		title: t('settings.theme.importPrefs'),
+		title: t('settings.prefs.title'),
 		filters: [{ name: 'blitzide.prefs', extensions: ['prefs'] }]
 	});
 	if (!paths) return null;
@@ -67,7 +67,7 @@ export async function importPrefs(ctx) {
 	const prefs = parsePrefs(new TextDecoder('windows-1252').decode(new Uint8Array(bytes)));
 	if (!prefs.complete) {
 		await dialogs.message({
-			title: t('settings.theme.importPrefs'),
+			title: t('settings.prefs.title'),
 			text: t('settings.prefs.incomplete'),
 			buttons: [{ id: 'ok', label: t('button.ok'), default: true }]
 		});

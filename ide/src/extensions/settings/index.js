@@ -43,6 +43,7 @@ export default {
 			'settings.theme.renamePrompt': 'New name of the theme:',
 			'settings.theme.deleteConfirm': 'Delete the theme "{name}"? Its file is removed from the themes folder.',
 			'settings.theme.importPrefs': 'Import Blitz3D Colours...',
+			'settings.prefs.title': 'Import Blitz3D colours',
 			'settings.prefs.incomplete': 'The file does not contain the seven colours of the Blitz3D IDE (rgb_bkgrnd, rgb_string, ...). Please choose cfg/blitzide.prefs of a Blitz3D installation.',
 			'settings.prefs.themeName': 'Blitz3D (imported)',
 			'settings.theme.reset': 'Use derived colour',

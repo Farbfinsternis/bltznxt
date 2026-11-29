@@ -97,6 +97,7 @@ export default {
 			'themes.openFolder': 'Open Themes Folder',
 			'themes.filter': 'Theme files',
 			'themes.import.title': 'Import theme',
+			'themes.export.title': 'Export theme',
 			'themes.import.invalid': 'The file is not a usable theme:\n{problems}',
 			'themes.import.exists': 'A theme with the id "{id}" exists already. Replace it?',
 			'themes.import.done': 'Theme "{label}" imported.',
@@ -260,7 +261,7 @@ export default {
 			const theme = resolveTheme(all(), id ?? ctx.settings.get('workbench.theme'));
 			if (!theme) return false;
 			const target = await platform.invoke('dialog', 'save', {
-				title: t('themes.export'),
+				title: t('themes.export.title'),
 				defaultPath: `${theme.id}.json`,
 				filters: [{ name: t('themes.filter'), extensions: ['json'] }]
 			});
