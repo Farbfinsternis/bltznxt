@@ -154,6 +154,46 @@ else
     echo "PASS (bad -icon/-version rejected)"; ((PASS++))
 fi
 
+# ---- Programmstart ueber blitzcc (IDE-Modus, nur Windows) ----
+# blitzcc legt das Programm in ein Job-Objekt (host.h): endet blitzcc - auch
+# durch "Stop" der IDE -, endet das Programm mit. Was das Programm selbst per
+# ExecFile startet, gehoert nicht dazu und laeuft weiter.
+if [ -n "$EXE" ]; then
+    win() { MSYS2_ARG_CONV_EXCL='*' "$@"; }
+    running() { win tasklist /FI "IMAGENAME eq $1" /NH 2>/dev/null | grep -qi "$1"; }
+    blitzide=1 "$BLITZCC" -q tests/res_job_child.bb >/dev/null 2>&1 &
+    cc_pid=$!
+    for _ in $(seq 1 300); do running res_job_child.exe && break; sleep 0.3; done
+    if running res_job_child.exe; then
+        win taskkill /PID "$(cat /proc/$cc_pid/winpid)" /F >/dev/null 2>&1   # nur blitzcc, ohne /T
+        wait $cc_pid 2>/dev/null
+        sleep 1
+        if running res_job_child.exe; then
+            echo "FAIL (program outlives blitzcc): tests/res_job_child.bb"; ((FAIL++))
+            win taskkill /IM res_job_child.exe /F >/dev/null 2>&1
+        else
+            echo "PASS (program ends with blitzcc): tests/res_job_child.bb"; ((PASS++))
+        fi
+    else
+        echo "FAIL (program did not start): tests/res_job_child.bb"; ((FAIL++))
+        kill $cc_pid 2>/dev/null; wait $cc_pid 2>/dev/null
+    fi
+
+    rm -f tests/res_exec_out.txt
+    blitzide=1 "$BLITZCC" -q tests/res_execfile_survives.bb >/dev/null 2>&1
+    for _ in $(seq 1 40); do
+        [ -f tests/res_exec_out.txt ] && [ "$(stat -c %s tests/res_exec_out.txt)" -gt 100 ] && break
+        sleep 0.25
+    done
+    if [ -f tests/res_exec_out.txt ] && [ "$(stat -c %s tests/res_exec_out.txt)" -gt 100 ]; then
+        echo "PASS (ExecFile outlives program and blitzcc): tests/res_execfile_survives.bb"; ((PASS++))
+    else
+        echo "FAIL (ExecFile ended with the program): tests/res_execfile_survives.bb"; ((FAIL++))
+    fi
+    # ping schreibt noch etwa 2 s: aufraeumen, sobald die Datei frei ist
+    for _ in $(seq 1 40); do rm -f tests/res_exec_out.txt 2>/dev/null && break; sleep 0.25; done
+fi
+
 echo ""
 echo "Result: $PASS passed, $FAIL failed, $SKIP skipped"
 [ $FAIL -eq 0 ]

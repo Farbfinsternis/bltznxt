@@ -126,6 +126,53 @@ static std::wstring quoteArg(const std::wstring &a) {
   return r;
 }
 
+// Job-Objekt fuer alles, was blitzcc startet: endet blitzcc (auch durch
+// "Stop" der IDE, taskkill /T /F), beendet Windows die Kinder mit. Ohne das
+// verpasste taskkill ein Programm, das gerade erst entstand: es lief weiter
+// und hielt die Ausgabeleitung zur IDE offen (Stop hing). "Silent breakaway":
+// nur die direkten Kinder gehoeren dazu, nicht was ein Programm per ExecFile
+// startet - das soll das Ende des Programms ueberleben.
+static HANDLE childJob() {
+  static HANDLE job = [] {
+    HANDLE j = CreateJobObjectW(nullptr, nullptr);
+    if (!j) return HANDLE(nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = {};
+    info.BasicLimitInformation.LimitFlags =
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+    if (!SetInformationJobObject(j, JobObjectExtendedLimitInformation, &info, sizeof(info))) {
+      CloseHandle(j);
+      return HANDLE(nullptr);
+    }
+    return j;
+  }();
+  return job;
+}
+
+// Den Prozess gleich beim Anlegen in den Job setzen (Windows 10 und neuer),
+// damit es keinen Augenblick ohne gibt. false: Attribut nicht moeglich, der
+// Aufrufer startet angehalten und weist danach zu.
+static bool createInJob(HANDLE job, const wchar_t *app, std::wstring &cmd, DWORD flags,
+                        const wchar_t *cwd, PROCESS_INFORMATION &pi) {
+  // PROC_THREAD_ATTRIBUTE_JOB_LIST = ProcThreadAttributeValue(13, FALSE, TRUE, FALSE)
+  const DWORD_PTR kJobList = 13 | 0x00020000;
+  SIZE_T size = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+  std::vector<unsigned char> buf(size);
+  auto *list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(buf.data());
+  if (size == 0 || !InitializeProcThreadAttributeList(list, 1, 0, &size)) return false;
+  bool ok = false;
+  if (UpdateProcThreadAttribute(list, 0, kJobList, &job, sizeof(job), nullptr, nullptr)) {
+    STARTUPINFOEXW si = {};
+    si.StartupInfo.cb = sizeof(si);
+    si.lpAttributeList = list;
+    ok = CreateProcessW(app, cmd.data(), nullptr, nullptr, FALSE,
+                        flags | EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd,
+                        &si.StartupInfo, &pi) != 0;
+  }
+  DeleteProcThreadAttributeList(list);
+  return ok;
+}
+
 int run(const Args &args, const RunOptions &opt) {
   if (args.empty()) return -1;
   std::wstring cmd;
@@ -138,17 +185,26 @@ int run(const Args &args, const RunOptions &opt) {
   // (von blitzcc). Ohne diese Weitergabe gehen Grafik- und Textfenster
   // hinter der IDE auf.
   if (opt.foreground) AllowSetForegroundWindow(ASFW_ANY);
-  STARTUPINFOW si = {};
-  si.cb = sizeof(si);
   PROCESS_INFORMATION pi = {};
   // Das Programm selbst mit vollem Pfad als Anwendungsname: dann sucht
   // Windows nicht erst im PATH und im eigenen Ordner.
-  if (!CreateProcessW(args[0].c_str(), cmd.data(), nullptr, nullptr, FALSE,
-                      opt.noConsole ? CREATE_NO_WINDOW : 0, nullptr,
-                      opt.cwd ? opt.cwd->c_str() : nullptr, &si, &pi)) {
-    std::fprintf(stderr, "[ERROR] CreateProcessW failed (code %lu)\n",
-                 (unsigned long)GetLastError());
-    return -1;
+  const DWORD flags = opt.noConsole ? CREATE_NO_WINDOW : 0;
+  const wchar_t *cwd = opt.cwd ? opt.cwd->c_str() : nullptr;
+  const HANDLE job = childJob();
+  if (!job || !createInJob(job, args[0].c_str(), cmd, flags, cwd, pi)) {
+    // Ohne Job-Attribut: angehalten starten, zuweisen, weiterlaufen lassen
+    STARTUPINFOW si = {};
+    si.cb = sizeof(si);
+    if (!CreateProcessW(args[0].c_str(), cmd.data(), nullptr, nullptr, FALSE,
+                        flags | (job ? CREATE_SUSPENDED : 0), nullptr, cwd, &si, &pi)) {
+      std::fprintf(stderr, "[ERROR] CreateProcessW failed (code %lu)\n",
+                   (unsigned long)GetLastError());
+      return -1;
+    }
+    if (job) {
+      AssignProcessToJobObject(job, pi.hProcess);   // scheitert es, laeuft es eben ohne
+      ResumeThread(pi.hThread);
+    }
   }
   WaitForSingleObject(pi.hProcess, INFINITE);
   DWORD exitCode = 1;
