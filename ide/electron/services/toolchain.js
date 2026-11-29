@@ -142,7 +142,12 @@ async function getInfo({ compilerPath } = {}) {
 	// -v gibt "BlitzNext vX.Y.Z" aus.
 	const res = await runCompiler(found.path, ['-v'], path.dirname(found.path));
 	const m = /v?(\d+\.\d+\.\d+)/.exec(res.stdout);
-	return { ...found, version: m ? m[1] : null };
+	// Welche Schalter kennt dieser Compiler? Die Hilfe (-h) listet sie
+	// eingerückt auf. Die IDE fragt so Fähigkeiten ab, statt eine Version
+	// anzunehmen (PLAN.md, Toolchain-Adapter); ein Original-blitzcc nennt keine.
+	const help = await runCompiler(found.path, ['-h'], path.dirname(found.path));
+	const switches = [...new Set([...String(help.stdout).matchAll(/^\s{2,}([-+][A-Za-z][\w-]*)/gm)].map((x) => x[1]))];
+	return { ...found, version: m ? m[1] : null, switches };
 }
 
 // Die Kommandoliste wird bewusst zur Laufzeit beim Compiler erfragt und nicht

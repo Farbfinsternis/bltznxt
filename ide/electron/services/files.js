@@ -110,6 +110,13 @@ async function backup(p, count) {
 const scratchRoot = () => path.join(os.tmpdir(), 'bltznxt-ide', 'scratch');
 const SCRATCH_KEY_RE = /^[A-Za-z0-9_-]+$/;
 
+/** Einen Ordner anlegen (samt fehlender Elternordner); da sein darf er schon. */
+async function mkdir(p) {
+	const full = resolve(p);
+	await fs.promises.mkdir(full, { recursive: true });
+	return full;
+}
+
 /** @returns {Promise<string>} Pfad der Datei; der Ordner ist angelegt */
 async function scratchFile(key) {
 	if (typeof key !== 'string' || !SCRATCH_KEY_RE.test(key)) throw new Error(`files: ungültiger Schlüssel "${key}"`);
@@ -169,7 +176,7 @@ async function cleanScratch({ own = false } = {}) {
 }
 
 module.exports = {
-	api: { resolve: async (p) => resolve(p), read, write, exists, list, backup, scratchFile },
+	api: { resolve: async (p) => resolve(p), read, write, exists, list, backup, scratchFile, mkdir },
 	cleanScratch,
 	scratchRoot
 };

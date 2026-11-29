@@ -22,6 +22,26 @@
 #define STBI_FAILURE_USERMSG       // human-readable error messages
 #include "../thirdparty/stb/stb_image.h"
 
+// ---- Programm-Icon (blitzcc -icon datei.png) --------------------------------
+// blitzcc legt das PNG als Byte-Feld in eine eigene Uebersetzungseinheit und
+// baut mit -DBB_APP_ICON_PNG. Ein Icon, das sich nicht lesen laesst, laesst das
+// Fenster beim Vorgabe-Icon - kein Grund, das Programm anzuhalten.
+#ifdef BB_APP_ICON_PNG
+extern const unsigned char bb_app_icon_png_[];
+extern const unsigned int bb_app_icon_png_size_;
+inline void bb_apply_app_icon_(SDL_Window *window) {
+  if (!window) return;
+  int w = 0, h = 0, n = 0;
+  unsigned char *px = stbi_load_from_memory(bb_app_icon_png_, (int)bb_app_icon_png_size_, &w, &h, &n, 4);
+  if (!px) return;
+  if (SDL_Surface *s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4)) {
+    SDL_SetWindowIcon(window, s);
+    SDL_DestroySurface(s);
+  }
+  stbi_image_free(px);
+}
+#endif
+
 // ==========================================================================
 // BUG-67 — BMP mit Lauflaengenkodierung (BI_RLE8 / BI_RLE4)
 // ==========================================================================

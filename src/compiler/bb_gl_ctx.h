@@ -558,6 +558,7 @@ inline void bb_Graphics3D(int w, int h, int depth = 32, int mode = 0) {
     std::cerr << "[runtime] Graphics3D: SDL_CreateWindow failed: " << SDL_GetError() << "\n";
     return;
   }
+  bb_apply_app_icon_(bb_window_);
   if (fullscreen) bb_gl_fullscreen_overhang_(w, h);
 
   // Create OpenGL context.

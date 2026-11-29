@@ -9,6 +9,15 @@
 #include "bb_string.h"  // bbString
 #include "bb_path.h"    // Dateinamen ANSI <-> Pfad/UTF-8 (BUG-202)
 
+// Programm-Icon (blitzcc -icon datei.png, ide/PLAN.md P9): nach dem Oeffnen
+// des Fensters gesetzt. Die Umsetzung braucht stb_image und steht deshalb in
+// bb_image.h; ohne -icon tut der Aufruf nichts.
+#ifdef BB_APP_ICON_PNG
+inline void bb_apply_app_icon_(SDL_Window *window);
+#else
+inline void bb_apply_app_icon_(SDL_Window *) {}
+#endif
+
 // ---- AppTitle integration ----
 //
 // Called by bb_AppTitle() (bb_system.h) whenever the program sets a new title.
@@ -197,6 +206,7 @@ inline void bb_Graphics(int width, int height, int depth = 32, int mode = 0) {
     std::cerr << "[runtime] Graphics: SDL_CreateWindow failed: " << SDL_GetError() << "\n";
     return;
   }
+  bb_apply_app_icon_(bb_window_);
 
   bb_renderer_ = SDL_CreateRenderer(bb_window_, nullptr);
   if (!bb_renderer_) {

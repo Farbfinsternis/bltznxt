@@ -118,6 +118,34 @@ for f in tests/neg_*.bb; do
     fi
 done
 
+# ---- Programm-Icon und Versionsangaben (blitzcc -icon/-version, ide/PLAN.md P9) ----
+# Das Programm muss bauen und laufen (die Laufzeit setzt das Icon aus dem PNG);
+# unter Windows muessen Versionsangaben und Icon in der EXE stehen.
+res_out=bin/res_icon_app
+if "$BLITZCC" -q -icon tests/assets/app_icon.png -version 1.2.3 -product 'Res Test' \
+        -company 'BLTZNXT "Tests"' -copyright '(c) 2026' tests/res_icon_app.bb -o "$res_out" \
+    && "./$res_out$EXE"; then
+    if [ -n "$EXE" ]; then
+        res_info=$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/res_info.ps1 "$res_out.exe" | tr -d '\r')
+        if [ "$res_info" = '1.2.3|Res Test|BLTZNXT "Tests"|(c) 2026|1' ]; then
+            echo "PASS (icon + version info): tests/res_icon_app.bb"; ((PASS++))
+        else
+            echo "FAIL (icon + version info): tests/res_icon_app.bb -> $res_info"; ((FAIL++))
+        fi
+    else
+        echo "PASS (icon, window): tests/res_icon_app.bb"; ((PASS++))
+    fi
+else
+    echo "FAIL (build/run with -icon): tests/res_icon_app.bb"; ((FAIL++))
+fi
+# Falsche Angaben brechen mit Meldung ab
+if "$BLITZCC" -q -icon tests/res_icon_app.bb tests/res_icon_app.bb -o bin/tmp_res 2>/dev/null ||
+   "$BLITZCC" -q -version 1.x tests/res_icon_app.bb -o bin/tmp_res 2>/dev/null; then
+    echo "FAIL (bad -icon/-version accepted)"; ((FAIL++))
+else
+    echo "PASS (bad -icon/-version rejected)"; ((PASS++))
+fi
+
 echo ""
 echo "Result: $PASS passed, $FAIL failed, $SKIP skipped"
 [ $FAIL -eq 0 ]

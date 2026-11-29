@@ -115,7 +115,7 @@ async function scenarioNormal() {
 	const fileMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : ''))`);
 	check('Datei-Menü wie im Original angeordnet, gesperrt was nichts tun kann',
-		fileMenu.join('|') === 'New [Ctrl+N]|Open... [Ctrl+O]|Open Folder...|-|Close [Ctrl+F4] (aus)|Close All (aus)|-|Save [Ctrl+S] (aus)|Save As... (aus)|Save All (aus)|-|Next File [Ctrl+Tab] (aus)|Previous File [Ctrl+Shift+Tab] (aus)|-|Settings... [Ctrl+,]|-|Exit',
+		fileMenu.join('|') === 'New [Ctrl+N]|Open... [Ctrl+O]|Open Folder...|-|Close [Ctrl+F4] (aus)|Close All (aus)|-|Save [Ctrl+S] (aus)|Save As... (aus)|Save All (aus)|-|Next File [Ctrl+Tab] (aus)|Previous File [Ctrl+Shift+Tab] (aus)|-|New Project...|Open Project...|Project from Current File... (aus)|Project Settings... (aus)|Close Project (aus)|-|Settings... [Ctrl+,]|-|Exit',
 		fileMenu.join('|'));
 	await js(win, `document.body.click()`);
 
@@ -808,6 +808,137 @@ async function scenarioSidebar() {
 	fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// --- Projekte (P9): anlegen, Einstellungen, bauen mit Icon und Version, wieder öffnen --------
+async function scenarioProject() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('Projekt: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.services.get('toolchain').info !== null`, 10000);
+	const info = await js(win, `window.__ide.app.services.get('toolchain').info`);
+	const haveCompiler = Boolean(info && info.available);
+	if (haveCompiler) {
+		check('Projekt: der Compiler meldet -icon und -version (blitzcc -h)',
+			info.switches.includes('-icon') && info.switches.includes('-version'), (info.switches || []).join(' '));
+	}
+	const prompt = async (text) => {
+		await waitFor(win, `document.querySelector('.dialog-input') !== null`, 3000);
+		await js(win, `(() => { document.querySelector('.dialog-input').value = ${JSON.stringify(text)}; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return 0; })()`);
+	};
+
+	// Neues Projekt: Name, dann Ordner — es entsteht <Ordner>/<Name>/ mit Projektdatei und Hauptdatei
+	dialogStub.folderAnswers.push(dir);
+	await js(win, `void window.__ide.app.run('project.new'); 0`);
+	await prompt('Mein Spiel');
+	const projDir = path.join(dir, 'Mein Spiel');
+	const projFile = path.join(projDir, 'Mein Spiel.bltzprj');
+	const mainFile = path.join(projDir, 'Mein Spiel.bb');
+	await waitFor(win, `window.__ide.app.context.get('project.open') === true && window.__ide.app.documents.active?.title === 'Mein Spiel.bb'`, 8000);
+	check('Projekt: Neues Projekt legt Ordner, .bltzprj und Hauptdatei an und öffnet sie',
+		fs.existsSync(projFile) && fs.existsSync(mainFile) &&
+		JSON.parse(fs.readFileSync(projFile, 'utf8')).main === 'Mein Spiel.bb' &&
+		await js(win, `window.__ide.app.documents.active?.title`) === 'Mein Spiel.bb');
+	check('Projekt: Fenstertitel und Seitenleiste zeigen das Projekt',
+		await js(win, `document.title`) === `${mainFile} - Mein Spiel - BLTZNXT IDE` &&
+		await waitFor(win, `window.__ide.app.services.get('explorer').root?.toLowerCase() === ${JSON.stringify(projDir.toLowerCase())}`, 3000),
+		await js(win, `document.title + ' | ' + window.__ide.app.services.get('explorer').root`));
+
+	// Eine zweite Datei vorne: F5 baut trotzdem die Hauptdatei
+	const helper = path.join(projDir, 'hilfe.bb');
+	fs.writeFileSync(helper, 'Function Hilfe()\r\nEnd Function\r\n');
+	fs.writeFileSync(mainFile, '; endet sofort\r\nEnd\r\n');
+	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(helper)}); 0`);
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'hilfe.bb'`, 3000);
+
+	// Projekteinstellungen: Icon und Version
+	fs.copyFileSync(path.join(__dirname, '..', '..', 'tests', 'assets', 'app_icon.png'), path.join(projDir, 'icon.png'));
+	await js(win, `void window.__ide.app.run('project.settings'); 0`);
+	await waitFor(win, `document.querySelector('[data-project-field="icon"]') !== null && window.__ide.app.context.get('page.id') === 'project'`, 3000);
+	check('Projekt: Einstellungen als Reiter, Name und Hauptdatei eingetragen',
+		await js(win, `document.querySelector('[data-project-field="name"]').value === 'Mein Spiel' && document.querySelector('[data-project-field="main"]').value === 'Mein Spiel.bb'`));
+	const setField = (key, value) => js(win, `(() => { const i = document.querySelector('[data-project-field="${key}"]'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('change')); return 0; })()`);
+	await setField('icon', 'icon.png');
+	await setField('version.version', '2.1.0');
+	await setField('version.product', 'Mein Spiel');
+	await setField('version.version', 'zwei'); // ungültig: nicht gespeichert, Meldung am Feld
+	await sleep(500);
+	const saved = JSON.parse(fs.readFileSync(projFile, 'utf8'));
+	check('Projekt: Felder werden in die .bltzprj geschrieben, Ungültiges nicht',
+		saved.icon === 'icon.png' && saved.version.version === '2.1.0' && saved.version.product === 'Mein Spiel' &&
+		await js(win, `!document.querySelector('[data-project-field="version.version"]').closest('.settings-setting').querySelector('.settings-problems').hidden`),
+		JSON.stringify(saved));
+	await setField('version.version', '2.1.0');
+
+	if (haveCompiler) {
+		// F5 auf der Einstellungsseite: baut die Hauptdatei des Projekts
+		await key(win, { key: 'F5' });
+		check('Projekt: F5 baut die Hauptdatei, auch wenn eine andere Datei oder Seite vorne ist',
+			await waitFor(win, `[...document.querySelectorAll('.output-line')].some((e) => e.textContent.startsWith('Building Mein Spiel (Mein Spiel.bb)'))`, 5000) &&
+			await waitFor(win, `[...document.querySelectorAll('.output-line')].some((e) => e.textContent === 'Executing...')`, 90000));
+		await waitFor(win, `window.__ide.app.context.get('program.running') === false && window.__ide.app.context.get('build.compiling') === false`, 20000);
+
+		// Programm erstellen: Vorschlag aus dem Projekt, Icon und Version in der EXE
+		const exe = path.join(projDir, 'Mein Spiel.exe');
+		let suggested = null;
+		dialogService.setImpl({
+			open: async () => dialogStub.openAnswers.shift() ?? null,
+			save: async (opts) => { suggested = opts.defaultPath; return exe; },
+			folder: async () => dialogStub.folderAnswers.shift() ?? null
+		});
+		await js(win, `void window.__ide.app.run('program.publish'); 0`);
+		await waitFor(win, `window.__ide.app.context.get('build.compiling') === true`, 5000);
+		await waitFor(win, `window.__ide.app.context.get('build.compiling') === false`, 90000);
+		dialogService.setImpl({
+			open: async () => dialogStub.openAnswers.shift() ?? null,
+			save: async () => dialogStub.saveAnswers.shift() ?? null,
+			folder: async () => dialogStub.folderAnswers.shift() ?? null
+		});
+		let resInfo = '';
+		if (fs.existsSync(exe) && process.platform === 'win32') {
+			resInfo = require('child_process').execFileSync('powershell.exe',
+				['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, '..', '..', 'tests', 'res_info.ps1'), exe],
+				{ encoding: 'utf8' }).trim();
+		}
+		check('Projekt: Programm erstellen schlägt Namen aus dem Projekt vor, die EXE trägt Icon und Version',
+			suggested === exe && fs.existsSync(exe) && (process.platform !== 'win32' || resInfo === '2.1.0|Mein Spiel|||1'),
+			`${suggested} | ${resInfo}`);
+	}
+
+	// Schließen und wieder öffnen: dieselben Reiter
+	await js(win, `void window.__ide.app.run('project.close'); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === false`, 5000);
+	check('Projekt: Schließen schließt seine Reiter, Titel ohne Projekt',
+		await js(win, `window.__ide.app.documents.list().length === 0 && document.title === 'BLTZNXT IDE'`),
+		await js(win, `window.__ide.app.documents.list().map((d) => d.title).join() + ' | ' + document.title`));
+	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(projFile)}); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === true && window.__ide.app.documents.list().length >= 2`, 5000);
+	check('Projekt: Öffnen (auch über eine .bltzprj als Datei) bringt die Reiter von vorher zurück',
+		await js(win, `window.__ide.app.documents.list().filter((d) => d.kind === 'file').map((d) => d.title).sort().join()`) === 'Mein Spiel.bb,hilfe.bb' &&
+		await js(win, `window.__ide.app.documents.active?.title`) === 'hilfe.bb',
+		await js(win, `window.__ide.app.documents.list().map((d) => d.title).join() + ' | ' + window.__ide.app.documents.active?.title`));
+	await js(win, `void window.__ide.app.run('project.close'); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === false`, 5000);
+	check('Projekt: zuletzt geöffnete Projekte merkt sich die IDE',
+		(await js(win, `window.__ide.app.state.get('projects.recent')`))[0].toLowerCase() === projFile.toLowerCase());
+
+	// Projekt aus der aktuellen Datei: die .bltzprj entsteht daneben
+	const loose = path.join(dir, 'altes', 'alt.bb');
+	fs.mkdirSync(path.dirname(loose), { recursive: true });
+	fs.writeFileSync(loose, 'Print 1\r\n');
+	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(loose)}); 0`);
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'alt.bb'`, 3000);
+	await js(win, `void window.__ide.app.run('project.fromFile'); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === true`, 5000);
+	const fromFile = path.join(dir, 'altes', 'alt.bltzprj');
+	check('Projekt: aus aktueller Datei entsteht alt.bltzprj mit alt.bb als Hauptdatei',
+		fs.existsSync(fromFile) && JSON.parse(fs.readFileSync(fromFile, 'utf8')).main === 'alt.bb' &&
+		await js(win, `window.__ide.app.context.get('project.name')`) === 'alt');
+
+	check('Projekt: keine Fehler auf der Konsole', errors.length === 0, errors.join(' | '));
+	win.destroy();
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -842,6 +973,7 @@ app.whenReady().then(async () => {
 		await scenarioEditor();
 		await scenarioBuild();
 		await scenarioSidebar();
+		await scenarioProject();
 		await scenarioCorruptSettings();
 	} catch (err) {
 		console.log('FAIL  Testlauf abgebrochen:', err && err.stack ? err.stack : err);

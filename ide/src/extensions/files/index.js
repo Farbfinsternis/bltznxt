@@ -224,6 +224,11 @@ export function createFileOps(ctx) {
 
 	// ---- öffnen -------------------------------------------------------------
 	async function openPath(p) {
+		// Eine Projektdatei öffnet das Projekt (Erweiterung "projects"), nicht einen Texteditor
+		if (/.bltzprj$/i.test(String(p)) && ctx.commands && ctx.commands.has('project.openPath')) {
+			await ctx.commands.execute('project.openPath', p);
+			return null;
+		}
 		let path;
 		try {
 			path = await invoke('files', 'resolve', p);

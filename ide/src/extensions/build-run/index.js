@@ -59,6 +59,8 @@ export default {
 			'build.done.check': 'No errors found.',
 			'build.done.exit': 'blitzcc exited with code {code}.',
 			'build.done.stopped': 'Program stopped.',
+			'build.project.noMain': 'The main file of the project does not exist:\n{file}',
+			'build.project.skipped': 'This compiler does not know {switches}; built without.',
 			'build.noCompiler': 'blitzcc not found. Set the compiler path in the settings or BLITZPATH.'
 		}
 	},
@@ -68,7 +70,8 @@ export default {
 		controllers.set(ctx, controller);
 
 		const ready = 'toolchain.available && !build.compiling';
-		const canBuild = `document.active && files.available && ${ready}`;
+		// Im Projekt baut F5 die Hauptdatei, gleich welcher Reiter vorne ist
+		const canBuild = `(document.active || project.open) && files.available && ${ready}`;
 
 		return {
 			settings: {
@@ -338,6 +341,9 @@ function createController(ctx) {
 	 * @returns {Promise<boolean>} `true`: der Vorgang wurde gestartet
 	 */
 	async function build(mode, { doc = documents.active } = {}) {
+		// Ein offenes Projekt bestimmt, was gebaut wird (PLAN.md, P9)
+		const target = ctx.services.tryGet('projects')?.buildTarget() ?? null;
+		if (target) return buildProject(mode, target);
 		if (!doc || doc.kind === 'page') return false;
 		if (!(await files().saveNamed())) return false;
 
@@ -357,6 +363,29 @@ function createController(ctx) {
 			return false;
 		}
 		if (doc.uri) state.set('build.lastFile', doc.uri);
+		return startBuild({ mode, doc, file, scratchFile, output, name: doc.uri ? basename(doc.uri) : doc.title, switches: [], commandLine: settings.get('program.commandLine') });
+	}
+
+	/** Die Hauptdatei des Projekts bauen, mit den Schaltern aus der Projektdatei. */
+	async function buildProject(mode, target) {
+		if (!(await files().saveNamed())) return false;
+		if (!(await platform.invoke('files', 'exists', target.file))) {
+			await dialogs().message({ title: t('build.failed.title'), text: t('build.project.noMain', { file: target.file }), buttons: [{ id: 'ok', label: t('button.ok'), default: true }] });
+			return false;
+		}
+		let output;
+		if (mode === 'publish') {
+			output = await askProjectExecutable();
+			if (!output) return false;
+		}
+		const doc = documents.find(target.file) || { id: null, uri: target.file, title: basename(target.file) };
+		state.set('build.lastFile', target.file);
+		const started = await startBuild({ mode, doc, file: target.file, scratchFile: null, output, name: `${target.projectName} (${basename(target.file)})`, switches: target.args, commandLine: target.commandLine });
+		if (started && target.skipped.length) addLine({ kind: 'info', text: t('build.project.skipped', { switches: target.skipped.join(', ') }) });
+		return started;
+	}
+
+	async function startBuild({ mode, doc, file, scratchFile, output, name, switches, commandLine }) {
 
 		clearOutput();
 		ctx.services.tryGet('editor')?.clearDiagnostics(OWNER);
@@ -368,7 +397,7 @@ function createController(ctx) {
 			startedAt: Date.now(), phase: '', timer: null
 		};
 		// Die Ausgabe zeigt vom ersten Augenblick an, was passiert
-		addLine({ kind: 'info', text: t(`build.start.${mode}`, { name: doc.uri ? basename(doc.uri) : doc.title }) });
+		addLine({ kind: 'info', text: t(`build.start.${mode}`, { name }) });
 		ctx.services.tryGet('panel')?.show('output');
 		showPhase(session);
 		session.timer = setInterval(() => showPhase(session), 1000);
@@ -385,7 +414,8 @@ function createController(ctx) {
 				mode,
 				debug: settings.get('program.debug'),
 				output,
-				commandLine: settings.get('program.commandLine'),
+				switches,
+				commandLine,
 				compilerPath: settings.get('toolchain.compilerPath') || undefined
 			});
 			if (!result.started) return false; // 'failed' ist schon unterwegs
@@ -416,6 +446,23 @@ function createController(ctx) {
 		return isWindows;
 	}
 
+	/** "Programm erstellen" im Projekt: Vorschlag aus Name und Ausgabeordner des Projekts. */
+	async function askProjectExecutable() {
+		const win = await windowsHost();
+		const suggested = ctx.services.get('projects').executablePath(win);
+		// Den Ausgabeordner des Projekts anlegen, damit der Dialog dort öffnet
+		const dir = suggested.replace(/[\\/][^\\/]*$/, '');
+		if (dir && dir !== suggested) await platform.invoke('files', 'mkdir', dir).catch(() => {});
+		const chosen = await platform.invoke('dialog', 'save', {
+			title: t('program.publish.title'),
+			defaultPath: suggested,
+			filters: win ? [{ name: 'Executable files (*.exe)', extensions: ['exe'] }] : []
+		});
+		if (!chosen) return null;
+		if (!win) return chosen;
+		return /\.exe$/i.test(chosen) ? chosen : `${chosen}.exe`;
+	}
+
 	async function askExecutable(doc) {
 		const base = doc.uri ? basename(doc.uri).replace(/\.[^.]*$/, '') : 'untitled';
 		const dir = doc.uri ? String(doc.uri).replace(/[\\/][^\\/]*$/, '') : state.get('files.lastDir', '');
@@ -441,14 +488,19 @@ function createController(ctx) {
 	}
 
 	async function editCommandLine() {
+		// Im Projekt gehört die Kommandozeile dem Projekt
+		const projects = ctx.services.tryGet('projects');
+		const project = projects && projects.current;
 		const value = await dialogs().prompt({
 			title: t('program.commandLine.title'),
 			label: t('program.commandLine.label'),
-			value: settings.get('program.commandLine'),
+			value: project ? project.project.commandLine : settings.get('program.commandLine'),
 			okLabel: t('button.ok'),
 			cancelLabel: t('button.cancel')
 		});
-		if (value !== null) settings.set('program.commandLine', value);
+		if (value === null) return;
+		if (project) await projects.setCommandLine(value);
+		else settings.set('program.commandLine', value);
 	}
 
 	async function stopPrograms() {

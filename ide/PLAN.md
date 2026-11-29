@@ -476,6 +476,32 @@ muss man dann selbst über die Schalter von `blitzcc` setzen, Steam gibt es nich
 - Tests: Lesen/Schreiben/Migration der Projektdatei und Übersetzung in Schalter im Kern; Smoke
   gegen echten `blitzcc` mit `-icon` (Ressource in der EXE prüfen); UI-Test Neues Projekt → F5.
 
+**Stand 2026-11-28 (Zweig `ide-update`, nicht committet):**
+- Kern `core/project.js` (Format 1, unbekannte Schlüssel bleiben, Pfade relativ, `projectSwitches`
+  lässt aus, was der Compiler nicht nennt, und meldet es). Die Fähigkeiten des Compilers liest der
+  Dienst `toolchain` aus `blitzcc -h` (`info.switches`).
+- Erweiterung `projects`: Menü wie oben, *Recent Projects*, Reiter je Projekt im Zustand
+  (`projects.tabs`; beim Beenden eingefroren, damit das Schließen aller Reiter sie nicht löscht),
+  Seitenleiste per `explorer.setRoot`, Fenstertitel „Datei - Projekt - BLTZNXT IDE“. Eine
+  `.bltzprj`, die als Datei geöffnet wird (Dialog, Kommandozeile), öffnet das Projekt.
+- Projekteinstellungen als Seite (`page.id == 'project'`), jedes Feld speichert beim Verlassen,
+  Ungültiges wird am Feld gemeldet. Steam steht als Abschnitt mit Hinweis auf das eigene Update da.
+- Bauen: F5/F6/F7 im Projekt immer die Hauptdatei (auch von einer Seite aus), Schalter vor der
+  Quelldatei; *Program › Command Line* gehört dann dem Projekt; *Create Executable* schlägt
+  `<Ausgabeordner>/<Name>.exe` vor und legt den Ordner an. Neuer Main-Dienst `files.mkdir`.
+- `blitzcc`: `-icon`, `-version`, `-product`, `-company`, `-copyright`. PNG → Byte-Feld in eigener
+  Übersetzungseinheit, die Laufzeit setzt das Fenster-Icon (`bb_apply_app_icon_`, alle Systeme);
+  Windows: Ressource über `windres` (Icon der EXE, PNG in ICO-Hülle; `VERSIONINFO` in der
+  ANSI-Codepage wie argv). Temporäres in `%TEMP%/bltznxt-res-<pid>`, danach weg. Das Release-Paket
+  nimmt `windres.exe` und `cc1.exe` (Präprozessor von windres) mit. Test in `tests/run_tests.sh`
+  mit `tests/res_info.ps1`. Unter Linux setzt nur ein PNG das Fenster-Icon; Versionsangaben gibt es
+  dort nicht.
+- Geprüft 2026-11-29: `npm test` 178/178, volle Compiler-Suite 435/435, UI-Test 144/144 (mit
+  Szenario Projekt: anlegen, Einstellungen, F5, EXE mit Icon und Version, Reiter beim Wiederöffnen,
+  Projekt aus Datei). Dabei behoben: Feldänderungen werden nacheinander gespeichert (sonst
+  überschrieben schnelle Änderungen einander), und die vordere Datei wird beim Wechsel sofort
+  gemerkt, nicht erst im verzögerten Speichern der Reiter. Offen: Linux-Build von `-icon` ungeprüft.
+
 ### P10 — Steam (eigenes Update, nur mit Projekt)
 Kein Teil des IDE-Updates. Laut `VISION.md` gehören Plattform-Dienste ins **Plugin-System**
 (Ersatz für Userlibs), nicht in den Kern — Steam wäre dessen erster Fall, also kommt zuerst das

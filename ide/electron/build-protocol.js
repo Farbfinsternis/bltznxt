@@ -108,11 +108,17 @@ function splitCommandLine(text) {
 
 /**
  * Die Argumente für blitzcc.
- * @param {{ file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, output?: string, args?: string[] }} o
+ * @param {{ file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, output?: string, switches?: string[], args?: string[] }} o
  */
-function buildArgs({ file, mode, debug = false, output, args = [] }) {
+function buildArgs({ file, mode, debug = false, output, switches = [], args = [] }) {
 	const argv = ['-q'];
 	if (debug) argv.push('-d');
+	// Schalter aus dem Projekt (-icon, -version, ...) stehen vor der Quelldatei:
+	// aus der IDE gehört alles dahinter dem Programm
+	for (const s of switches) {
+		if (typeof s !== 'string') throw new Error('Schalter müssen Text sein');
+	}
+	argv.push(...switches);
 	if (mode === 'check') argv.push('-c');
 	else if (mode === 'publish') {
 		if (!output) throw new Error('publish braucht einen Ausgabenamen');

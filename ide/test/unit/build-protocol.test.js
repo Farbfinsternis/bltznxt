@@ -67,6 +67,10 @@ test('protocol: Argumente für blitzcc je Modus', () => {
 	assert.deepEqual(buildArgs({ file: 'a.bb', mode: 'run', debug: true, args: ['x', 'y z'] }), ['-q', '-d', 'a.bb', 'x', 'y z']);
 	assert.deepEqual(buildArgs({ file: 'a.bb', mode: 'check', debug: true }), ['-q', '-d', '-c', 'a.bb']);
 	assert.deepEqual(buildArgs({ file: 'a.bb', mode: 'publish', output: 'C:\\o.exe' }), ['-q', '-o', 'C:\\o.exe', 'a.bb']);
+	// Schalter aus dem Projekt stehen vor der Quelldatei — dahinter gehört alles dem Programm
+	assert.deepEqual(buildArgs({ file: 'a.bb', mode: 'run', switches: ['-icon', 'C:\\i.png', '-version', '1.0'], args: ['x'] }),
+		['-q', '-icon', 'C:\\i.png', '-version', '1.0', 'a.bb', 'x']);
+	assert.throws(() => buildArgs({ file: 'a.bb', mode: 'run', switches: [5] }), /Text/);
 	assert.throws(() => buildArgs({ file: 'a.bb', mode: 'publish' }), /Ausgabenamen/);
 	assert.throws(() => buildArgs({ file: 'a.bb', mode: 'fliegen' }), /Unbekannter Modus/);
 });

@@ -103,17 +103,17 @@ def add_libs(out):
 def add_toolchain(out):
     """g++ ohne alles, was BLTZNXT nicht braucht (clang, gdb, python, cmake, ...)."""
     t = out / "tools" / "mingw64"
-    # Treiber, Assembler, Linker
-    for name in ["g++.exe", "gcc.exe", "as.exe", "ld.exe"]:
+    # Treiber, Assembler, Linker; windres fuer Icon und Versionsangaben (blitzcc -icon/-version)
+    for name in ["g++.exe", "gcc.exe", "as.exe", "ld.exe", "windres.exe"]:
         copy_file(TOOLS / "bin" / name, t / "bin" / name)
     # Bibliotheken der Programme im Treiberordner (winpthread, iconv, ...)
     for dll in (TOOLS / "bin").glob("*.dll"):
         if dll.name.lower() in ("libwinpthread-1.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll",
                                 "libiconv-2.dll", "libintl-8.dll", "libzstd.dll", "zlib1.dll"):
             copy_file(dll, t / "bin" / dll.name)
-    # Uebersetzer, Linkerhelfer und deren DLLs
+    # Uebersetzer, Linkerhelfer und deren DLLs; cc1 ist der C-Praeprozessor, den windres ruft
     lx = f"libexec/gcc/{TRIPLE}/{GCC_VER}"
-    for name in ["cc1plus.exe", "collect2.exe", "lto-wrapper.exe", "liblto_plugin.dll"]:
+    for name in ["cc1plus.exe", "cc1.exe", "collect2.exe", "lto-wrapper.exe", "liblto_plugin.dll"]:
         copy_file(TOOLS / lx / name, t / lx / name)
     for dll in (TOOLS / lx).glob("*.dll"):
         copy_file(dll, t / lx / dll.name)

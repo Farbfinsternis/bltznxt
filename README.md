@@ -200,6 +200,12 @@ blitzcc [options] <file.bb>
               Graphics mode 0 opens a window, as in Blitz3D's debug build
   -release    Release build, optimised with -O2 (default; explicit flag for IDE compatibility)
   -o <name>   Output executable name (without .exe)
+  -icon <file>       Program icon, .ico or .png: the window icon; on Windows also
+                     the icon of the .exe (a .png sets the window icon on Linux too)
+  -version <1.2.3.4> Version information of the .exe (Windows only)
+  -product <text>    Product name (Windows version information)
+  -company <text>    Company or author (Windows version information)
+  -copyright <text>  Copyright (Windows version information)
   -k          List all known built-in command names
   +k          List keywords and commands with signatures, in Blitz3D's format
 

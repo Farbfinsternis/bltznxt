@@ -157,12 +157,15 @@ export default {
 		const syncTitle = () => {
 			const doc = ctx.documents.active;
 			const name = doc && doc.kind === 'page' ? i18n.t(doc.title) : doc && (doc.uri || doc.title);
-			document.title = doc ? `${doc.dirty ? '* ' : ''}${name} - BLTZNXT IDE` : 'BLTZNXT IDE';
+			const project = context.get('project.name');
+			const app = project ? `${project} - BLTZNXT IDE` : 'BLTZNXT IDE';
+			document.title = doc ? `${doc.dirty ? '* ' : ''}${name} - ${app}` : app;
 		};
 		syncTitle();
 		for (const name of ['activated', 'saved', 'renamed', 'closed', 'changed']) {
 			ctx.subscriptions.add(ctx.documents.on(name, syncTitle));
 		}
+		ctx.subscriptions.add(ctx.events.on('project:changed', syncTitle));
 
 		ctx.subscriptions.add(
 			ctx.events.on('settings:corrupt', async ({ error, backup }) => {

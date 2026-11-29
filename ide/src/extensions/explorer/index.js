@@ -357,6 +357,15 @@ function createController(ctx) {
 
 		ctx.services.provide('explorer', {
 			get root() { return root; },
+			/** Die Liste an einen Ordner heften (etwa den eines Projekts); `null` löst das. */
+			async setRoot(path) {
+				if (!path) {
+					unpin();
+					return;
+				}
+				state.set('explorer.root', await platform.invoke('files', 'resolve', path));
+				recomputeRoot();
+			},
 			refresh,
 			rows: () => rows().map((r) => ({ ...r }))
 		});

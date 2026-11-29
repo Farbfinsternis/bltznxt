@@ -35,7 +35,23 @@ static constexpr const char *kVersion = "0.7.2";
 
 // ---- Config ----------------------------------------------------------------
 
+// Icon und Versionsangaben des fertigen Programms (-icon, -version, -product,
+// -company, -copyright). Die IDE setzt sie aus einer Projektdatei (.bltzprj);
+// der Compiler selbst kennt keine Projekte (ide/PLAN.md, P9).
+struct AppResources {
+  std::string icon;        // .ico oder .png (Bytes in der ANSI-Codepage wie alle Pfade)
+  std::string version;     // "1", "1.2", "1.2.3" oder "1.2.3.4"
+  std::string product;
+  std::string company;
+  std::string copyright;
+  bool any() const {
+    return !icon.empty() || !version.empty() || !product.empty() ||
+           !company.empty() || !copyright.empty();
+  }
+};
+
 struct Config {
+  AppResources res;
   bool        compileOnly = false;
   bool        debug       = false;
   // Mit -d gebaut: Graphics/Graphics3D Modus 0 oeffnet ein Fenster statt des
@@ -497,10 +513,201 @@ static int checkGosubScope(const std::vector<std::unique_ptr<ASTNode>> &nodes,
 
 // ---- Transpiler ------------------------------------------------------------
 
+// ---- Icon und Versionsangaben -----------------------------------------------
+//
+// Fenster-Icon (alle Systeme): ein PNG wird als Byte-Feld in eine eigene
+// Uebersetzungseinheit geschrieben und mit -DBB_APP_ICON_PNG gebaut; die
+// Laufzeit setzt es nach dem Oeffnen des Fensters (bb_image.h). Unter Windows
+// kommt eine Ressource dazu: das Icon der EXE (Explorer, Taskleiste) und
+// VERSIONINFO, uebersetzt mit windres aus der MinGW-Werkzeugkette. Ein PNG
+// wird dafuer unveraendert in eine ICO-Huelle gesteckt (Windows liest
+// PNG-Eintraege seit Vista).
+
+// Alles Temporaere liegt in einem eigenen Ordner, der am Ende verschwindet.
+struct ResourceDir {
+  fs::path dir;
+  ~ResourceDir() {
+    if (!dir.empty()) { std::error_code ec; fs::remove_all(dir, ec); }
+  }
+};
+
+static bool readAllBytes(const fs::path &p, std::string &out) {
+  std::ifstream in(p, std::ios::binary);
+  if (!in) return false;
+  out.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  return true;
+}
+
+static bool writeAllBytes(const fs::path &p, const std::string &data) {
+  std::ofstream out(p, std::ios::binary);
+  out.write(data.data(), (std::streamsize)data.size());
+  return bool(out);
+}
+
+static bool isPng(const std::string &d) {
+  return d.size() > 24 && d.compare(0, 8, "\x89PNG\r\n\x1a\n", 8) == 0;
+}
+
+static bool isIco(const std::string &d) {
+  return d.size() > 6 && d[0] == 0 && d[1] == 0 && d[2] == 1 && d[3] == 0;
+}
+
+#ifdef _WIN32
+// Ein PNG als einziger Eintrag einer ICO-Datei.
+static std::string pngAsIco(const std::string &png) {
+  auto be32 = [&png](size_t at) {
+    return (uint32_t(uint8_t(png[at])) << 24) | (uint32_t(uint8_t(png[at + 1])) << 16) |
+           (uint32_t(uint8_t(png[at + 2])) << 8) | uint32_t(uint8_t(png[at + 3]));
+  };
+  const uint32_t w = be32(16), h = be32(20);   // IHDR
+  std::string ico;
+  auto u16 = [&ico](uint16_t v) { ico += char(v & 0xff); ico += char(v >> 8); };
+  auto u32 = [&ico](uint32_t v) { for (int i = 0; i < 4; ++i) ico += char((v >> (8 * i)) & 0xff); };
+  u16(0); u16(1); u16(1);                         // ICONDIR: reserviert, Typ Icon, ein Bild
+  ico += char(w >= 256 ? 0 : w);                  // 0 steht fuer 256 und mehr
+  ico += char(h >= 256 ? 0 : h);
+  ico += char(0); ico += char(0);                 // keine Palette, reserviert
+  u16(1); u16(32);                                // Ebenen, Bits je Bildpunkt
+  u32(uint32_t(png.size())); u32(6 + 16);         // Groesse, Abstand der Daten
+  return ico + png;
+}
+
+// Text fuer eine RC-Zeichenkette: " verdoppeln, \ verdoppeln, keine Zeilenumbrueche.
+static std::string rcString(const std::string &s) {
+  std::string out;
+  for (char c : s) {
+    if (c == '"') out += "\"\"";
+    else if (c == '\\') out += "\\\\";
+    else if (c == '\r' || c == '\n') out += ' ';
+    else out += c;
+  }
+  return out;
+}
+#endif
+
+// "1.2.3" -> {1,2,3,0}; false bei anderer Form.
+static bool parseVersion(const std::string &v, int out[4]) {
+  out[0] = out[1] = out[2] = out[3] = 0;
+  if (v.empty()) return true;
+  static const std::regex re(R"(^(\d{1,5})(?:\.(\d{1,5}))?(?:\.(\d{1,5}))?(?:\.(\d{1,5}))?$)");
+  std::smatch m;
+  if (!std::regex_match(v, m, re)) return false;
+  for (int i = 0; i < 4; ++i) out[i] = m[i + 1].matched ? std::stoi(m[i + 1].str()) : 0;
+  for (int i = 0; i < 4; ++i) if (out[i] > 65535) return false;
+  return true;
+}
+
+// Bereitet Icon und Versionsangaben vor und haengt die Teile an die
+// Befehlszeile von g++ an. false: Fehler, die Meldung steht auf stderr.
+static bool prepareResources(const AppResources &res, const std::string &outputPath,
+                             host::Args &args, ResourceDir &tmp) {
+  if (!res.any()) return true;
+  using host::arg;
+
+  std::string icon;
+  bool png = false;
+  if (!res.icon.empty()) {
+    if (!readAllBytes(ansiPath(res.icon), icon)) {
+      std::cerr << res.icon << ":0:0: error: icon file not found\n";
+      return false;
+    }
+    png = isPng(icon);
+    if (!png && !isIco(icon)) {
+      std::cerr << res.icon << ":0:0: error: the icon must be a .ico or .png file\n";
+      return false;
+    }
+  }
+  int ver[4];
+  if (!parseVersion(res.version, ver)) {
+    std::cerr << "error: -version must look like 1, 1.2, 1.2.3 or 1.2.3.4 (got \""
+              << res.version << "\")\n";
+    return false;
+  }
+
+  std::error_code ec;
+  tmp.dir = fs::temp_directory_path(ec) / ("bltznxt-res-" + std::to_string(host::processId()));
+  fs::create_directories(tmp.dir, ec);
+  if (ec) {
+    std::cerr << "error: cannot create a folder for the program resources\n";
+    return false;
+  }
+
+  // Fenster-Icon aus dem PNG
+  if (png) {
+    std::ostringstream cpp;
+    cpp << "// Erzeugt von blitzcc -icon: das Fenster-Icon des Programms\n"
+        << "extern const unsigned char bb_app_icon_png_[] = {";
+    for (size_t i = 0; i < icon.size(); ++i) {
+      if (i % 24 == 0) cpp << "\n";
+      cpp << unsigned(uint8_t(icon[i])) << ",";
+    }
+    cpp << "\n};\nextern const unsigned int bb_app_icon_png_size_ = " << icon.size() << ";\n";
+    const fs::path src = tmp.dir / "app_icon.cpp";
+    if (!writeAllBytes(src, cpp.str())) return false;
+    args.push_back(arg("-DBB_APP_ICON_PNG"));
+    args.push_back(arg(src));
+  }
+
+#ifdef _WIN32
+  std::ostringstream rc;
+  // argv kommt in der ANSI-Codepage; in derselben liest windres die Datei
+  const unsigned cp = GetACP();
+  rc << "#pragma code_page(" << cp << ")\n";
+  if (!icon.empty()) {
+    if (!writeAllBytes(tmp.dir / "app.ico", png ? pngAsIco(icon) : icon)) return false;
+    // Das erste Icon der EXE zeigen Explorer und Taskleiste; SDL nimmt es fuers Fenster
+    rc << "1 ICON \"app.ico\"\n";
+  }
+  if (!res.version.empty() || !res.product.empty() || !res.company.empty() ||
+      !res.copyright.empty()) {
+    const std::string exe = ansiPath(outputPath).filename().string() + ".exe";
+    rc << "1 VERSIONINFO\n"
+       << "FILEVERSION " << ver[0] << "," << ver[1] << "," << ver[2] << "," << ver[3] << "\n"
+       << "PRODUCTVERSION " << ver[0] << "," << ver[1] << "," << ver[2] << "," << ver[3] << "\n"
+       << "FILEOS 0x40004\nFILETYPE 0x1\nBEGIN\n BLOCK \"StringFileInfo\"\n BEGIN\n"
+       << "  BLOCK \"040904B0\"\n  BEGIN\n";
+    auto value = [&rc](const char *key, const std::string &v) {
+      if (!v.empty()) rc << "   VALUE \"" << key << "\", \"" << rcString(v) << "\"\n";
+    };
+    value("FileVersion", res.version);
+    value("ProductVersion", res.version);
+    value("ProductName", res.product);
+    value("FileDescription", res.product);
+    value("CompanyName", res.company);
+    value("LegalCopyright", res.copyright);
+    value("OriginalFilename", exe);
+    rc << "  END\n END\n BLOCK \"VarFileInfo\"\n BEGIN\n  VALUE \"Translation\", 0x409, 1200\n"
+       << " END\nEND\n";
+  }
+  if (!writeAllBytes(tmp.dir / "app.rc", rc.str())) return false;
+
+  const fs::path windres = resolvePath("tools/mingw64/bin/windres.exe");
+  if (!fs::exists(windres)) {
+    std::cerr << "[ERROR] windres not found at \"" << ansiString(windres) << "\"\n";
+    return false;
+  }
+  // Im Ordner der Dateien und mit kurzen Namen: kein Umlaut eines
+  // Benutzernamens im Temp-Pfad erreicht den Praeprozessor von windres.
+  host::Args wr = {arg(windres), arg("-c"), arg(std::to_string(cp).c_str()), arg("-i"),
+                   arg("app.rc"), arg("-o"), arg("app.res.o"), arg("-O"), arg("coff")};
+  host::RunOptions opt;
+  opt.cwd = &tmp.dir;
+  opt.noConsole = g_noConsole_;
+  if (host::run(wr, opt) != 0) {
+    std::cerr << "error: windres could not build the program resources (icon, version)\n";
+    return false;
+  }
+  args.push_back(arg(tmp.dir / "app.res.o"));
+#else
+  (void)outputPath;
+#endif
+  return true;
+}
+
 class Transpiler {
 public:
   bool compile(const std::string &cppPath, const std::string &outputPath,
-               bool debug, bool debugMode) const {
+               bool debug, bool debugMode, const AppResources &res = {}) const {
     using host::arg;
     const fs::path includeDir = resolvePath("src/compiler");
 
@@ -563,6 +770,10 @@ public:
 #endif
 
     if (debug || debugMode) args.push_back(arg("-DBB_DEBUG=1"));
+    // Icon und Versionsangaben (-icon, -version, ...); der Ordner bleibt bis
+    // nach dem g++-Lauf und verschwindet mit resDir
+    ResourceDir resDir;
+    if (!prepareResources(res, outputPath, args, resDir)) return false;
     args.push_back(arg(finalCpp));
     args.push_back(arg("-o"));
     args.push_back(arg(finalOut));
@@ -787,7 +998,7 @@ public:
 
     // Compile with MinGW
     step("Compiling C++...");
-    if (compile(output + ".cpp", output, cfg.debug, cfg.debugMode)) {
+    if (compile(output + ".cpp", output, cfg.debug, cfg.debugMode, cfg.res)) {
       if (!cfg.quiet)
         std::cout << "Success: " << output << host::kExeSuffix << " created.\n";
       if (!cfg.debug) {
@@ -815,6 +1026,11 @@ static void showHelp() {
       << "  -release    Release build, optimised (-O2; alias for default)\n"
       << "  -v          Show version\n"
       << "  -o <name>   Output executable name (without .exe)\n"
+      << "  -icon <file>       Program icon, .ico or .png (window; Windows: also the .exe)\n"
+      << "  -version <1.2.3.4> Version information of the .exe (Windows)\n"
+      << "  -product <text>    Product name (Windows version information)\n"
+      << "  -company <text>    Company or author (Windows version information)\n"
+      << "  -copyright <text>  Copyright (Windows version information)\n"
       << "  -k          List all known built-in command names\n"
       << "  +k          List keywords and commands with signatures (Blitz3D format)\n"
       << "\nEnvironment:\n"
@@ -845,6 +1061,11 @@ int main(int argc, char **argv) {
     else if (arg == "-release")            cfg.debug       = false;
     else if (arg == "-v") { std::cout << "BlitzNext v" << kVersion << "\n"; return 0; }
     else if (arg == "-o" && i + 1 < argc)  cfg.outputName  = argv[++i];
+    else if (arg == "-icon" && i + 1 < argc)      cfg.res.icon      = argv[++i];
+    else if (arg == "-version" && i + 1 < argc)   cfg.res.version   = argv[++i];
+    else if (arg == "-product" && i + 1 < argc)   cfg.res.product   = argv[++i];
+    else if (arg == "-company" && i + 1 < argc)   cfg.res.company   = argv[++i];
+    else if (arg == "-copyright" && i + 1 < argc) cfg.res.copyright = argv[++i];
     else if (arg[0] != '-' && arg[0] != '+') cfg.inputPath = arg;
   }
   // "-o name.exe" nimmt das Original woertlich; ".exe" haengen wir unten
