@@ -138,6 +138,14 @@ if "$BLITZCC" -q -icon tests/assets/app_icon.png -version 1.2.3 -product 'Res Te
 else
     echo "FAIL (build/run with -icon): tests/res_icon_app.bb"; ((FAIL++))
 fi
+# ICO mit BMP-Eintraegen: Windows baut sie als Icon der EXE ein, die anderen
+# Systeme nehmen den groessten Eintrag als Fenster-Icon
+if "$BLITZCC" -q -icon tests/assets/app_icon_bmp.ico tests/res_icon_app.bb -o bin/res_icon_ico \
+    && ./bin/res_icon_ico$EXE; then
+    echo "PASS (icon from .ico): tests/res_icon_app.bb"; ((PASS++))
+else
+    echo "FAIL (build/run with -icon .ico): tests/res_icon_app.bb"; ((FAIL++))
+fi
 # Falsche Angaben brechen mit Meldung ab
 if "$BLITZCC" -q -icon tests/res_icon_app.bb tests/res_icon_app.bb -o bin/tmp_res 2>/dev/null ||
    "$BLITZCC" -q -version 1.x tests/res_icon_app.bb -o bin/tmp_res 2>/dev/null; then

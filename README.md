@@ -201,7 +201,7 @@ blitzcc [options] <file.bb>
   -release    Release build, optimised with -O2 (default; explicit flag for IDE compatibility)
   -o <name>   Output executable name (without .exe)
   -icon <file>       Program icon, .ico or .png: the window icon; on Windows also
-                     the icon of the .exe (a .png sets the window icon on Linux too)
+                     the icon of the .exe (on Linux the window icon, from a .png or .ico)
   -version <1.2.3.4> Version information of the .exe (Windows only)
   -product <text>    Product name (Windows version information)
   -company <text>    Company or author (Windows version information)

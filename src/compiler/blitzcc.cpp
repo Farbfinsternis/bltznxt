@@ -516,8 +516,10 @@ static int checkGosubScope(const std::vector<std::unique_ptr<ASTNode>> &nodes,
 // ---- Icon und Versionsangaben -----------------------------------------------
 //
 // Fenster-Icon (alle Systeme): ein PNG wird als Byte-Feld in eine eigene
-// Uebersetzungseinheit geschrieben und mit -DBB_APP_ICON_PNG gebaut; die
-// Laufzeit setzt es nach dem Oeffnen des Fensters (bb_image.h). Unter Windows
+// Uebersetzungseinheit geschrieben und mit -DBB_APP_ICON gebaut; die
+// Laufzeit setzt es nach dem Oeffnen des Fensters (bb_image.h). Ausserhalb
+// von Windows gilt das auch fuer eine ICO: ihr groesster Eintrag (PNG oder
+// BMP) wird eingebettet, denn dort traegt die Programmdatei kein Icon. Unter Windows
 // kommt eine Ressource dazu: das Icon der EXE (Explorer, Taskleiste) und
 // VERSIONINFO, uebersetzt mit windres aus der MinGW-Werkzeugkette. Ein PNG
 // wird dafuer unveraendert in eine ICO-Huelle gesteckt (Windows liest
@@ -583,6 +585,58 @@ static std::string rcString(const std::string &s) {
   }
   return out;
 }
+#else
+// Der groesste Eintrag einer ICO-Datei als Datei, die stb_image lesen kann:
+// ein PNG-Eintrag unveraendert, ein BMP-Eintrag (DIB ohne Dateikopf, Hoehe
+// doppelt wegen der Maske) mit Dateikopf und halber Hoehe. Die UND-Maske
+// bleibt dabei weg; 32-Bit-Eintraege bringen ihr Alpha selbst mit.
+// Leer, wenn die Datei kaputt ist.
+static std::string icoLargestImage(const std::string &ico) {
+  auto u16 = [&ico](size_t at) {
+    return uint32_t(uint8_t(ico[at])) | (uint32_t(uint8_t(ico[at + 1])) << 8);
+  };
+  auto u32 = [&ico, &u16](size_t at) { return u16(at) | (u16(at + 2) << 16); };
+  const size_t count = ico.size() >= 6 ? u16(4) : 0;
+  if (count == 0 || ico.size() < 6 + 16 * count) return {};
+  size_t best = 0;
+  uint32_t bestArea = 0, bestBits = 0;
+  for (size_t i = 0; i < count; ++i) {
+    const size_t e = 6 + 16 * i;
+    const uint32_t w = uint8_t(ico[e]) ? uint8_t(ico[e]) : 256;   // 0 steht fuer 256
+    const uint32_t h = uint8_t(ico[e + 1]) ? uint8_t(ico[e + 1]) : 256;
+    const uint32_t bits = u16(e + 6);
+    if (w * h > bestArea || (w * h == bestArea && bits > bestBits)) {
+      best = e; bestArea = w * h; bestBits = bits;
+    }
+  }
+  const size_t size = u32(best + 8), at = u32(best + 12);
+  if (at > ico.size() || size > ico.size() - at || size < 40) return {};
+  std::string img = ico.substr(at, size);
+  if (isPng(img)) return img;
+
+  // BMP: BITMAPINFOHEADER beginnt mit seiner Groesse (40 und mehr)
+  const uint32_t hdr = uint32_t(uint8_t(img[0])) | (uint32_t(uint8_t(img[1])) << 8);
+  if (hdr < 40 || hdr > img.size()) return {};
+  auto get32 = [&img](size_t p) {
+    return uint32_t(uint8_t(img[p])) | (uint32_t(uint8_t(img[p + 1])) << 8) |
+           (uint32_t(uint8_t(img[p + 2])) << 16) | (uint32_t(uint8_t(img[p + 3])) << 24);
+  };
+  auto put32 = [&img](size_t p, uint32_t v) {
+    for (int i = 0; i < 4; ++i) img[p + i] = char((v >> (8 * i)) & 0xff);
+  };
+  put32(8, uint32_t(int32_t(get32(8)) / 2));      // Hoehe ohne Maske
+  const uint32_t bits = uint8_t(img[14]) | (uint32_t(uint8_t(img[15])) << 8);
+  uint32_t colors = get32(32);
+  if (bits <= 8 && colors == 0) colors = 1u << bits;
+  if (bits > 8) colors = 0;
+  const uint32_t pixels = 14 + hdr + colors * 4;  // Abstand der Bilddaten in der Datei
+  std::string file = "BM";
+  auto add32 = [&file](uint32_t v) { for (int i = 0; i < 4; ++i) file += char((v >> (8 * i)) & 0xff); };
+  add32(uint32_t(14 + img.size()));
+  add32(0);
+  add32(pixels);
+  return file + img;
+}
 #endif
 
 // "1.2.3" -> {1,2,3,0}; false bei anderer Form.
@@ -632,19 +686,30 @@ static bool prepareResources(const AppResources &res, const std::string &outputP
     return false;
   }
 
-  // Fenster-Icon aus dem PNG
-  if (png) {
-    std::ostringstream cpp;
-    cpp << "// Erzeugt von blitzcc -icon: das Fenster-Icon des Programms\n"
-        << "extern const unsigned char bb_app_icon_png_[] = {";
-    for (size_t i = 0; i < icon.size(); ++i) {
-      if (i % 24 == 0) cpp << "\n";
-      cpp << unsigned(uint8_t(icon[i])) << ",";
+  // Fenster-Icon aus dem PNG; ausserhalb von Windows auch aus einer ICO
+  // (unter Windows nimmt SDL das Icon der EXE fuers Fenster)
+  std::string windowIcon = png ? icon : std::string();
+#ifndef _WIN32
+  if (!icon.empty() && !png) {
+    windowIcon = icoLargestImage(icon);
+    if (windowIcon.empty()) {
+      std::cerr << res.icon << ":0:0: error: the .ico file is damaged\n";
+      return false;
     }
-    cpp << "\n};\nextern const unsigned int bb_app_icon_png_size_ = " << icon.size() << ";\n";
+  }
+#endif
+  if (!windowIcon.empty()) {
+    std::ostringstream cpp;
+    cpp << "// Erzeugt von blitzcc -icon: das Fenster-Icon des Programms (PNG oder BMP)\n"
+        << "extern const unsigned char bb_app_icon_data_[] = {";
+    for (size_t i = 0; i < windowIcon.size(); ++i) {
+      if (i % 24 == 0) cpp << "\n";
+      cpp << unsigned(uint8_t(windowIcon[i])) << ",";
+    }
+    cpp << "\n};\nextern const unsigned int bb_app_icon_size_ = " << windowIcon.size() << ";\n";
     const fs::path src = tmp.dir / "app_icon.cpp";
     if (!writeAllBytes(src, cpp.str())) return false;
-    args.push_back(arg("-DBB_APP_ICON_PNG"));
+    args.push_back(arg("-DBB_APP_ICON"));
     args.push_back(arg(src));
   }
 

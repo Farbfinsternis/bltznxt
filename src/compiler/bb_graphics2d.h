@@ -9,10 +9,10 @@
 #include "bb_string.h"  // bbString
 #include "bb_path.h"    // Dateinamen ANSI <-> Pfad/UTF-8 (BUG-202)
 
-// Programm-Icon (blitzcc -icon datei.png, ide/PLAN.md P9): nach dem Oeffnen
+// Programm-Icon (blitzcc -icon datei.png/.ico, ide/PLAN.md P9): nach dem Oeffnen
 // des Fensters gesetzt. Die Umsetzung braucht stb_image und steht deshalb in
 // bb_image.h; ohne -icon tut der Aufruf nichts.
-#ifdef BB_APP_ICON_PNG
+#ifdef BB_APP_ICON
 inline void bb_apply_app_icon_(SDL_Window *window);
 #else
 inline void bb_apply_app_icon_(SDL_Window *) {}

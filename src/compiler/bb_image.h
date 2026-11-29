@@ -22,17 +22,18 @@
 #define STBI_FAILURE_USERMSG       // human-readable error messages
 #include "../thirdparty/stb/stb_image.h"
 
-// ---- Programm-Icon (blitzcc -icon datei.png) --------------------------------
-// blitzcc legt das PNG als Byte-Feld in eine eigene Uebersetzungseinheit und
-// baut mit -DBB_APP_ICON_PNG. Ein Icon, das sich nicht lesen laesst, laesst das
+// ---- Programm-Icon (blitzcc -icon datei.png/.ico) ---------------------------
+// blitzcc legt das Bild (PNG; ausserhalb von Windows auch der groesste
+// Eintrag einer ICO als PNG oder BMP) als Byte-Feld in eine eigene Uebersetzungseinheit und
+// baut mit -DBB_APP_ICON. Ein Icon, das sich nicht lesen laesst, laesst das
 // Fenster beim Vorgabe-Icon - kein Grund, das Programm anzuhalten.
-#ifdef BB_APP_ICON_PNG
-extern const unsigned char bb_app_icon_png_[];
-extern const unsigned int bb_app_icon_png_size_;
+#ifdef BB_APP_ICON
+extern const unsigned char bb_app_icon_data_[];
+extern const unsigned int bb_app_icon_size_;
 inline void bb_apply_app_icon_(SDL_Window *window) {
   if (!window) return;
   int w = 0, h = 0, n = 0;
-  unsigned char *px = stbi_load_from_memory(bb_app_icon_png_, (int)bb_app_icon_png_size_, &w, &h, &n, 4);
+  unsigned char *px = stbi_load_from_memory(bb_app_icon_data_, (int)bb_app_icon_size_, &w, &h, &n, 4);
   if (!px) return;
   if (SDL_Surface *s = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, px, w * 4)) {
     SDL_SetWindowIcon(window, s);
