@@ -16,6 +16,7 @@
 
 import { decodeFile, encodeFile } from '../../core/encoding.js';
 import { icons } from './icons.js';
+import { formatKey } from '../../core/keybindings.js';
 
 const RECENT_MAX = 10; // wie im Original
 const blitzFilters = (t) => [
@@ -189,6 +190,15 @@ function commandsOf(ctx) {
 		{ id: 'file.nextTab', title: 'file.nextTab', enabledWhen: 'documents.multiple', run: () => ops().cycle(1) },
 		{ id: 'file.prevTab', title: 'file.prevTab', enabledWhen: 'documents.multiple', run: () => ops().cycle(-1) },
 		{ id: 'file.openRecent', title: 'file.openRecent', enabledWhen: 'files.available', run: (path) => ops().openPath(path) },
+		// Ins Fenster gezogene Dateien (Shell); je nach Endung Datei, Projekt oder Paket
+		{
+			id: 'file.openPaths',
+			title: 'file.open',
+			enabledWhen: 'files.available',
+			run: async (paths) => {
+				for (const p of paths || []) await ops().openPath(p);
+			}
+		},
 		{ id: 'file.exit', title: 'file.exit', run: () => ops().exit() }
 	];
 }
@@ -235,6 +245,11 @@ export function createFileOps(ctx) {
 		// Eine Projektdatei öffnet das Projekt (Erweiterung "projects"), nicht einen Texteditor
 		if (/.bltzprj$/i.test(String(p)) && ctx.commands && ctx.commands.has('project.openPath')) {
 			await ctx.commands.execute('project.openPath', p);
+			return null;
+		}
+		// Ein Community-Paket wird installiert (Erweiterung "packages"), nicht als Text geöffnet
+		if (/\.bltzpkg$/i.test(String(p)) && ctx.commands && ctx.commands.has('packages.installPath')) {
+			await ctx.commands.execute('packages.installPath', p);
 			return null;
 		}
 		let path;
@@ -441,7 +456,7 @@ export function createFileOps(ctx) {
 // ---------------------------------------------------------------------------
 
 function mountWelcome(el, ctx) {
-	const keyOf = (id) => ctx.keybindings.keyFor(id) || '';
+	const keyOf = (id) => formatKey(ctx.keybindings.keyFor(id) || '', ctx.i18n.t);
 	el.className += ' welcome';
 	const title = document.createElement('div');
 	title.className = 'welcome-title';

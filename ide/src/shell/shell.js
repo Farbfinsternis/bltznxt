@@ -13,7 +13,7 @@
 //   Kontext  'dialog.open'
 
 import { h, iconNode, batch } from './dom.js';
-import { keyFromEvent } from '../core/keybindings.js';
+import { keyFromEvent, formatKey } from '../core/keybindings.js';
 import { createMenubar } from './menubar.js';
 import { createDialogs } from './dialogs.js';
 
@@ -126,7 +126,7 @@ export function createShell({ root, app }) {
 				h('button', {
 					class: 'toolbar-button',
 					type: 'button',
-					title: t.key ? `${title} (${t.key})` : title,
+					title: t.key ? `${title} (${formatKey(t.key, i18n.t)})` : title,
 					'aria-label': title,
 					'data-command': t.command,
 					disabled: !commands.isEnabled(t.command),
@@ -351,6 +351,23 @@ export function createShell({ root, app }) {
 	}
 	window.addEventListener('keydown', onKeyDown, true);
 
+	// ---- Dateien ins Fenster ziehen ----------------------------------------------------------
+	// Was damit geschieht (Datei öffnen, Projekt öffnen, Paket installieren), entscheidet der
+	// Befehl "file.openPaths" einer Erweiterung; ohne ihn nimmt das Fenster nichts an.
+	function onDragOver(ev) {
+		if (!commands.has('file.openPaths') || !ev.dataTransfer || ![...ev.dataTransfer.types].includes('Files')) return;
+		ev.preventDefault();
+		ev.dataTransfer.dropEffect = 'copy';
+	}
+	function onDrop(ev) {
+		if (!commands.has('file.openPaths') || !ev.dataTransfer || !ev.dataTransfer.files.length) return;
+		ev.preventDefault();
+		const paths = [...ev.dataTransfer.files].map((f) => app.platform.pathForFile(f)).filter(Boolean);
+		if (paths.length) app.run('file.openPaths', paths);
+	}
+	window.addEventListener('dragover', onDragOver);
+	window.addEventListener('drop', onDrop);
+
 	// Ein Reiter des unteren Panels nach vorn holen (etwa "Output" bei einem Fehler)
 	app.services.provide('panel', {
 		show(id) {
@@ -372,6 +389,8 @@ export function createShell({ root, app }) {
 		},
 		destroy() {
 			window.removeEventListener('keydown', onKeyDown, true);
+			window.removeEventListener('dragover', onDragOver);
+			window.removeEventListener('drop', onDrop);
 			for (const off of offs) off();
 			for (const entry of mounted.values()) {
 				try { if (typeof entry.dispose === 'function') entry.dispose(); } catch (err) { console.error(err); }

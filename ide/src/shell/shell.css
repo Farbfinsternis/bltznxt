@@ -926,3 +926,33 @@ select.settings-input {
 	font-size: 12px;
 	color: var(--fg-dim);
 }
+
+/* Installierte Pakete (P11) */
+.settings-package {
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	padding: 8px 10px;
+	margin: 8px 0;
+}
+
+.settings-package-head {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+}
+
+.settings-package-name {
+	font-weight: 600;
+}
+
+.settings-package-remove {
+	margin-left: auto;
+}
+
+.settings-package-line {
+	margin-top: 4px;
+}
+
+.settings-package .settings-problem {
+	color: var(--danger);
+}

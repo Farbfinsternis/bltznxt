@@ -733,7 +733,8 @@ async function scenarioBuild() {
 			const panel = document.querySelector('.panel-body').getBoundingClientRect();
 			return last.bottom <= panel.bottom + 1 && last.top >= panel.top;
 		})()`));
-	check('Neben der Quelle bleibt nichts liegen', !fs.existsSync(path.join(dir, 'hallo.exe')) && fs.readdirSync(dir).filter((n) => !n.endsWith('.json') && n !== 'themes').sort().join() === 'hallo.bb,kaputt.bb,lang.bb', fs.readdirSync(dir).sort().join());
+	// Der Testordner ist zugleich der Benutzerordner: themes/ und packages/ gehören der IDE
+	check('Neben der Quelle bleibt nichts liegen', !fs.existsSync(path.join(dir, 'hallo.exe')) && fs.readdirSync(dir).filter((n) => !n.endsWith('.json') && n !== 'themes' && n !== 'packages').sort().join() === 'hallo.bb,kaputt.bb,lang.bb', fs.readdirSync(dir).sort().join());
 	check('F6 ist jetzt frei (es gibt etwas Gebautes)', await js(win, `window.__ide.app.commands.isEnabled('program.rerun')`));
 
 	// --- F7 auf einer Datei mit Fehler: Marker, Cursor, Dialog, Ausgabe ----------------------------------
@@ -1133,6 +1134,128 @@ async function scenarioLanguage() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// Community-Pakete (P11): Installieren per "Öffnen mit..." und per Ziehen (Befehl
+// file.openPaths), Rückfrage mit Inhalt, Sprache und Theme verwenden, Verwalten,
+// Entfernen, Übersetzungsvorlage und Theme als Paket exportieren.
+async function scenarioPackages() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const downloads = path.join(dir, 'downloads');
+	fs.mkdirSync(downloads);
+	const esFile = path.join(downloads, 'espanol.bltzpkg');
+	fs.writeFileSync(esFile, JSON.stringify({
+		bltzpkg: 1, id: 'es-latam', name: 'Español (LatAm)', version: '1.0.0', author: 'Joao', license: 'CC-BY-4.0',
+		languages: [{ code: 'es', name: 'Español', messages: { 'menu.file': 'Archivo', 'menu.edit': 'Editar', 'file.new': 'Nuevo', 'file.save': '', 'file.error.read': 'Error al leer "{archivo}"' } }]
+	}));
+	const themeFile = path.join(downloads, 'mar.bltzpkg');
+	fs.writeFileSync(themeFile, JSON.stringify({
+		bltzpkg: 1, id: 'theme-mar', name: 'Mar', version: '2.0.0', author: 'Ana',
+		themes: [{ id: 'mar', label: 'Mar', dark: true, editor: { background: '#003366', default: '#eeeeee', identifier: '#ffffff', keyword: '#66ccff', comment: '#88aa88', string: '#ffcc66', number: '#ff99cc' } }]
+	}));
+	hostService.setLaunchArgs(['electron', 'app', esFile], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('Pakete: IDE gestartet', started);
+	if (!started) return win.destroy();
+	const dialogText = () => js(win, `document.querySelector('.dialog-text')?.textContent ?? ''`);
+	const menus = () => js(win, `[...document.querySelectorAll('.menu-title')].map((b) => b.textContent).join(',')`);
+
+	// "Öffnen mit...": die IDE startet mit dem Paket und fragt nach
+	check('Pakete: Paket von der Kommandozeile führt zur Rückfrage', await waitFor(win, `document.querySelector('.dialog-button[data-id="install"]') !== null`, 8000));
+	const confirm = await dialogText();
+	check('Pakete: Rückfrage zeigt Name, Version, Autor, Lizenz, Sprache mit Vollständigkeit und Hinweis',
+		confirm.includes('Español (LatAm) 1.0.0 by Joao') && confirm.includes('Licence: CC-BY-4.0') &&
+		/Language: Español \(\d+ %\)/.test(confirm) && confirm.includes('wrong placeholders'), confirm);
+	await clickDialog(win, 'install');
+	check('Pakete: nach dem Installieren Angebot, die Sprache zu verwenden',
+		await waitFor(win, `document.querySelector('.dialog-button[data-id="language"]') !== null`, 5000));
+	await clickDialog(win, 'language');
+	await sleep(300);
+	check('Pakete: Sprache aus dem Paket wirkt (fehlende Texte englisch)', (await menus()).startsWith('Archivo,Editar,'), await menus());
+	check('Pakete: Datei liegt unverändert im Paketordner', fs.readFileSync(path.join(dir, 'packages', 'es-latam.bltzpkg'), 'utf8') === fs.readFileSync(esFile, 'utf8'));
+	await js(win, `window.__ide.app.settings.set('workbench.language', 'en'); 0`);
+	await sleep(200);
+
+	// Ziehen ins Fenster: dieselbe Route über file.openPaths
+	await js(win, `void window.__ide.app.run('file.openPaths', [${JSON.stringify(themeFile)}]); 0`);
+	check('Pakete: gezogenes Theme-Paket führt zur Rückfrage', await waitFor(win, `document.querySelector('.dialog-button[data-id="install"]') !== null`, 5000));
+	check('Pakete: Rückfrage nennt das Theme', (await dialogText()).includes('Theme: Mar'), await dialogText());
+	await clickDialog(win, 'install');
+	await waitFor(win, `document.querySelector('.dialog-button[data-id="theme"]') !== null`, 5000);
+	await clickDialog(win, 'theme');
+	await sleep(300);
+	check('Pakete: Theme aus dem Paket verwendet',
+		await js(win, `window.__ide.app.settings.get('workbench.theme')`) === 'mar' &&
+		await js(win, `window.__ide.app.services.get('themes').packageOf('mar')`) === 'theme-mar');
+
+	// Verwalten auf der Einstellungsseite
+	await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+	await waitFor(win, `document.querySelectorAll('.settings-package').length === 2`, 5000);
+	const listed = await js(win, `[...document.querySelectorAll('.settings-package')].map((p) => p.dataset.package + ':' + p.querySelector('.settings-package-name').textContent).join('|')`);
+	check('Pakete: Einstellungsseite listet beide Pakete', listed === 'es-latam:Español (LatAm)|theme-mar:Mar', listed);
+	check('Pakete: Sprache mit fehlenden Texten und Warnung angezeigt',
+		await js(win, `(() => { const p = document.querySelector('[data-package="es-latam"]'); return /Español \\(\\d+ %\\)/.test(p.textContent) && p.textContent.includes('texts not translated') && p.querySelector('.settings-problem') !== null; })()`));
+	check('Pakete: kein "null" im Abschnitt', !(await js(win, `document.querySelector('[data-section="packages"]').textContent`)).includes('null'));
+	check('Pakete: Theme-Hinweis nennt das Paket', (await js(win, `document.querySelector('.settings-note').textContent`)).includes('From the package "Mar"'));
+	const choices = await js(win, `[...document.querySelectorAll('select[data-setting="workbench.language"] option')].map((o) => o.value + '=' + o.textContent).join('|')`);
+	check('Pakete: Sprachauswahl enthält die Sprache aus dem Paket', choices === 'auto=System language|en=English|de=Deutsch|es=Español', choices);
+
+	// Entfernen: das gewählte Theme fällt auf die Vorgabe zurück
+	await js(win, `document.querySelector('[data-package="theme-mar"] .settings-package-remove').click()`);
+	await waitFor(win, `document.querySelector('.dialog-button[data-id="yes"]') !== null`, 3000);
+	await clickDialog(win, 'yes');
+	check('Pakete: entfernt, Datei weg, Theme zurück auf die Vorgabe',
+		await waitFor(win, `document.querySelectorAll('.settings-package').length === 1 && window.__ide.app.settings.get('workbench.theme') === 'blitz-classic'`, 5000) &&
+		!fs.existsSync(path.join(dir, 'packages', 'theme-mar.bltzpkg')));
+
+	// Übersetzungsvorlage: vorhandene Übersetzung kommt mit, Englisch steht in "source"
+	const tplFile = path.join(downloads, 'vorlage.bltzpkg');
+	dialogStub.saveAnswers.push(tplFile);
+	await js(win, `document.querySelector('[data-action="packages.exportTemplate"]').click()`);
+	await waitFor(win, `document.querySelector('.dialog-input[data-field="code"]') !== null`, 3000);
+	await js(win, `(() => { const set = (id, v) => { document.querySelector('.dialog-input[data-field="' + id + '"]').value = v; }; set('code', 'es'); set('name', 'Español'); set('author', 'Joao'); return 0; })()`);
+	await clickDialog(win, 'ok');
+	await waitFor(win, `true`, 100);
+	let tpl = null;
+	for (let i = 0; i < 40 && !tpl; i++) {
+		await sleep(100);
+		try { tpl = JSON.parse(fs.readFileSync(tplFile, 'utf8')); } catch { /* noch nicht da */ }
+	}
+	const lang = tpl && tpl.languages && tpl.languages[0];
+	check('Pakete: Vorlage mit allen Schlüsseln, Übersetzung übernommen, Rest leer, Englisch in source',
+		Boolean(lang) && tpl.bltzpkg === 1 && tpl.author === 'Joao' && lang.code === 'es' && lang.messages['menu.file'] === 'Archivo' &&
+		lang.messages['file.save'] === '' && lang.source['file.save'] === 'Save' && Object.keys(lang.source).length > 300,
+		lang ? `${Object.keys(lang.source).length} Schlüssel` : 'keine Datei');
+
+	// Theme als Paket exportieren
+	const outFile = path.join(downloads, 'classic.bltzpkg');
+	dialogStub.saveAnswers.push(outFile);
+	await js(win, `document.querySelector('[data-action="packages.exportTheme"]').click()`);
+	await waitFor(win, `document.querySelector('.dialog-input[data-field="author"]') !== null`, 3000);
+	check('Pakete: Autor aus der Vorlage gemerkt', await js(win, `document.querySelector('.dialog-input[data-field="author"]').value`) === 'Joao');
+	await js(win, `document.querySelector('.dialog-input[data-field="license"]').value = 'CC0-1.0'; 0`);
+	await clickDialog(win, 'ok');
+	let out = null;
+	for (let i = 0; i < 40 && !out; i++) {
+		await sleep(100);
+		try { out = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { /* noch nicht da */ }
+	}
+	check('Pakete: Theme als Paket mit Autor, Version, Lizenz und ausgeschriebenem Namen',
+		Boolean(out) && out.author === 'Joao' && out.version === '1.0.0' && out.license === 'CC0-1.0' &&
+		out.themes.length === 1 && out.themes[0].id === 'blitz-classic' && out.themes[0].label === 'Blitz3D Classic', JSON.stringify(out).slice(0, 200));
+
+	// Deutsch: Kürzel übersetzt
+	await js(win, `window.__ide.app.settings.set('workbench.language', 'de'); 0`);
+	await sleep(200);
+	await js(win, `document.querySelector('.menu-title[data-menu="file"]').click()`);
+	const keyNew = await js(win, `document.querySelector('.menu-item[data-command="file.new"] .menu-key').textContent`);
+	await js(win, `document.body.click()`);
+	check('Pakete: auf Deutsch zeigt das Menü "Strg+N"', keyNew === 'Strg+N', keyNew);
+
+	check('Pakete: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -1171,6 +1294,7 @@ app.whenReady().then(async () => {
 		Sidebar: scenarioSidebar,
 		Project: scenarioProject,
 		Language: scenarioLanguage,
+		Packages: scenarioPackages,
 		CorruptSettings: scenarioCorruptSettings
 	};
 	try {

@@ -27,13 +27,16 @@ import toolchain from '../../src/extensions/toolchain/index.js';
 // editor und workbench laden Monaco bzw. package.json: ihre Texte liegen deshalb in messages.js
 import editorMessages from '../../src/extensions/editor/messages.js';
 import workbenchMessages from '../../src/extensions/workbench/messages.js';
+import packagesMessages from '../../src/extensions/packages/messages.js';
+import { PACKAGE_PROBLEM_MESSAGES } from '../../src/core/packages.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(here, '..', '..', 'src');
 
 const tables = [
 	buildRun.messages, explorer.messages, files.messages, outline.messages, projects.messages,
-	settingsPage.messages, themes.messages, toolchain.messages, editorMessages, workbenchMessages
+	settingsPage.messages, themes.messages, toolchain.messages, editorMessages, workbenchMessages,
+	packagesMessages, { en: PACKAGE_PROBLEM_MESSAGES }
 ];
 /** @type {Record<string, string>} */
 const en = Object.assign({}, ...tables.map((m) => m.en));
@@ -88,7 +91,8 @@ test('i18n-de: zusammengesetzte Schlüssel (Farben, Gruppen, Abschnitte, Bauarte
 		...['general', 'output', 'version', 'program', 'steam'].map((s) => `project.section.${s}`),
 		...['run', 'check', 'publish'].map((m) => `build.start.${m}`),
 		...['funcs', 'types', 'labels'].map((n) => `outline.${n}`),
-		...['auto', 'en', 'de'].map((l) => `setting.workbench.language.${l}`)
+		'setting.workbench.language.auto', 'language.name',
+		...['Ctrl', 'Shift', 'Alt', 'Meta', 'Escape'].map((k) => `key.${k}`)
 	];
 	assert.ok(PROJECT_FIELDS.length > 0);
 	assert.deepEqual(keys.filter((k) => !(k in en) || !(k in de)), []);

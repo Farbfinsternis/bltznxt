@@ -7,10 +7,14 @@
 // eigenes Theme mit der id eines mitgelieferten ersetzt dieses.
 // Ausgewählt wird über die Einstellung `workbench.theme`.
 //
+// Vorrang bei gleicher id: mitgeliefert < aus einem Paket < eigene Datei.
+//
 // Dienst "themes":
 //   all()                     gültige Themes, je id das zuletzt beigetragene
 //   current()                 das gewählte Theme
 //   isUser(id)                stammt aus einer eigenen Datei?
+//   packageOf(id)             id des Pakets, aus dem das Theme kommt, oder null
+//   setPackageThemes(list)    Themes aus installierten Paketen (Erweiterung "packages")
 //   problems                  Meldungen zu unbrauchbaren Dateien
 //   save(theme)               als eigene Datei <id>.json schreiben
 //   remove(id)                eigene Datei löschen
@@ -119,7 +123,11 @@ export default {
 		/** @type {Set<string>} ids aus eigenen Dateien */
 		let userIds = new Set();
 		let problems = [];
+		// Reihenfolge der Beiträge = Vorrang: erst Paket-Themes, dann eigene Dateien
+		const packageHandle = ctx.contributions.contribute('themes', []);
 		const handle = ctx.contributions.contribute('themes', []);
+		/** @type {Map<string, string>} Theme-id -> Paket-id */
+		let packageIds = new Map();
 
 		// ---- Ablage: Dateien mit Backend, kleiner Speicher ohne ----------------------
 		const repo = platform.hasBackend
@@ -287,6 +295,12 @@ export default {
 			all,
 			current: () => resolveTheme(all(), ctx.settings.get('workbench.theme')),
 			isUser: (id) => userIds.has(id),
+			packageOf: (id) => (userIds.has(id) ? null : packageIds.get(id) ?? null),
+			/** @param {Array<{ theme: any, packageId: string }>} list */
+			setPackageThemes(list) {
+				packageIds = new Map(list.map((e) => [e.theme.id, e.packageId]));
+				packageHandle.update(list.map((e) => ({ ...e.theme, origin: 'package', package: e.packageId })));
+			},
 			get problems() {
 				return [...problems];
 			},

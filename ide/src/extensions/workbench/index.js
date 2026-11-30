@@ -13,8 +13,20 @@ import { resolveTheme, validateTheme, completeUi } from '../../core/themes.js';
 import { pickLanguage } from '../../core/i18n.js';
 import messages from './messages.js';
 
-/** Sprachen der Oberfläche; "auto" folgt dem System. */
-export const LANGUAGES = ['auto', 'en', 'de'];
+/**
+ * Auswahl für workbench.language: "auto" (folgt dem System) und jede Sprache,
+ * für die es eine Tabelle gibt — eingebaut oder aus einem Paket. Angezeigt
+ * wird der Name aus der Tabelle der Sprache selbst ("language.name").
+ */
+function languageChoices(i18n, current) {
+	const codes = i18n.languages().sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
+	// Eine gewählte Sprache, deren Paket fehlt, bleibt sichtbar statt still zu verschwinden
+	if (current && current !== 'auto' && !codes.includes(current)) codes.push(current);
+	return [
+		{ value: 'auto', label: i18n.t('setting.workbench.language.auto') },
+		...codes.map((code) => ({ value: code, label: i18n.table(code)['language.name'] || code }))
+	];
+}
 
 export default {
 	id: 'workbench',
@@ -40,7 +52,9 @@ export default {
 			},
 			'workbench.language': {
 				type: 'string',
-				enum: LANGUAGES,
+				// keine feste Liste (enum): Sprachen kommen auch aus Paketen, und eine
+				// gespeicherte Sprache darf vor ihrem Paket geladen werden
+				choices: () => languageChoices(ctx.i18n, ctx.settings.get('workbench.language')),
 				default: 'auto',
 				description: 'setting.workbench.language'
 			}

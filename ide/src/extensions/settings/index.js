@@ -36,6 +36,7 @@ export default {
 			'settings.theme.delete': 'Delete',
 			'settings.theme.dark': 'Dark theme (light or dark menus, panels and scroll bars)',
 			'settings.theme.builtin': 'Built-in theme. Changing a colour creates your own copy, the original stays as it is.',
+			'settings.theme.package': 'From the package "{name}". Changing a colour creates your own copy, the package stays as it is.',
 			'settings.theme.user': 'Your theme, stored as {file} in the themes folder.',
 			'settings.theme.problems': 'These theme files could not be used:',
 			'settings.theme.copyName': '{name} (copy)',
@@ -279,6 +280,7 @@ function mountPage(root, ctx) {
 		el('div', { class: 'settings-row settings-buttons' },
 			el('button', { class: 'settings-button', type: 'button', text: t('themes.import'), onclick: () => ctx.commands.execute('themes.import'), 'data-action': 'themes.import' }),
 			el('button', { class: 'settings-button', type: 'button', text: t('themes.export'), onclick: () => ctx.commands.execute('themes.export'), 'data-action': 'themes.export' }),
+			ctx.commands.has('packages.exportTheme') && el('button', { class: 'settings-button', type: 'button', text: t('packages.exportTheme'), onclick: () => ctx.commands.execute('packages.exportTheme'), 'data-action': 'packages.exportTheme' }),
 			el('button', { class: 'settings-button', type: 'button', text: t('themes.openFolder'), onclick: () => ctx.commands.execute('themes.openFolder'), 'data-action': 'themes.openFolder' }),
 			el('button', { class: 'settings-button', type: 'button', text: t('settings.theme.importPrefs'), onclick: () => runPrefsImport(), 'data-action': 'importPrefs' })
 		),
@@ -338,7 +340,11 @@ function mountPage(root, ctx) {
 		renameBtn.disabled = !user;
 		deleteBtn.disabled = !user;
 		darkBox.checked = theme.dark !== false;
-		note.textContent = user ? t('settings.theme.user', { file: theme.file || `${theme.id}.json` }) : t('settings.theme.builtin');
+		const fromPackage = !user && typeof themes.packageOf === 'function' ? themes.packageOf(theme.id) : null;
+		const packageName = fromPackage && ctx.services.tryGet('packages')?.list().find((e) => e.pkg.id === fromPackage)?.pkg.name;
+		note.textContent = user
+			? t('settings.theme.user', { file: theme.file || `${theme.id}.json` })
+			: fromPackage ? t('settings.theme.package', { name: packageName || fromPackage }) : t('settings.theme.builtin');
 		const problems = themes.problems;
 		problemsBox.hidden = problems.length === 0;
 		problemsBox.replaceChildren(
@@ -369,6 +375,65 @@ function mountPage(root, ctx) {
 	let disposePreview = null;
 	let disposed = false;
 
+	// ======================================================= Pakete ========
+	// Nur wenn die Erweiterung "packages" da ist (PLAN.md, P11)
+	const packagesSection = el('section', { class: 'settings-section', 'data-section': 'packages' });
+	const packagesSvc = () => ctx.services.tryGet('packages');
+	const packageAction = (key, command) =>
+		el('button', { class: 'settings-button', type: 'button', text: t(key), 'data-action': command, onclick: () => ctx.commands.execute(command) });
+
+	function renderPackages() {
+		const svc = packagesSvc();
+		packagesSection.hidden = !svc;
+		if (!svc) return;
+		const list = svc.list();
+		const items = list.map(({ pkg, languages, warnings }) =>
+			el('div', { class: 'settings-package', 'data-package': pkg.id },
+				el('div', { class: 'settings-package-head' },
+					el('span', { class: 'settings-package-name', text: pkg.name }),
+					el('span', { class: 'settings-key', text: t('packages.item.by', { version: pkg.version, author: pkg.author }) }),
+					el('button', {
+						class: 'settings-button settings-package-remove',
+						type: 'button',
+						text: t('packages.remove'),
+						'data-action': 'packages.remove',
+						onclick: () => svc.remove(pkg.id)
+					})),
+				pkg.description && el('div', { class: 'settings-note', text: pkg.description }),
+				(pkg.license || pkg.homepage) && el('div', { class: 'settings-key', text: [pkg.license && t('packages.item.license', { license: pkg.license }), pkg.homepage].filter(Boolean).join(' · ') }),
+				...pkg.themes.map((th) => el('div', { class: 'settings-package-line', text: `${t('packages.kind.theme')}: ${th.label}` })),
+				...languages.map((l) => el('div', { class: 'settings-package-line', 'data-language': l.code },
+					`${t('packages.kind.language')}: ${t('packages.language.percent', { name: l.name, percent: l.percent })}`,
+					l.missing.length ? el('span', { class: 'settings-key', text: ` — ${t('packages.item.missing', { count: l.missing.length })}` }) : null)),
+				...warnings.map((w) => el('div', { class: 'settings-problem', text: w }))
+			));
+		const problemsNow = svc.problems;
+		packagesSection.replaceChildren(
+			el('h2', { class: 'settings-heading', text: t('packages.section') }),
+			el('p', { class: 'settings-note', text: ctx.platform.hasBackend ? t('packages.section.text') : t('packages.noBackend') }),
+			el('div', { class: 'settings-row settings-buttons' },
+				packageAction('packages.install', 'packages.install'),
+				packageAction('packages.openFolder', 'packages.openFolder'),
+				packageAction('packages.exportTemplate', 'packages.exportTemplate')),
+			...(items.length ? items : [el('p', { class: 'settings-note settings-packages-none', text: t('packages.none') })]),
+			// replaceChildren schreibt null als Text: Meldungen nur, wenn es welche gibt
+			...(problemsNow.length ? [el('div', { class: 'settings-problems' },
+				el('div', { text: t('packages.problems') }),
+				...problemsNow.map((p) => el('div', { class: 'settings-problem', text: p })))] : [])
+		);
+	}
+	ctx.services.waitFor('packages').then((svc) => {
+		if (disposed) return;
+		offs.push(svc.onDidChange(() => {
+			renderPackages();
+			// Neue Sprachen erscheinen in der Sprachauswahl, neue Themes in der Theme-Auswahl
+			renderGeneric();
+			updateTheme();
+		}));
+		renderPackages();
+		renderGeneric();
+	});
+
 	// ================================================ übrige Einstellungen ==
 	const generic = el('div', { class: 'settings-generic' });
 	/** @type {Map<string, { input: HTMLElement, reset: HTMLButtonElement, def: any }>} */
@@ -378,7 +443,13 @@ function mountPage(root, ctx) {
 		const def = settings.describe(key) || {};
 		const value = settings.get(key);
 		let input;
-		if (Array.isArray(def.enum)) {
+		if (typeof def.choices === 'function') {
+			// Auswahl, die sich ändern kann (etwa Sprachen aus Paketen): [{ value, label }]
+			const choices = def.choices();
+			input = el('select', { class: 'settings-input' }, ...choices.map((c) => el('option', { value: String(c.value), text: c.label })));
+			input.value = String(value);
+			input.addEventListener('change', () => settings.set(key, input.value));
+		} else if (Array.isArray(def.enum)) {
 			// Anzeige je Wert aus "setting.<key>.<wert>", sonst der Wert selbst
 			const optionText = (v) => {
 				const k = `setting.${key}.${v}`;
@@ -440,7 +511,8 @@ function mountPage(root, ctx) {
 		const isDefault = JSON.stringify(value) === JSON.stringify(c.def.default);
 		c.reset.hidden = isDefault;
 		const k = `setting.${key}.${c.def.default}`;
-		const shown = Array.isArray(c.def.enum) && t(k) !== k ? t(k) : JSON.stringify(c.def.default);
+		const choice = typeof c.def.choices === 'function' ? c.def.choices().find((x) => x.value === c.def.default) : null;
+		const shown = choice ? choice.label : Array.isArray(c.def.enum) && t(k) !== k ? t(k) : JSON.stringify(c.def.default);
 		c.reset.title = t('settings.resetValue', { value: shown });
 	}
 
@@ -453,6 +525,7 @@ function mountPage(root, ctx) {
 				...g.keys.map(controlFor))));
 		nav.replaceChildren(
 			navLink('theme', t('settings.nav.theme')),
+			...(packagesSvc() ? [navLink('packages', t('packages.section'))] : []),
 			...groups.map((g) => navLink(g.group, generic.querySelector(`[data-section="${g.group}"] h2`).textContent))
 		);
 	}
@@ -475,7 +548,8 @@ function mountPage(root, ctx) {
 	}));
 	offs.push(() => clearTimeout(schemaTimer));
 
-	body.append(themeSection, generic);
+	body.append(themeSection, packagesSection, generic);
+	renderPackages();
 	updateTheme();
 	renderGeneric();
 

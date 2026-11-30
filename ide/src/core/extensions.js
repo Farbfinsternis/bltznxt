@@ -140,7 +140,12 @@ export function createExtensionHost(deps) {
 			},
 			i18n: {
 				t: i18n.t,
-				add: (messages) => track(i18n.add(messages)),
+				// Abmeldefunktion zurück; beim Abschalten der Erweiterung meldet sie sich ohnehin ab
+				add: (messages) => {
+					const dispose = i18n.add(messages);
+					track(dispose);
+					return dispose;
+				},
 				setLanguage: i18n.setLanguage,
 				get language() { return i18n.language; },
 				languages: i18n.languages,

@@ -26,7 +26,8 @@ const services = {
 	window: require('./services/window'),
 	build: require('./services/build'),
 	shell: require('./services/shell'),
-	themes: require('./services/themes')
+	themes: require('./services/themes'),
+	packages: require('./services/packages')
 };
 
 /** Dienste, die nach dem Start weitere aufnehmen wollen (Erweiterungen im Main-Prozess, später). */

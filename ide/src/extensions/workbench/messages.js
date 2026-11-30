@@ -29,9 +29,15 @@ export default {
 		'setting.workbench.showToolbars': 'Show the toolbar and the status bar.',
 		'setting.workbench.theme': 'Color theme (id of a theme contributed by an extension).',
 		'setting.workbench.language': 'Language of the user interface.',
-		// Sprachnamen stehen in jeder Tabelle in ihrer eigenen Sprache
 		'setting.workbench.language.auto': 'System language',
-		'setting.workbench.language.en': 'English',
-		'setting.workbench.language.de': 'Deutsch'
+		// Name dieser Sprache in ihr selbst — jede Tabelle trägt ihn, die Sprachauswahl zeigt ihn
+		'language.name': 'English',
+
+		// Tasten in der Anzeige von Kürzeln (Menü, Symbolleiste); gedrückt wird, was die Tastatur sagt
+		'key.Ctrl': 'Ctrl',
+		'key.Shift': 'Shift',
+		'key.Alt': 'Alt',
+		'key.Meta': 'Meta',
+		'key.Escape': 'Escape'
 	}
 };

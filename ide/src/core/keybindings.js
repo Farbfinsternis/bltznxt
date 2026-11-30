@@ -64,6 +64,24 @@ function normalizeName(name) {
 }
 
 /**
+ * Ein Kürzel für die Anzeige: die Namen der Zusatztasten aus der Texttabelle
+ * ("key.Ctrl" -> "Strg"), die Taste selbst bleibt. "Ctrl+Shift+S" -> "Strg+Umschalt+S".
+ * @param {string} key  normalisiert (normalizeKey)
+ * @param {(key: string) => string} t
+ */
+export function formatKey(key, t) {
+	if (!key) return '';
+	const parts = key === '+' ? ['+'] : key.endsWith('++') ? [...key.slice(0, -2).split('+'), '+'] : key.split('+');
+	return parts
+		.map((p) => {
+			const k = 'key.' + p;
+			const text = t(k);
+			return text === k ? p : text;
+		})
+		.join('+');
+}
+
+/**
  * "ctrl+shift+s" -> "Ctrl+Shift+S"
  * @param {string} spec
  */

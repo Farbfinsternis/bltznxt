@@ -7,6 +7,7 @@
 
 import { h } from './dom.js';
 import { buildMenus } from '../core/menus.js';
+import { formatKey } from '../core/keybindings.js';
 
 /**
  * @param {{ bar: HTMLElement, layer: HTMLElement, app: ReturnType<typeof import('../app.js').createApp> }} deps
@@ -66,7 +67,7 @@ export function createMenubar({ bar, layer, app }) {
 			},
 				h('span', { class: 'menu-check', text: item.checked ? '✓' : '' }),
 				h('span', { class: 'menu-label', text: item.title }),
-				h('span', { class: 'menu-key', text: item.key || '' })
+				h('span', { class: 'menu-key', text: formatKey(item.key, app.i18n.t) })
 			);
 			list.append(el);
 		}

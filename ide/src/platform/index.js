@@ -45,6 +45,20 @@ export function on(name, fn) {
 	return bridge && typeof bridge.on === 'function' ? bridge.on(name, fn) : () => {};
 }
 
+/**
+ * Pfad einer ins Fenster gezogenen Datei, oder null (ohne Backend, oder keine echte Datei).
+ * @param {File} file
+ * @returns {string | null}
+ */
+export function pathForFile(file) {
+	if (!bridge || typeof bridge.pathForFile !== 'function') return null;
+	try {
+		return bridge.pathForFile(file) || null;
+	} catch {
+		return null;
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Ohne Backend (reiner Browser via `npm run vite`) läuft die IDE weiter:
 // kleine Dateien liegen dann im localStorage, der Rest fehlt.
@@ -88,4 +102,4 @@ export const store = {
 	}
 };
 
-export default { hasBackend, invoke, on, store };
+export default { hasBackend, invoke, on, store, pathForFile };

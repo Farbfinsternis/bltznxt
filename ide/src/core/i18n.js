@@ -35,10 +35,13 @@ export function messageFormatter(table) {
  * @param {string} [fallback]
  */
 export function pickLanguage(preferred, available, fallback = 'en') {
-	const have = new Set(available);
+	// Vergleich ohne Groß-/Kleinschreibung, zurück kommt der Code, wie die Tabelle ihn nennt
+	const have = new Map(available.map((code) => [String(code).toLowerCase().replace(/_/g, '-'), code]));
 	for (const tag of preferred || []) {
-		const lang = String(tag).toLowerCase().split(/[-_]/)[0];
-		if (have.has(lang)) return lang;
+		const full = String(tag).toLowerCase().replace(/_/g, '-');
+		if (have.has(full)) return have.get(full); // "pt-br" genau
+		const primary = full.split('-')[0];
+		if (have.has(primary)) return have.get(primary); // sonst "pt"
 	}
 	return fallback;
 }

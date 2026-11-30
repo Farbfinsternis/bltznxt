@@ -527,6 +527,42 @@ muss man dann selbst über die Schalter von `blitzcc` setzen, Steam gibt es nich
   überschrieben schnelle Änderungen einander), und die vordere Datei wird beim Wechsel sofort
   gemerkt, nicht erst im verzögerten Speichern der Reiter. Offen: Linux-Build von `-icon` ungeprüft.
 
+### P11 — Community-Pakete, Stufe 1 ✓ (IDE-Update, entschieden und gebaut 2026-11-30)
+Ziel: Jemand baut ein Theme oder eine Übersetzung (etwa ein Brasilianer eine spanische), bietet
+die Datei irgendwo zum Herunterladen an (Discord, Forum, GitHub), und andere installieren sie.
+Stufe 2 (Katalog/Galerie, Browser in der IDE, Updates aus dem Netz) ist ein eigenes späteres
+Update, zusammen mit dem Plugin-System.
+- **Format `.bltzpkg`** (entschieden): eine JSON-Datei, reine Daten, nie Code.
+  `{ "bltzpkg": 1, "id", "name", "version", "author", "license"?, "description"?, "homepage"?,
+  "ide"?, "themes": [ ... ], "languages": [ { "code", "name", "messages": {...}, "source"? } ] }`.
+  Ein Paket darf mehrere Themes und Sprachen tragen; es ist die Einheit für Installieren und
+  Entfernen.
+- **Installieren ohne Dateizuordnung** (entschieden): Knopf auf der Einstellungsseite, Ziehen ins
+  Fenster, „Öffnen mit...“ / Kommandozeile (die IDE erkennt `.bltzpkg` wie `.bltzprj`). Vor dem
+  Installieren eine Rückfrage mit Name, Version, Autor, Lizenz und Inhalt. Installierte Pakete
+  liegen unverändert in `<Benutzerordner>/packages/`.
+- **Vorrang der Themes**: mitgeliefert < Paket < eigene Datei. Ein Paket-Theme ist wie ein
+  mitgeliefertes schreibgeschützt; die erste Änderung legt eine eigene Kopie an.
+- **Sprachen**: die Sprachauswahl listet alle vorhandenen Tabellen (Name aus `language.name`).
+  Paket-Texte gewinnen über eingebaute derselben Sprache. Texte mit falschen Platzhaltern
+  werden verworfen (Englisch statt kaputtem Text) und gemeldet; leere gelten als unübersetzt.
+  Angezeigt wird die Vollständigkeit („Español — 94 %“).
+- **Übersetzungsvorlage**: exportiert ein Paket mit allen Schlüsseln — `source` enthält jeweils
+  den englischen Text, `messages` die vorhandene Übersetzung oder "". So geht auch das
+  Nachpflegen einer älteren Übersetzung.
+- **Theme als Paket exportieren**, mit Autor, Version und Lizenz (Formular-Dialog).
+- **Tastenkürzel** werden in der Anzeige übersetzt (Strg, Umschalt).
+- Stabilität: veröffentlichte Textschlüssel werden nicht umbenannt — sonst verlieren alle
+  Übersetzungen den Text.
+- Umgesetzt: `core/packages.js` (Format, Prüfung, Vollständigkeit, Vorlage), Dienst `packages` im
+  Main-Prozess (gemeinsame Grundlage mit `themes`: `electron/services/user-folder.js`), Erweiterung
+  `packages`, Abschnitt „Pakete“ der Einstellungsseite, Formular-Dialog (`dialogs.form`), Ziehen ins
+  Fenster (Befehl `file.openPaths`, Pfad über `webUtils` im Preload), Sprachauswahl über `choices`
+  statt `enum`, `formatKey`. Nebenbei behoben: `ctx.i18n.add` gab keine Abmeldefunktion zurück.
+  Tests: `test/unit/packages.test.js`, UI-Szenario `Packages`.
+- Offen für Stufe 2: Katalog, Galerie auf der Website, Browser in der IDE, Updates aus dem Netz;
+  eine Anleitung für Übersetzer (Website/Handbuch).
+
 ### P10 — Steam (eigenes Update, nur mit Projekt)
 Kein Teil des IDE-Updates. Laut `VISION.md` gehören Plattform-Dienste ins **Plugin-System**
 (Ersatz für Userlibs), nicht in den Kern — Steam wäre dessen erster Fall, also kommt zuerst das
