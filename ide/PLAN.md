@@ -585,7 +585,7 @@ Befund vom 30.11. jeweils dabei.
 - UI-Szenario `SettingsClose`: Reiter-× per echtem Mausklick in drei Lagen, Fenster bleibt offen;
   Gegenprobe Datei > Beenden steht mit Grund im Protokoll.
 
-#### P13 — IntelliSense: Vorschläge, die wirklich helfen (größter Brocken)
+#### P13 — IntelliSense: Vorschläge, die wirklich helfen ✓ (2026-11-30)
 - Befund: Es gibt eine Vervollständigung, sie kennt aber nur Schlüsselwörter und die Befehle aus
   `blitzcc +k` — eigene Funktionen, Types, Konstanten, Globals, Variablen und Labels nie
   („No suggestions“ bei `Mei` für `MeineFunktion`). Ob die Befehle in Electron ankommen, prüfen.
@@ -601,6 +601,19 @@ Befund vom 30.11. jeweils dabei.
     und eigene Funktionen, aktueller Parameter hervorgehoben
   - Schreibweise wie deklariert; Befehle mit Signatur als Detail
 - Monacos eigene Texte („No suggestions“) bleiben englisch — eigener Punkt, falls nötig.
+- Umgesetzt: `language-blitz/intel.js` (rein, getestet): `scanProgram` (Functions mit Parametern,
+  Vorgaben und Rückgabetyp, Types mit Feldern, Const, Global, Dim, Labels, Includes, Locals je
+  Funktion, Variablen des Hauptprogramms mit Type aus `x.Type`), `completionContext` (nichts in
+  Kommentar/Zeichenkette/Deklaration, Felder nach `\` auch über Ketten, Types, Labels),
+  `callAt` (Befehl ohne Klammern, Funktion mit Klammern, verschachtelt). In Funktionen gibt es
+  nur deren Locals und Parameter, dazu Globals — wie Blitz es sieht. `Include`-Dateien werden
+  gelesen, auch wenn sie nicht offen sind (verschachtelt, relativ zur Hauptdatei).
+- `blitzcc +k` unterscheidet jetzt Befehl und Funktion mit Rückgabe (`call`, `ret`): ein Befehl
+  am Anweisungsanfang wird ohne Klammern eingefügt, eine Funktion (`LoadImage`) mit — vorher kam
+  `LoadImage file$` auch mitten in einen Ausdruck. Optionale Parameter werden keine Tabstops.
+- Befehle kamen in Electron an; was fehlte, waren die eigenen Deklarationen.
+- Tests: `test/unit/intel.test.js`, UI-Szenario `IntelliSense` (echter Compiler, Include-Datei
+  nicht offen, Felder, Parameterhilfe).
 
 #### P14 — Sprungliste: Labels, Functions, Types, ... (zusammen mit P15)
 - Befund: Es gibt sie schon als Reiter „Übersicht“ im unteren Panel (Functions/Types/Labels wie

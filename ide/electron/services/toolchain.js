@@ -198,7 +198,7 @@ function blitzParams(sig) {
  * korrigiert (Original: Editor::addKeyword).
  *
  * @param {string} stdout
- * @returns {{ commands: Array<{name: string, signature: string, params: string[]}>, keywords: string[] }}
+ * @returns {{ commands: Array<{name: string, signature: string, params: string[], call: boolean, ret: string}>, keywords: string[] }}
  */
 function parseSymbols(stdout) {
 	const commands = [];
@@ -215,7 +215,10 @@ function parseSymbols(stdout) {
 			continue;
 		}
 		const sig = (m[2] || '').trim();
-		commands.push({ name: m[1], signature: sig, params: blitzParams(sig) });
+		// call: liefert einen Wert und wird mit Klammern aufgerufen ("LoadImage ( file$ )"),
+		// sonst ein Befehl als Anweisung ("Text x,y,s$"); ret: Typkennzeichen des Werts
+		const ret = fn ? (/^[A-Za-z_][A-Za-z0-9_]*([#$%])/.exec(line) || [])[1] || '' : '';
+		commands.push({ name: m[1], signature: sig, params: blitzParams(sig), call: Boolean(fn), ret });
 	}
 	return { commands, keywords };
 }

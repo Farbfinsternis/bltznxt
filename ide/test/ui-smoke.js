@@ -1306,6 +1306,70 @@ async function scenarioSettingsClose() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// P13: IntelliSense mit echtem Compiler — Befehle aus `blitzcc +k`, eigene
+// Deklarationen, eine Include-Datei, die nicht offen ist, Felder, Parameterhilfe.
+async function scenarioIntelliSense() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	fs.mkdirSync(path.join(dir, 'lib'));
+	fs.writeFileSync(path.join(dir, 'lib', 'vektor.bb'), 'Type Vec\r\n  Field x#, y#\r\nEnd Type\r\nFunction VecLaenge#(v.Vec)\r\n  Return Sqr(v\\x * v\\x + v\\y * v\\y)\r\nEnd Function\r\n');
+	const main = path.join(dir, 'spiel.bb');
+	fs.writeFileSync(main, 'Include "lib/vektor.bb"\r\nGlobal spieler.Vec = New Vec\r\n');
+	hostService.setLaunchArgs(['electron', 'app', main], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('IntelliSense: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.documents.active !== null && ${edApi} !== null && ${edApi}.editor.getModel() !== null`, 8000);
+	const info = await js(win, `window.__ide.app.services.get('toolchain').info`);
+	const haveCompiler = Boolean(info && info.available);
+	if (haveCompiler) await waitFor(win, `window.__ide.app.services.get('toolchain').symbols().then((s) => s.commands.length > 100)`, 15000);
+	await sleep(1200); // Includes werden gebündelt gelesen
+
+	const suggest = async (text) => {
+		await js(win, `(() => { const ed = ${edApi}.editor; const m = ed.getModel(); m.setValue('Include "lib/vektor.bb"\\nGlobal spieler.Vec = New Vec\\n' + ${JSON.stringify(text)}); ed.focus(); ed.setPosition({ lineNumber: 3, column: ${text.length + 1} }); ed.trigger('t', 'hideSuggestWidget', {}); ed.trigger('t', 'editor.action.triggerSuggest', {}); return 0; })()`);
+		await waitFor(win, `document.querySelectorAll('.suggest-widget.visible .monaco-list-row').length > 0`, 3000);
+		await sleep(200);
+		return js(win, `[...document.querySelectorAll('.suggest-widget .monaco-list-row')].map((r) => r.getAttribute('aria-label'))`);
+	};
+	if (haveCompiler) {
+		const gra = await suggest('Gra');
+		check('IntelliSense: Befehle aus blitzcc +k ("Gra" -> Graphics)', gra.includes('Graphics') && gra.includes('Graphics3D'), gra.slice(0, 6).join(','));
+		// Einfügen: Befehl am Anweisungsanfang ohne Klammern, Funktion mit Klammern
+		await suggest('Graphics3');
+		await js(win, `${edApi}.editor.trigger('t', 'acceptSelectedSuggestion', {}); 0`);
+		await sleep(200);
+		const inserted = await js(win, `${edApi}.editor.getModel().getLineContent(3)`);
+		check('IntelliSense: Befehl als Anweisung eingefügt ("Graphics3D w, h", optionale weggelassen)', inserted === 'Graphics3D w, h', inserted);
+		await suggest('img = LoadIma');
+		await js(win, `${edApi}.editor.trigger('t', 'acceptSelectedSuggestion', {}); 0`);
+		await sleep(200);
+		const call = await js(win, `${edApi}.editor.getModel().getLineContent(3)`);
+		check('IntelliSense: Funktion mit Rückgabe mit Klammern ("LoadImage(file$)")', call === 'img = LoadImage(file$)', call);
+	}
+	const vec = await suggest('l = VecL');
+	check('IntelliSense: Funktion aus einer nicht geöffneten Include-Datei', vec.includes('VecLaenge'), vec.slice(0, 5).join(','));
+	const fields = await suggest('spieler\\');
+	check('IntelliSense: Felder eines Types aus der Include-Datei', fields.join(',') === 'x#,y#', fields.join(','));
+
+	// Parameterhilfe
+	const hint = async (text) => {
+		await js(win, `(() => { const ed = ${edApi}.editor; ed.trigger('t', 'hideSuggestWidget', {}); ed.getModel().setValue('Include "lib/vektor.bb"\\n' + ${JSON.stringify(text)}); ed.setPosition({ lineNumber: 2, column: ${text.length + 1} }); ed.trigger('t', 'editor.action.triggerParameterHints', {}); return 0; })()`);
+		await waitFor(win, `document.querySelector('.parameter-hints-widget.visible .signature') !== null`, 3000);
+		await sleep(150);
+		return js(win, `({ sig: document.querySelector('.parameter-hints-widget .signature')?.textContent ?? null, active: document.querySelector('.parameter-hints-widget .parameter.active')?.textContent ?? null })`);
+	};
+	if (haveCompiler) {
+		const text = await hint('Text 10, ');
+		check('IntelliSense: Parameterhilfe für einen Befehl, zweiter Parameter hervorgehoben', /^Text x, y, s\$/.test(text.sig || '') && text.active === 'y', JSON.stringify(text));
+	}
+	const own = await hint('l# = VecLaenge(');
+	check('IntelliSense: Parameterhilfe für eine eigene Funktion aus der Include', own.sig === 'VecLaenge#(v.Vec)' && own.active === 'v.Vec', JSON.stringify(own));
+
+	check('IntelliSense: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -1346,6 +1410,7 @@ app.whenReady().then(async () => {
 		Language: scenarioLanguage,
 		Packages: scenarioPackages,
 		SettingsClose: scenarioSettingsClose,
+		IntelliSense: scenarioIntelliSense,
 		CorruptSettings: scenarioCorruptSettings
 	};
 	try {
