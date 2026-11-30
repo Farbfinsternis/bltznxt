@@ -563,6 +563,70 @@ Update, zusammen mit dem Plugin-System.
 - Offen für Stufe 2: Katalog, Galerie auf der Website, Browser in der IDE, Updates aus dem Netz;
   eine Anleitung für Übersetzer (Website/Handbuch).
 
+### Nachträge zum IDE-Update (Nutzer 2026-11-30, nach dem ersten Ausprobieren)
+Sechs Punkte, die nicht im Plan standen, aber ins IDE-Update gehören. Reihenfolge (entschieden
+30.11.): P12 → P13 → P14/P15 → P16 → P17; jeder Schritt ein eigener Commit mit eigenen Tests (Unit + UI-Szenario).
+Befund vom 30.11. jeweils dabei.
+
+#### P12 — Fehler: IDE schließt sich beim Schließen der Einstellungen (zuerst)
+- Gemeldet: Einstellungsseite über den Schließen-Knopf zu → die ganze IDE ging zu.
+- Befund: im Browser nicht nachstellbar (Reiter-× schließt nur die Seite, auch nach Theme-Änderung).
+  Electron beendete sich normal (Code 0), also kam ein reguläres Fensterschließen, kein Absturz.
+- Geklärt 30.11.: es war das **× am Reiter** „Einstellungen“.
+- Vorgehen: in Electron nachstellen (dort, nicht im Browser — der Unterschied ist der Hinweis),
+  Ursache beheben, UI-Prüfung dazu.
+
+#### P13 — IntelliSense: Vorschläge, die wirklich helfen (größter Brocken)
+- Befund: Es gibt eine Vervollständigung, sie kennt aber nur Schlüsselwörter und die Befehle aus
+  `blitzcc +k` — eigene Funktionen, Types, Konstanten, Globals, Variablen und Labels nie
+  („No suggestions“ bei `Mei` für `MeineFunktion`). Ob die Befehle in Electron ankommen, prüfen.
+- Umfang:
+  - eigene Deklarationen aus der Datei und ihren `Include`s (`semantic.js` liest sie schon für
+    die Färbung): Functions mit Parametern, Types, Const, Global, Local, Dim, Labels nach
+    `Goto`/`Gosub`/`Restore`
+  - Variablen der aktuellen Funktion und des Hauptprogramms (aus Zuweisungen), mit Kennzeichen
+    `%#$`
+  - Felder nach `\` (`b\x`), wenn der Type der Variable bekannt ist (`b.Ball`); Types nach `New`,
+    `Each`, `First`, `Last`, `.`
+  - Parameterhilfe (Signatur beim Tippen von `(` bzw. Leerzeichen nach dem Befehl), für Befehle
+    und eigene Funktionen, aktueller Parameter hervorgehoben
+  - Schreibweise wie deklariert; Befehle mit Signatur als Detail
+- Monacos eigene Texte („No suggestions“) bleiben englisch — eigener Punkt, falls nötig.
+
+#### P14 — Sprungliste: Labels, Functions, Types, ... (zusammen mit P15)
+- Befund: Es gibt sie schon als Reiter „Übersicht“ im unteren Panel (Functions/Types/Labels wie
+  im Original) — offenbar nicht auffindbar. Ohne offene Datei ist das Panel zu.
+- Entschieden 30.11.: **eigene rechte Seitenleiste** neben dem Editor (wie in der Blitz3D-IDE),
+  ein-/ausblendbar und in der Breite ziehbar.
+- Umfang: Filterfeld, dazu Const/Global, Klick springt;
+  Strg+Umschalt+O „Gehe zu Symbol“ über Monacos Symbolanbieter (bringt Suche und Brotkrumen
+  mit).
+
+#### P15 — Code einklappen
+- Befund: keine Faltung definiert (Monaco faltet nur nach Einrückung).
+- Umfang: Function…End Function, Type…End Type, mehrzeilige If/Select/For/While/Repeat, Blöcke
+  zusammenhängender Kommentarzeilen.
+- Entschieden 30.11.: **keine eigene Marken-Syntax** — ein Block aufeinanderfolgender
+  Kommentarzeilen (erste bis letzte Zeile mit `;`) ist einklappbar, die erste Zeile bleibt lesbar.
+  Wer einen Bereich benennen will, schreibt ihn in diese erste Kommentarzeile.
+- Gemeinsamer Struktur-Scanner mit P14 (`language-blitz`), einmal je Änderung.
+
+#### P16 — Theme: fett, kursiv, unterstrichen je Farbklasse
+- Befund: Themes kennen nur Farben.
+- Umfang: im Theme je Klasse ein Schriftschnitt (`styles: { function: "bold", comment: "italic" }`),
+  an Monaco als `fontStyle` (auch für die semantischen Klassen); auf der Einstellungsseite je
+  Farbzeile Schalter **F** / *K* / U; Vorschau; Theme-Dateien und Pakete tragen es mit; alte
+  Themes bleiben gültig.
+
+#### P17 — Kontextmenü in der Dateiliste
+- Befund: Die Seitenleiste hat kein Kontextmenü; der Dateidienst kann anlegen und schreiben, aber
+  nicht umbenennen oder löschen.
+- Umfang: Rechtsklick auf Ordner/Datei/leere Fläche: Neue Datei..., Neuer Ordner..., Umbenennen
+  (F2), Löschen (Entf) — **in den Papierkorb** (`shell.trashItem`), mit Rückfrage; dazu „Im
+  Dateimanager zeigen“, „Pfad kopieren“. Offene Reiter folgen einer Umbenennung; eine geänderte,
+  ungespeicherte Datei wird nicht gelöscht ohne Rückfrage. Main-Dienst `files`: `rename`, `trash`
+  (nur innerhalb des angezeigten Ordners).
+
 ### P10 — Steam (eigenes Update, nur mit Projekt)
 Kein Teil des IDE-Updates. Laut `VISION.md` gehören Plattform-Dienste ins **Plugin-System**
 (Ersatz für Userlibs), nicht in den Kern — Steam wäre dessen erster Fall, also kommt zuerst das
