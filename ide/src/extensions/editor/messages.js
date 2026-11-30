@@ -13,6 +13,9 @@ export default {
 		'edit.findNext': 'Find Next',
 		'edit.findPrevious': 'Find Previous',
 		'edit.replace': 'Replace...',
+		'edit.foldAll': 'Fold All',
+		'edit.unfoldAll': 'Unfold All',
+		'edit.gotoSymbol': 'Go to Function/Type/Label...',
 		// Statuszeile wie im Original: "Row:12 Col:4 *"
 		'editor.position': 'Row:{row} Col:{col} {dirty}',
 

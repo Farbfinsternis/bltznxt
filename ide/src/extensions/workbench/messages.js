@@ -11,6 +11,7 @@ export default {
 
 		'workbench.toggleToolbars': 'Show Toolbars',
 		'workbench.toggleSidebar': 'Show Sidebar',
+		'workbench.toggleRightSidebar': 'Show Jump List',
 		'help.about': 'About BLTZNXT',
 		'help.about.title': 'About BLTZNXT IDE',
 		'help.about.text': 'BLTZNXT IDE {version}\nCompiler: {compiler}',
@@ -27,6 +28,7 @@ export default {
 
 		'setting.workbench.showSidebar': 'Show the sidebar (file tree).',
 		'setting.workbench.showToolbars': 'Show the toolbar and the status bar.',
+		'setting.workbench.showRightSidebar': 'Show the right sidebar (jump list).',
 		'setting.workbench.theme': 'Color theme (id of a theme contributed by an extension).',
 		'setting.workbench.language': 'Language of the user interface.',
 		'setting.workbench.language.auto': 'System language',

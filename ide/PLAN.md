@@ -615,7 +615,7 @@ Befund vom 30.11. jeweils dabei.
 - Tests: `test/unit/intel.test.js`, UI-Szenario `IntelliSense` (echter Compiler, Include-Datei
   nicht offen, Felder, Parameterhilfe).
 
-#### P14 — Sprungliste: Labels, Functions, Types, ... (zusammen mit P15)
+#### P14 — Sprungliste: Labels, Functions, Types, ... ✓ (2026-11-30, zusammen mit P15)
 - Befund: Es gibt sie schon als Reiter „Übersicht“ im unteren Panel (Functions/Types/Labels wie
   im Original) — offenbar nicht auffindbar. Ohne offene Datei ist das Panel zu.
 - Entschieden 30.11.: **eigene rechte Seitenleiste** neben dem Editor (wie in der Blitz3D-IDE),
@@ -623,8 +623,15 @@ Befund vom 30.11. jeweils dabei.
 - Umfang: Filterfeld, dazu Const/Global, Klick springt;
   Strg+Umschalt+O „Gehe zu Symbol“ über Monacos Symbolanbieter (bringt Suche und Brotkrumen
   mit).
+- Umgesetzt: Shell mit Ort `sidebar-right` (eigene Ziehleiste, Breite gemerkt, Einstellung
+  `workbench.showRightSidebar`, Bearbeiten > Sprungliste anzeigen, Strg+Alt+B). Erweiterung
+  `outline` dorthin umgezogen: Abschnitte Functions, Types, Labels, Konstanten, Globals mit Anzahl,
+  zuklappbar (gemerkt), Filterfeld (Enter springt zum ersten Treffer, Esc leert), die Function
+  mit dem Cursor hervorgehoben. Liest mit dem IntelliSense-Scanner; der alte Mini-Parser
+  `outline/parse.js` ist entfernt. „Gehe zu Function/Type/Label...“ (Strg+Umschalt+O) über einen
+  Symbolanbieter. Brotkrumen hat das eigenständige Monaco nicht.
 
-#### P15 — Code einklappen
+#### P15 — Code einklappen ✓ (2026-11-30)
 - Befund: keine Faltung definiert (Monaco faltet nur nach Einrückung).
 - Umfang: Function…End Function, Type…End Type, mehrzeilige If/Select/For/While/Repeat, Blöcke
   zusammenhängender Kommentarzeilen.
@@ -632,6 +639,14 @@ Befund vom 30.11. jeweils dabei.
   Kommentarzeilen (erste bis letzte Zeile mit `;`) ist einklappbar, die erste Zeile bleibt lesbar.
   Wer einen Bereich benennen will, schreibt ihn in diese erste Kommentarzeile.
 - Gemeinsamer Struktur-Scanner mit P14 (`language-blitz`), einmal je Änderung.
+- Umgesetzt: `language-blitz/structure.js` (rein, getestet) liefert die Bereiche, ein
+  Faltanbieter gibt sie an Monaco; Pfeile immer sichtbar; Bearbeiten > Alles einklappen / Alles
+  ausklappen. Einzeiliges If (auch ohne Then) stört nichts: ein If ohne EndIf fällt weg, sobald der
+  umgebende Block schließt. Der Block endet mit seiner End-Zeile (sie wird mit eingeklappt).
+  Kürzel mit +/- bewusst nicht (hängen am Tastaturlayout); an der Cursorstelle gelten Monacos
+  Strg+Umschalt+[ / ].
+- Tests: `test/unit/structure.test.js`, UI-Szenario `JumpList` (prüft über Monacos Faltmodell,
+  nicht das DOM — ein verstecktes Fenster zeichnet Zeilen verzögert).
 
 #### P16 — Theme: fett, kursiv, unterstrichen je Farbklasse
 - Befund: Themes kennen nur Farben.

@@ -647,26 +647,29 @@ body.resizing {
 	flex-direction: column;
 }
 
-.outline-tabs {
-	display: flex;
+.outline-head {
 	flex: none;
-	gap: 2px;
-	padding: 2px 4px;
+	padding: 4px 6px 6px;
 	border-bottom: 1px solid var(--border);
 }
 
-.outline-tab {
-	background: none;
-	border: 1px solid transparent;
-	border-radius: 3px;
-	padding: 1px 8px;
+.outline-title {
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
 	color: var(--fg-dim);
+	margin-bottom: 4px;
 }
 
-.outline-tab.active {
+.outline-filter {
+	box-sizing: border-box;
+	width: 100%;
+	background: var(--bg);
 	color: var(--fg);
-	border-color: var(--border);
-	background: var(--bg-raised);
+	border: 1px solid var(--border);
+	border-radius: 2px;
+	padding: 2px 6px;
+	font: inherit;
 }
 
 .outline-list {
@@ -676,14 +679,49 @@ body.resizing {
 	padding: 2px 0;
 }
 
+.outline-section {
+	display: block;
+	width: 100%;
+	text-align: left;
+	background: none;
+	border: none;
+	color: var(--fg-dim);
+	font: inherit;
+	font-weight: 600;
+	padding: 4px 6px 2px;
+	cursor: default;
+}
+
+.outline-section:hover {
+	color: var(--fg);
+}
+
 .outline-item {
-	padding: 1px 12px;
+	display: flex;
+	gap: 6px;
+	padding: 1px 6px 1px 18px;
 	cursor: default;
 	white-space: nowrap;
+	overflow: hidden;
 }
 
 .outline-item:hover {
 	background: var(--bg-hover);
+}
+
+.outline-item.active {
+	background: var(--bg-active);
+}
+
+.outline-detail {
+	color: var(--fg-dim);
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.outline-empty {
+	color: var(--fg-dim);
+	padding: 8px;
 }
 
 /* ---- Einstellungsseite (Erweiterung "settings") ------------------------------------------ */
@@ -955,4 +993,11 @@ select.settings-input {
 
 .settings-package .settings-problem {
 	color: var(--danger);
+}
+
+/* Rechte Seitenleiste (P14) */
+.sidebar-right {
+	width: var(--sidebar-right-width, 220px);
+	border-right: none;
+	border-left: 1px solid var(--border);
 }

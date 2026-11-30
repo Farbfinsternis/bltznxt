@@ -19,7 +19,7 @@ import { de } from '../../src/extensions/locale-de/index.js';
 import buildRun from '../../src/extensions/build-run/index.js';
 import explorer from '../../src/extensions/explorer/index.js';
 import files from '../../src/extensions/files/index.js';
-import outline from '../../src/extensions/outline/index.js';
+import outlineMessages from '../../src/extensions/outline/messages.js';
 import projects from '../../src/extensions/projects/index.js';
 import settingsPage from '../../src/extensions/settings/index.js';
 import themes from '../../src/extensions/themes/index.js';
@@ -34,7 +34,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(here, '..', '..', 'src');
 
 const tables = [
-	buildRun.messages, explorer.messages, files.messages, outline.messages, projects.messages,
+	buildRun.messages, explorer.messages, files.messages, outlineMessages, projects.messages,
 	settingsPage.messages, themes.messages, toolchain.messages, editorMessages, workbenchMessages,
 	packagesMessages, { en: PACKAGE_PROBLEM_MESSAGES }
 ];
@@ -90,7 +90,7 @@ test('i18n-de: zusammengesetzte Schlüssel (Farben, Gruppen, Abschnitte, Bauarte
 		...['editor', 'workbench', 'program', 'build', 'files', 'explorer', 'toolchain'].map((g) => `settings.group.${g}`),
 		...['general', 'output', 'version', 'program', 'steam'].map((s) => `project.section.${s}`),
 		...['run', 'check', 'publish'].map((m) => `build.start.${m}`),
-		...['funcs', 'types', 'labels'].map((n) => `outline.${n}`),
+		...['functions', 'types', 'labels', 'constants', 'globals'].map((n) => `outline.${n}`),
 		'setting.workbench.language.auto', 'language.name',
 		...['Ctrl', 'Shift', 'Alt', 'Meta', 'Escape'].map((k) => `key.${k}`)
 	];

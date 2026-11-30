@@ -1,5 +1,6 @@
 import * as monaco from 'monaco-editor';
 import { TOKEN_TYPES, scanDeclarations, mergeDeclarations, semanticTokens, encodeTokens } from './semantic.js';
+import { foldingRanges } from './structure.js';
 import { callAt, completionContext, functionAt, functionSignature, mergePrograms, paramLabel, resolveFieldType, scanProgram } from './intel.js';
 
 // Die Sprache wird nicht beim Import registriert, sondern in install() — die
@@ -229,6 +230,45 @@ function registerCompletions() {
 	});
 }
 
+/** Einklappen (P15): Blöcke und Kommentarblöcke aus structure.js. */
+function registerFolding() {
+	return monaco.languages.registerFoldingRangeProvider(LANGUAGE_ID, {
+		provideFoldingRanges(model) {
+			return foldingRanges(model.getValue()).map((r) => ({
+				start: r.start,
+				end: r.end,
+				kind: r.kind === 'comment' ? monaco.languages.FoldingRangeKind.Comment : undefined
+			}));
+		}
+	});
+}
+
+/** Symbole der Datei für "Gehe zu Function/Type/Label" (Strg+Umschalt+O). */
+function registerSymbols() {
+	const S = monaco.languages.SymbolKind;
+	return monaco.languages.registerDocumentSymbolProvider(LANGUAGE_ID, {
+		provideDocumentSymbols(model) {
+			const p = programOf(model);
+			const lineLen = (n) => model.getLineMaxColumn(Math.min(Math.max(1, n), model.getLineCount()));
+			const sym = (name, detail, kind, line, endLine = line) => ({
+				name,
+				detail,
+				kind,
+				tags: [],
+				range: { startLineNumber: line, startColumn: 1, endLineNumber: endLine, endColumn: lineLen(endLine) },
+				selectionRange: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: lineLen(line) }
+			});
+			return [
+				...p.functions.map((f) => sym(f.name, functionSignature(f), S.Function, f.line, f.endLine)),
+				...p.types.map((t) => sym(t.name, 'Type', S.Struct, t.line)),
+				...p.labels.map((l) => sym(`.${l.name}`, 'Label', S.Key, l.line)),
+				...p.constants.map((c) => sym(c.name + (c.suffix || ''), c.value ? `Const = ${c.value}` : 'Const', S.Constant, c.line)),
+				...p.globals.map((g) => sym(g.name + (g.suffix || ''), 'Global', S.Variable, g.line))
+			].sort((a, b) => a.range.startLineNumber - b.range.startLineNumber);
+		}
+	});
+}
+
 /** Parameterhilfe: Signatur des Aufrufs, in dem der Cursor steht, aktueller Parameter hervorgehoben. */
 function registerSignatureHelp() {
 	return monaco.languages.registerSignatureHelpProvider(LANGUAGE_ID, {
@@ -295,6 +335,8 @@ export function install() {
 	registerTokens();
 	const completions = registerCompletions();
 	const signatureHelp = registerSignatureHelp();
+	const folding = registerFolding();
+	const symbols = registerSymbols();
 	const semantic = registerSemanticTokens();
 	// Ändert sich eine andere Datei (neue Funktion in einer Include), sollen
 	// alle offenen Dateien neu gefärbt werden — gebündelt, nicht je Tastendruck.
@@ -328,6 +370,8 @@ export function install() {
 		declCache.clear();
 		completions.dispose();
 		signatureHelp.dispose();
+		folding.dispose();
+		symbols.dispose();
 		programCache.clear();
 		configuration.dispose();
 		if (tokensProvider) tokensProvider.dispose();

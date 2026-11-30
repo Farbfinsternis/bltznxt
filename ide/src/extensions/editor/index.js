@@ -94,7 +94,11 @@ export default {
 				{ id: 'edit.find', title: 'edit.find', enabledWhen: inDoc, run: action('actions.find') },
 				{ id: 'edit.findNext', title: 'edit.findNext', enabledWhen: inDoc, run: action('editor.action.nextMatchFindAction') },
 				{ id: 'edit.findPrevious', title: 'edit.findPrevious', enabledWhen: inDoc, run: action('editor.action.previousMatchFindAction') },
-				{ id: 'edit.replace', title: 'edit.replace', enabledWhen: inDoc, run: action('editor.action.startFindReplace') }
+				{ id: 'edit.replace', title: 'edit.replace', enabledWhen: inDoc, run: action('editor.action.startFindReplace') },
+				// Einklappen (P15) und Sprung zu Function/Type/Label (P14)
+				{ id: 'edit.foldAll', title: 'edit.foldAll', enabledWhen: inDoc, run: action('editor.foldAll') },
+				{ id: 'edit.unfoldAll', title: 'edit.unfoldAll', enabledWhen: inDoc, run: action('editor.unfoldAll') },
+				{ id: 'edit.gotoSymbol', title: 'edit.gotoSymbol', enabledWhen: inDoc, run: action('editor.action.quickOutline') }
 			],
 
 			// Anordnung wie das Bearbeiten-Menü des Originals; Rückgängig/Wiederholen
@@ -109,7 +113,10 @@ export default {
 				{ menu: 'edit', command: 'edit.find', group: '3_find', order: 1 },
 				{ menu: 'edit', command: 'edit.findNext', group: '3_find', order: 2 },
 				{ menu: 'edit', command: 'edit.replace', group: '3_find', order: 3 },
-				{ menu: 'edit', command: 'edit.findPrevious', group: '3_find', order: 4 }
+				{ menu: 'edit', command: 'edit.findPrevious', group: '3_find', order: 4 },
+				{ menu: 'edit', command: 'edit.gotoSymbol', group: '4_navigate', order: 1 },
+				{ menu: 'edit', command: 'edit.foldAll', group: '5_fold', order: 1 },
+				{ menu: 'edit', command: 'edit.unfoldAll', group: '5_fold', order: 2 }
 			],
 
 			keybindings: [
@@ -123,7 +130,9 @@ export default {
 				{ command: 'edit.find', key: 'Ctrl+F' },
 				{ command: 'edit.findNext', key: 'F3' },
 				{ command: 'edit.findPrevious', key: 'Shift+F3' },
-				{ command: 'edit.replace', key: 'Ctrl+R' }
+				{ command: 'edit.replace', key: 'Ctrl+R' },
+				{ command: 'edit.gotoSymbol', key: 'Ctrl+Shift+O' }
+				// Einklappen an der Cursorstelle: Monacos eigene Kürzel (Strg+Umschalt+[ / ]); alles: Menü
 			],
 
 			// Symbolleiste des Originals: Ausschneiden, Kopieren, Einfügen | Suchen
@@ -252,7 +261,12 @@ function createController(ctx) {
 			// Eigene Funktionen, Types und Konstanten (language-blitz/semantic.js)
 			'semanticHighlighting.enabled': true,
 			// Das Rechtsklickmenü ist das Bearbeiten-Menü der IDE (siehe unten)
-			contextmenu: false
+			contextmenu: false,
+			// Einklappen (P15): Pfeile immer sichtbar, Bereiche aus language-blitz/structure.js
+			folding: true,
+			foldingStrategy: 'auto',
+			showFoldingControls: 'always',
+			foldingHighlight: true
 		});
 
 		editor.onDidChangeCursorPosition(updateStatus);

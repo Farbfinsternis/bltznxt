@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildCaseMap, casingEdits } from '../../src/extensions/language-blitz/casing.js';
-import { parseOutline } from '../../src/extensions/outline/parse.js';
 import {
 	resolveTheme, validateTheme, themeToMonaco, completeEditorColors, completeUi,
 	ALL_EDITOR_COLORS, UI_KEYS, UI_DARK, UI_LIGHT
@@ -72,37 +71,6 @@ test('casing: erste Schreibweise gewinnt bei Doppelten', () => {
 });
 
 // ---------------------------------------------------------------- Gliederung
-
-test('outline: Funktionen, Typen und Marken in Dateireihenfolge', () => {
-	const text = [
-		'; Kopf',
-		'Type Player',
-		'\tField x#',
-		'End Type',
-		'',
-		'.start',
-		'Function Main()',
-		'\tPrint 1',
-		'End Function',
-		'function Helper%(a)',
-		'\t.inner',
-		'EndFunction'
-	].join('\n');
-	const o = parseOutline(text);
-	assert.deepEqual(o.types, [{ name: 'Player', line: 2 }]);
-	assert.deepEqual(o.funcs, [{ name: 'Main', line: 7 }, { name: 'Helper', line: 10 }]);
-	assert.deepEqual(o.labels, [{ name: 'start', line: 6 }, { name: 'inner', line: 11 }]);
-});
-
-test('outline: nur ganze Wörter, keine Kommentare, keine Endmarken', () => {
-	const o = parseOutline('typeName = 3\nfunctional = 1\n; Function Auskommentiert\nEnd Function\nEndType\nType\nFunction\n.5\n');
-	assert.deepEqual(o, { funcs: [], types: [], labels: [] });
-});
-
-test('outline: alle Zeilenenden, leerer Text', () => {
-	assert.equal(parseOutline('Function A()\r\nFunction B()\rFunction C()\n').funcs.length, 3);
-	assert.deepEqual(parseOutline(''), { funcs: [], types: [], labels: [] });
-});
 
 // -------------------------------------------------------------------- Themes
 

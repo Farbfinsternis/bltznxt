@@ -41,7 +41,10 @@ export function createShell({ root, app }) {
 	const panelBodyEl = h('div', { class: 'panel-body' });
 	const panelEl = h('div', { class: 'panel', hidden: true }, panelTabsEl, panelBodyEl);
 	const mainEl = h('div', { class: 'main' }, tabsEl, editorArea, panelEl);
-	const bodyEl = h('div', { class: 'body' }, sidebarEl, sashEl, mainEl);
+	// Rechte Seitenleiste (P14): etwa die Sprungliste, wie die Listen rechts in der Blitz3D-IDE
+	const sidebarRightEl = h('div', { class: 'sidebar sidebar-right', hidden: true });
+	const sashRightEl = h('div', { class: 'sash sash-right', role: 'separator', 'aria-orientation': 'vertical', hidden: true });
+	const bodyEl = h('div', { class: 'body' }, sidebarEl, sashEl, mainEl, sashRightEl, sidebarRightEl);
 	const statusLeft = h('div', { class: 'status-left' });
 	const statusRight = h('div', { class: 'status-right' });
 	const statusbarEl = h('div', { class: 'statusbar' }, statusLeft, statusRight);
@@ -59,6 +62,27 @@ export function createShell({ root, app }) {
 		ide.style.setProperty('--sidebar-width', `${clampWidth(w)}px`);
 	}
 	setSidebarWidth(app.state.get('workbench.sidebarWidth', 240));
+	function setRightSidebarWidth(w) {
+		ide.style.setProperty('--sidebar-right-width', `${clampWidth(w)}px`);
+	}
+	setRightSidebarWidth(app.state.get('workbench.rightSidebarWidth', 220));
+
+	// Rechts wächst die Leiste, wenn man nach links zieht
+	sashRightEl.addEventListener('mousedown', (down) => {
+		down.preventDefault();
+		const startX = down.clientX;
+		const startWidth = sidebarRightEl.getBoundingClientRect().width;
+		const onMove = (move) => setRightSidebarWidth(startWidth - (move.clientX - startX));
+		const onUp = (up) => {
+			document.removeEventListener('mousemove', onMove);
+			document.removeEventListener('mouseup', onUp);
+			document.body.classList.remove('resizing');
+			app.state.set('workbench.rightSidebarWidth', clampWidth(startWidth - (up.clientX - startX)));
+		};
+		document.body.classList.add('resizing');
+		document.addEventListener('mousemove', onMove);
+		document.addEventListener('mouseup', onUp);
+	});
 
 	sashEl.addEventListener('mousedown', (down) => {
 		down.preventDefault();
@@ -257,6 +281,20 @@ export function createShell({ root, app }) {
 		sashEl.hidden = !showSidebar;
 		ide.dataset.sidebar = showSidebar ? 'on' : 'off';
 
+		// Rechte Seitenleiste: dieselben Regeln, Einstellung `workbench.showRightSidebar`
+		const rightViews = views.filter((v) => v.location === 'sidebar-right').sort(byOrder);
+		let anyRightView = false;
+		for (const view of rightViews) {
+			const entry = mountView(view, sidebarRightEl);
+			const show = context.evaluate(view.when);
+			entry.el.hidden = !show;
+			if (show) anyRightView = true;
+		}
+		const showRight = anyRightView && settings.get('workbench.showRightSidebar', true);
+		sidebarRightEl.hidden = !showRight;
+		sashRightEl.hidden = !showRight;
+		ide.dataset.sidebarRight = showRight ? 'on' : 'off';
+
 		const panelViews = views.filter((v) => v.location === 'panel').sort(byOrder);
 		const visible = panelViews.filter((v) => context.evaluate(v.when));
 		if (!visible.some((v) => v.id === activePanelView)) activePanelView = visible.length ? visible[0].id : null;
@@ -382,7 +420,7 @@ export function createShell({ root, app }) {
 	return {
 		dialogs,
 		/** Für Tests und Diagnose. */
-		elements: { ide, menubar: menubarEl, toolbar: toolbarEl, sidebar: sidebarEl, tabs: tabsEl, editorArea, panel: panelEl, statusbar: statusbarEl },
+		elements: { ide, menubar: menubarEl, toolbar: toolbarEl, sidebar: sidebarEl, sidebarRight: sidebarRightEl, tabs: tabsEl, editorArea, panel: panelEl, statusbar: statusbarEl },
 		render() {
 			renderAll();
 			menubar.render();

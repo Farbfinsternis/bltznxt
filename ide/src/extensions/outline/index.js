@@ -1,32 +1,30 @@
-// Erweiterung "outline": die Listen funcs / types / labels der Original-IDE.
+// Erweiterung "outline": die Sprungliste (PLAN.md, P14).
 //
-// Unter dem Editor drei Reiter; ein Klick auf einen Eintrag springt zur Zeile.
-// Die Listen kommen aus dem Text des aktiven Dokuments, zeilenweise gelesen
-// (parse.js) — bei jeder Änderung neu, kurz verzögert.
+// In der rechten Seitenleiste, wie die Listen funcs/types/labels der
+// Original-IDE: Functions, Types, Labels, Konstanten und Globals der aktiven
+// Datei, je Abschnitt auf- und zuklappbar, mit Filterfeld. Ein Klick springt
+// zur Zeile; der Eintrag, in dem der Cursor steht, ist hervorgehoben.
+//
+// Gelesen wird mit dem Scanner von IntelliSense (language-blitz/intel.js) —
+// bei jeder Änderung neu, kurz verzögert.
 
-import { parseOutline } from './parse.js';
+import { scanProgram } from '../language-blitz/intel.js';
+import messages from './messages.js';
 
-const TABS = ['funcs', 'types', 'labels'];
+const SECTIONS = ['functions', 'types', 'labels', 'constants', 'globals'];
 const REFRESH_DELAY_MS = 150;
 
 export default {
 	id: 'outline',
 	dependsOn: ['editor'],
 
-	messages: {
-		en: {
-			'outline.title': 'Outline',
-			'outline.funcs': 'funcs',
-			'outline.types': 'types',
-			'outline.labels': 'labels'
-		}
-	},
+	messages,
 
 	contributes: {
 		views: [
 			{
 				id: 'outline',
-				location: 'panel',
+				location: 'sidebar-right',
 				title: 'outline.title',
 				order: 10,
 				when: 'document.active',
@@ -36,58 +34,125 @@ export default {
 	}
 };
 
+/**
+ * Die Einträge der Sprungliste aus einem Quelltext.
+ * @param {string} text
+ * @returns {Record<string, Array<{ name: string, line: number, endLine?: number, detail: string }>>}
+ */
+export function outlineOf(text) {
+	const p = scanProgram(text);
+	const suffix = (e) => `${e.suffix || ''}${e.type ? '.' + e.type : ''}`;
+	return {
+		functions: p.functions.map((f) => ({
+			name: f.name,
+			line: f.line,
+			endLine: f.endLine,
+			detail: `(${f.params.map((x) => x.name + (x.suffix || '')).join(', ')})`
+		})),
+		types: p.types.map((t) => ({ name: t.name, line: t.line, detail: '' })),
+		labels: p.labels.map((l) => ({ name: l.name, line: l.line, detail: '' })),
+		constants: p.constants.map((c) => ({ name: c.name + (c.suffix || ''), line: c.line, detail: c.value ? `= ${c.value}` : '' })),
+		globals: p.globals.map((g) => ({ name: g.name, line: g.line, detail: suffix(g) }))
+	};
+}
+
 function mountOutline(el, ctx) {
 	const { documents, i18n, state } = ctx;
+	const t = (k, p) => i18n.t(k, p);
 	el.classList.add('outline');
 
-	const tabsEl = document.createElement('div');
-	tabsEl.className = 'outline-tabs';
+	const filter = document.createElement('input');
+	filter.type = 'search';
+	filter.className = 'outline-filter';
+	filter.spellcheck = false;
+	const head = document.createElement('div');
+	head.className = 'outline-head';
+	const title = document.createElement('div');
+	title.className = 'outline-title';
+	head.append(title, filter);
 	const listEl = document.createElement('div');
 	listEl.className = 'outline-list';
-	listEl.setAttribute('role', 'listbox');
-	el.append(tabsEl, listEl);
+	listEl.setAttribute('role', 'tree');
+	el.append(head, listEl);
 
-	let current = TABS.includes(state.get('outline.tab')) ? state.get('outline.tab') : 'funcs';
-	let outline = { funcs: [], types: [], labels: [] };
+	/** zugeklappte Abschnitte */
+	let collapsed = new Set(state.get('outline.collapsed', []));
+	let outline = outlineOf('');
+	let cursorLine = 0;
 	let timer = null;
 
+	const reveal = (line) => {
+		const editor = ctx.services.tryGet('editor');
+		if (editor) {
+			editor.reveal(line, 1);
+			editor.focus();
+		}
+	};
+
+	/** Der innerste Eintrag, in dem der Cursor steht (eine Function), sonst der letzte davor. */
+	function currentKey() {
+		const fn = outline.functions.find((f) => cursorLine >= f.line && cursorLine <= (f.endLine || f.line));
+		return fn ? `functions:${fn.line}` : null;
+	}
+
 	function render() {
-		tabsEl.replaceChildren(
-			...TABS.map((name) => {
-				const b = document.createElement('button');
-				b.type = 'button';
-				b.className = 'outline-tab' + (name === current ? ' active' : '');
-				b.dataset.tab = name;
-				b.textContent = `${i18n.t('outline.' + name)} (${outline[name].length})`;
-				b.addEventListener('click', () => {
-					current = name;
-					state.set('outline.tab', name);
-					render();
-				});
-				return b;
-			})
-		);
-		listEl.replaceChildren(
-			...outline[current].map((entry) => {
+		title.textContent = t('outline.title');
+		filter.placeholder = t('outline.filter');
+		const query = filter.value.trim().toLowerCase();
+		const active = currentKey();
+		const nodes = [];
+		let total = 0;
+		for (const section of SECTIONS) {
+			const entries = outline[section].filter((e) => !query || e.name.toLowerCase().includes(query));
+			if (!entries.length && (query || !outline[section].length)) continue;
+			total += entries.length;
+			const open = query ? true : !collapsed.has(section);
+			const header = document.createElement('button');
+			header.type = 'button';
+			header.className = 'outline-section' + (open ? ' open' : '');
+			header.dataset.section = section;
+			header.setAttribute('aria-expanded', String(open));
+			header.textContent = `${open ? '▾' : '▸'} ${t('outline.' + section)} (${entries.length})`;
+			header.addEventListener('click', () => {
+				if (collapsed.has(section)) collapsed.delete(section);
+				else collapsed.add(section);
+				state.set('outline.collapsed', [...collapsed]);
+				render();
+			});
+			nodes.push(header);
+			if (!open) continue;
+			for (const entry of entries) {
 				const row = document.createElement('div');
-				row.className = 'outline-item';
-				row.setAttribute('role', 'option');
+				const key = `${section}:${entry.line}`;
+				row.className = 'outline-item' + (key === active ? ' active' : '');
+				row.setAttribute('role', 'treeitem');
 				row.dataset.line = String(entry.line);
-				row.textContent = entry.name;
-				row.title = `${entry.name} — ${entry.line}`;
-				row.addEventListener('click', () => {
-					const editor = ctx.services.tryGet('editor');
-					if (editor) editor.reveal(entry.line, 1);
-				});
-				return row;
-			})
-		);
+				row.dataset.section = section;
+				const name = document.createElement('span');
+				name.className = 'outline-name';
+				name.textContent = entry.name;
+				const detail = document.createElement('span');
+				detail.className = 'outline-detail';
+				detail.textContent = entry.detail;
+				row.append(name, detail);
+				row.title = `${entry.name}${entry.detail ? ' ' + entry.detail : ''} — ${t('outline.line', { line: entry.line })}`;
+				row.addEventListener('click', () => reveal(entry.line));
+				nodes.push(row);
+			}
+		}
+		if (!total) {
+			const empty = document.createElement('div');
+			empty.className = 'outline-empty';
+			empty.textContent = query ? t('outline.noMatch') : t('outline.empty');
+			nodes.push(empty);
+		}
+		listEl.replaceChildren(...nodes);
 	}
 
 	function refresh() {
 		timer = null;
 		const doc = documents.active;
-		outline = doc ? parseOutline(doc.text) : { funcs: [], types: [], labels: [] };
+		outline = outlineOf(doc && doc.kind !== 'page' ? doc.text : '');
 		render();
 	}
 
@@ -95,6 +160,34 @@ function mountOutline(el, ctx) {
 		if (timer !== null) clearTimeout(timer);
 		timer = setTimeout(refresh, REFRESH_DELAY_MS);
 	}
+
+	// Filter: Enter springt zum ersten Treffer, Escape leert
+	filter.addEventListener('input', render);
+	filter.addEventListener('keydown', (ev) => {
+		if (ev.key === 'Escape') {
+			filter.value = '';
+			render();
+		} else if (ev.key === 'Enter') {
+			const first = listEl.querySelector('.outline-item');
+			if (first) reveal(Number(first.dataset.line));
+		}
+	});
+
+	// Hervorhebung folgt dem Cursor
+	let offMount = () => {};
+	let cursorSub = null;
+	let unmounted = false;
+	ctx.services.waitFor('editor').then((editorService) => {
+		if (unmounted) return;
+		offMount = editorService.onDidMount((editor) => {
+			if (cursorSub) cursorSub.dispose();
+			cursorSub = editor.onDidChangeCursorPosition((e) => {
+				const before = currentKey();
+				cursorLine = e.position.lineNumber;
+				if (currentKey() !== before) render();
+			});
+		});
+	});
 
 	const subs = [
 		documents.on('activated', refresh), // Wechsel des Tabs: sofort
@@ -107,7 +200,10 @@ function mountOutline(el, ctx) {
 	refresh();
 
 	return () => {
+		unmounted = true;
 		if (timer !== null) clearTimeout(timer);
 		for (const off of subs) off();
+		offMount();
+		if (cursorSub) cursorSub.dispose();
 	};
 }

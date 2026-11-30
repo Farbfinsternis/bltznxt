@@ -40,6 +40,11 @@ export default {
 				default: true,
 				description: 'setting.workbench.showSidebar'
 			},
+			'workbench.showRightSidebar': {
+				type: 'boolean',
+				default: true,
+				description: 'setting.workbench.showRightSidebar'
+			},
 			'workbench.showToolbars': {
 				type: 'boolean',
 				default: true,
@@ -65,6 +70,11 @@ export default {
 				id: 'workbench.toggleSidebar',
 				title: 'workbench.toggleSidebar',
 				run: () => ctx.settings.set('workbench.showSidebar', !ctx.settings.get('workbench.showSidebar'))
+			},
+			{
+				id: 'workbench.toggleRightSidebar',
+				title: 'workbench.toggleRightSidebar',
+				run: () => ctx.settings.set('workbench.showRightSidebar', !ctx.settings.get('workbench.showRightSidebar'))
 			},
 			{
 				id: 'workbench.toggleToolbars',
@@ -102,12 +112,14 @@ export default {
 		menus: [
 			{ menu: 'edit', command: 'workbench.toggleToolbars', group: '9_view', order: 1, checkedWhen: 'workbench.toolbarsVisible' },
 			{ menu: 'edit', command: 'workbench.toggleSidebar', group: '9_view', order: 2, checkedWhen: 'workbench.sidebarVisible' },
+			{ menu: 'edit', command: 'workbench.toggleRightSidebar', group: '9_view', order: 3, checkedWhen: 'workbench.rightSidebarVisible' },
 			{ menu: 'help', command: 'help.about', group: '9_about' }
 		],
 
 		keybindings: [
 			{ command: 'workbench.toggleToolbars', key: 'Shift+Escape' },
-			{ command: 'workbench.toggleSidebar', key: 'Ctrl+B' }
+			{ command: 'workbench.toggleSidebar', key: 'Ctrl+B' },
+			{ command: 'workbench.toggleRightSidebar', key: 'Ctrl+Alt+B' }
 		]
 	}),
 
@@ -135,12 +147,15 @@ export default {
 
 		const syncToolbars = () => context.set('workbench.toolbarsVisible', settings.get('workbench.showToolbars'));
 		const syncSidebar = () => context.set('workbench.sidebarVisible', settings.get('workbench.showSidebar'));
+		const syncRight = () => context.set('workbench.rightSidebarVisible', settings.get('workbench.showRightSidebar'));
 		syncToolbars();
 		syncSidebar();
+		syncRight();
 		ctx.subscriptions.add(
 			settings.onDidChange((e) => {
 				if (e.key === 'workbench.showToolbars') syncToolbars();
 				if (e.key === 'workbench.showSidebar') syncSidebar();
+				if (e.key === 'workbench.showRightSidebar') syncRight();
 				if (e.key === 'workbench.language') applyLanguage();
 				if (e.key === 'workbench.theme') applyUiTheme();
 			})

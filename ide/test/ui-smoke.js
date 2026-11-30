@@ -489,7 +489,7 @@ async function scenarioEditor() {
 	const editMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : ''))`);
 	check('Bearbeiten-Menü: Anordnung des Originals (Zwischenablage, Auswahl, Suchen, Leisten)',
-		editMenu.join('|') === 'Undo [Ctrl+Z]|Redo [Ctrl+Y]|-|Cut [Ctrl+X] (aus)|Copy [Ctrl+C] (aus)|Paste [Ctrl+V]|-|Select All [Ctrl+A]|-|Find... [Ctrl+F]|Find Next [F3]|Replace... [Ctrl+R]|Find Previous [Shift+F3]|-|Show Toolbars [Shift+Escape]|Show Sidebar [Ctrl+B]',
+		editMenu.join('|') === 'Undo [Ctrl+Z]|Redo [Ctrl+Y]|-|Cut [Ctrl+X] (aus)|Copy [Ctrl+C] (aus)|Paste [Ctrl+V]|-|Select All [Ctrl+A]|-|Find... [Ctrl+F]|Find Next [F3]|Replace... [Ctrl+R]|Find Previous [Shift+F3]|-|Go to Function/Type/Label... [Ctrl+Shift+O]|-|Fold All|Unfold All|-|Show Toolbars [Shift+Escape]|Show Sidebar [Ctrl+B]|Show Jump List [Ctrl+Alt+B]',
 		editMenu.join('|'));
 	await js(win, `document.body.click()`);
 
@@ -536,24 +536,21 @@ async function scenarioEditor() {
 	check('Rechtsklick im Editor zeigt das Bearbeiten-Menü', /Cut,Copy,Paste,Select All,Find/.test(ctxItems), ctxItems);
 	await js(win, `document.body.click()`);
 
-	// --- Gliederung ------------------------------------------------------------------------------------------------------------------
+	// --- Sprungliste (rechte Seitenleiste; ausführlich im Szenario JumpList) ---------------------------------------
 	const source = ['Type Player', '\tField x', 'End Type', '', '.start', 'Function Main()', 'End Function', 'Function Helper()', 'End Function', ''].join('\n');
 	await js(win, `${edApi}.editor.getModel().setValue(${JSON.stringify(source)})`);
 	await sleep(500);
-	const tabsText = await js(win, `[...document.querySelectorAll('.outline-tab')].map((b) => b.textContent).join()`);
-	check('Gliederung: drei Reiter mit Anzahl (funcs, types, labels)', tabsText === 'funcs (2),types (1),labels (1)', tabsText);
-	check('Gliederung: unten im Panel sichtbar', await js(win, `!document.querySelector('.panel').hidden && document.querySelector('.panel-tab.active').textContent === 'Outline'`));
-	const funcs = await js(win, `[...document.querySelectorAll('.outline-item')].map((e) => e.textContent + ':' + e.dataset.line).join()`);
-	check('Gliederung: Funktionen mit Zeile', funcs === 'Main:6,Helper:8', funcs);
-	await js(win, `document.querySelectorAll('.outline-item')[1].click()`);
+	const sections = await js(win, `[...document.querySelectorAll('.sidebar-right .outline-section')].map((b) => b.dataset.section + ':' + b.textContent.replace(/^\\S+ /, '')).join()`);
+	check('Sprungliste: Abschnitte mit Anzahl', sections === 'functions:Functions (2),types:Types (1),labels:Labels (1)', sections);
+	const funcs = await js(win, `[...document.querySelectorAll('.outline-item[data-section="functions"]')].map((e) => e.querySelector('.outline-name').textContent + ':' + e.dataset.line).join()`);
+	check('Sprungliste: Functions mit Zeile', funcs === 'Main:6,Helper:8', funcs);
+	await js(win, `document.querySelectorAll('.outline-item[data-section="functions"]')[1].click()`);
 	await sleep(150);
 	check('Klick auf einen Eintrag setzt den Cursor auf die Zeile', await js(win, `${edApi}.editor.getPosition().lineNumber === 8`));
-	await js(win, `document.querySelector('.outline-tab[data-tab="types"]').click()`);
-	check('Reiter "types" zeigt die Typen', await js(win, `document.querySelector('.outline-item').textContent === 'Player'`));
-	// die Gliederung folgt Änderungen
+	// die Sprungliste folgt Änderungen
 	await js(win, `${edApi}.editor.getModel().setValue('Function Neu()\\nEnd Function\\n')`);
 	await sleep(500);
-	check('Gliederung folgt dem Text', await js(win, `[...document.querySelectorAll('.outline-tab')].map((b) => b.textContent).join()`) === 'funcs (1),types (0),labels (0)');
+	check('Sprungliste folgt dem Text', await js(win, `[...document.querySelectorAll('.sidebar-right .outline-section')].map((b) => b.dataset.section).join()`) === 'functions');
 
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
@@ -1370,6 +1367,75 @@ async function scenarioIntelliSense() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// P14/P15: Sprungliste rechts (Abschnitte, Filter, Sprung, Hervorhebung, ein-/ausblenden),
+// Einklappen von Blöcken und Kommentarblöcken, Gehe zu Symbol.
+async function scenarioJumpList() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const file = path.join(dir, 'sprung.bb');
+	fs.writeFileSync(file, [
+		'; Kopf', '; zweite Zeile', 'Const SPEED = 2', 'Global score', 'Type Ball', '  Field x', 'End Type',
+		'Function Move(b.Ball)', '  If b\\x > 1 Then', '    b\\x = 0', '  EndIf', 'End Function',
+		'Function Draw()', 'End Function', '.mainloop', 'Goto mainloop'
+	].join('\r\n'));
+	hostService.setLaunchArgs(['electron', 'app', file], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('Sprungliste: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `document.querySelectorAll('.sidebar-right .outline-item').length >= 6`, 8000);
+	const items = await js(win, `[...document.querySelectorAll('.sidebar-right .outline-item')].map((e) => e.dataset.section + ':' + e.querySelector('.outline-name').textContent).join('|')`);
+	check('Sprungliste: rechts, mit Functions, Types, Labels, Konstanten, Globals',
+		items === 'functions:Move|functions:Draw|types:Ball|labels:mainloop|constants:SPEED|globals:score', items);
+	check('Sprungliste: unteres Panel ohne alte "Outline"', await js(win, `![...document.querySelectorAll('.panel-tab')].some((b) => /Outline|Übersicht/.test(b.textContent))`));
+
+	await js(win, `document.querySelector('.outline-item[data-section="labels"]').click(); 0`);
+	await sleep(200);
+	check('Sprungliste: Klick springt zur Zeile', await js(win, `${edApi}.editor.getPosition().lineNumber`) === 15);
+	await js(win, `${edApi}.editor.setPosition({ lineNumber: 10, column: 3 }); 0`);
+	await sleep(200);
+	check('Sprungliste: Function mit dem Cursor hervorgehoben', await js(win, `document.querySelector('.outline-item.active .outline-name')?.textContent`) === 'Move');
+	await js(win, `(() => { const f = document.querySelector('.outline-filter'); f.value = 'dra'; f.dispatchEvent(new Event('input')); return 0; })()`);
+	check('Sprungliste: Filter', await js(win, `[...document.querySelectorAll('.outline-item')].map((e) => e.querySelector('.outline-name').textContent).join()`) === 'Draw');
+	await js(win, `(() => { const f = document.querySelector('.outline-filter'); f.value = ''; f.dispatchEvent(new Event('input')); return 0; })()`);
+	await js(win, `document.querySelector('.outline-section[data-section="types"]').click(); 0`);
+	check('Sprungliste: Abschnitt zuklappen', await js(win, `!document.querySelector('.outline-item[data-section="types"]') && document.querySelector('.outline-section[data-section="types"]').getAttribute('aria-expanded') === 'false'`));
+	await js(win, `document.querySelector('.outline-section[data-section="types"]').click(); 0`);
+
+	await js(win, `window.__ide.app.run('workbench.toggleRightSidebar'); 0`);
+	await sleep(150);
+	check('Sprungliste: über Bearbeiten > Sprungliste anzeigen ausblendbar', await js(win, `document.querySelector('.sidebar-right').hidden && window.__ide.app.settings.get('workbench.showRightSidebar') === false`));
+	await js(win, `window.__ide.app.run('workbench.toggleRightSidebar'); 0`);
+	await sleep(150);
+	check('Sprungliste: wieder da', await js(win, `!document.querySelector('.sidebar-right').hidden`));
+
+	// Einklappen
+	// Über Monacos Modell, nicht das DOM: ein verstecktes Fenster zeichnet Zeilen verzögert
+	const visibleLines = () => js(win, `(() => { const ed = ${edApi}.editor; const m = ed.getModel(); const out = []; for (const r of ed.getVisibleRanges()) for (let n = r.startLineNumber; n <= r.endLineNumber; n++) out.push(m.getLineContent(n).trim()); return out.filter(Boolean); })()`);
+	await waitFor(win, `${edApi}.editor.getContribution('editor.contrib.folding').getFoldingModel().then((fm) => fm && fm.regions.length > 0)`, 3000);
+	const regions = await js(win, `${edApi}.editor.getContribution('editor.contrib.folding').getFoldingModel().then((fm) => { const out = []; for (let i = 0; i < fm.regions.length; i++) out.push(fm.regions.getStartLineNumber(i) + '-' + fm.regions.getEndLineNumber(i)); return out.join(','); })`);
+	check('Einklappen: Bereiche für Kommentarblock, Type, Functions, If', regions === '1-2,5-7,8-12,9-11,13-14', regions);
+	await js(win, `window.__ide.app.run('edit.foldAll'); 0`);
+	await sleep(300);
+	await js(win, `${edApi}.editor.setScrollTop(0); 0`); // nach dem Sprung zum Label steht die Ansicht weiter unten
+	await sleep(200);
+	const folded = await visibleLines();
+	check('Einklappen: Alles einklappen lässt die Kopfzeilen stehen',
+		folded.join('|') === '; Kopf|Const SPEED = 2|Global score|Type Ball|Function Move(b.Ball)|Function Draw()|.mainloop|Goto mainloop', folded.join('|'));
+	await js(win, `window.__ide.app.run('edit.unfoldAll'); 0`);
+	await sleep(300);
+	check('Einklappen: Alles ausklappen', (await visibleLines()).length === 16);
+
+	// Gehe zu Function/Type/Label
+	await js(win, `${edApi}.editor.focus(); window.__ide.app.run('edit.gotoSymbol'); 0`);
+	check('Gehe zu Symbol: Liste öffnet sich mit den Einträgen',
+		await waitFor(win, `[...document.querySelectorAll('.quick-input-widget .monaco-list-row')].some((r) => /Move/.test(r.textContent))`, 3000));
+	await js(win, `document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true })); 0`);
+
+	check('Sprungliste: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -1411,6 +1477,7 @@ app.whenReady().then(async () => {
 		Packages: scenarioPackages,
 		SettingsClose: scenarioSettingsClose,
 		IntelliSense: scenarioIntelliSense,
+		JumpList: scenarioJumpList,
 		CorruptSettings: scenarioCorruptSettings
 	};
 	try {
