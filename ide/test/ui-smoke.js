@@ -1256,6 +1256,56 @@ async function scenarioPackages() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// P12: Das × am Reiter "Einstellungen" schließt die Seite, nie die IDE — mit
+// echten Mausereignissen (sendInputEvent), nicht mit element.click().
+async function scenarioSettingsClose() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const { win, errors, started } = await openWindow(dir);
+	check('Reiter-×: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, 'window.__ide.app.host.list().every((e) => e.state !== "pending")');
+	let closeEvents = 0;
+	win.on('close', () => closeEvents++);
+	const realClick = async (selector) => {
+		const r = await js(win, `(() => { const b = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return b ? { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) } : null; })()`);
+		if (!r) return false;
+		win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y });
+		win.webContents.sendInputEvent({ type: 'mouseDown', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+		win.webContents.sendInputEvent({ type: 'mouseUp', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+		await sleep(400);
+		return true;
+	};
+	for (const round of ['ohne Änderung', 'nach Theme-Wahl', 'nach Theme-Kopie']) {
+		await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+		await waitFor(win, `document.querySelector('.settings-theme-row select') !== null`, 5000);
+		if (round === 'nach Theme-Wahl') {
+			await js(win, `(() => { const s = document.querySelector('.settings-theme-row select'); s.value = 'dark'; s.dispatchEvent(new Event('change')); return 0; })()`);
+			await sleep(300);
+		}
+		if (round === 'nach Theme-Kopie') {
+			await realClick('[data-action="settings.theme.copy"]');
+			await waitFor(win, `document.querySelector('.dialog-button[data-id="ok"]') !== null`, 3000);
+			await realClick('.dialog-button[data-id="ok"]');
+			await sleep(600);
+		}
+		const clicked = await realClick('.tab.active .tab-close');
+		await sleep(500);
+		check(`Reiter-× (${round}): Seite zu, IDE offen`,
+			clicked && !win.isDestroyed() && closeEvents === 0 && await js(win, `!window.__ide.app.documents.list().some((d) => d.kind === 'page')`));
+	}
+	const logFile = path.join(dir, 'ide.log');
+	check('Reiter-×: kein Schließen im Sitzungsprotokoll', !fs.existsSync(logFile) || !/window:/.test(fs.readFileSync(logFile, 'utf8')));
+	check('Reiter-×: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	// Gegenprobe: Datei > Beenden steht mit Grund im Protokoll
+	await js(win, `void window.__ide.app.run('file.exit'); 0`);
+	for (let i = 0; i < 40 && !win.isDestroyed(); i++) await sleep(50);
+	check('Beenden: Fenster zu, Grund "menu" im Sitzungsprotokoll',
+		win.isDestroyed() && fs.existsSync(logFile) && /window: closed by the IDE \(menu\)/.test(fs.readFileSync(logFile, 'utf8')),
+		fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim() : 'kein ide.log');
+	if (!win.isDestroyed()) win.destroy();
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -1295,6 +1345,7 @@ app.whenReady().then(async () => {
 		Project: scenarioProject,
 		Language: scenarioLanguage,
 		Packages: scenarioPackages,
+		SettingsClose: scenarioSettingsClose,
 		CorruptSettings: scenarioCorruptSettings
 	};
 	try {

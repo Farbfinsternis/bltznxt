@@ -153,3 +153,29 @@ test('main: Dienst "packages" legt Pakete flach im eigenen Ordner ab', async () 
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('main: Sitzungsprotokoll hängt an, kürzt auf die jüngere Hälfte, wirft nie', () => {
+	const log = require('../../electron/services/session-log.js');
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-log-'));
+	log.setBaseDir(dir);
+	try {
+		const file = path.join(dir, 'ide.log');
+		log.write('start: test');
+		log.write('zwei\nZeilen');
+		const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+		assert.equal(lines.length, 2);
+		assert.match(lines[0], /^\d{4}-\d\d-\d\dT[\d:.]+Z start: test$/);
+		assert.match(lines[1], /zwei Zeilen$/);
+		fs.writeFileSync(file, 'x'.repeat(100) + '\n'.repeat(1) + 'y'.repeat(log.MAX_BYTES));
+		log.write('danach');
+		const size = fs.statSync(file).size;
+		assert.ok(size < log.MAX_BYTES, `gekürzt auf ${size} Bytes`);
+		assert.match(fs.readFileSync(file, 'utf8'), /danach\n$/);
+		log.setBaseDir(path.join(dir, 'datei.txt', 'unmöglich'));
+		fs.writeFileSync(path.join(dir, 'datei.txt'), 'x');
+		assert.doesNotThrow(() => log.write('geht nicht'));
+	} finally {
+		log.setBaseDir(null);
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});

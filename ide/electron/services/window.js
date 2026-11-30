@@ -8,6 +8,7 @@
 'use strict';
 
 const { BrowserWindow } = require('electron');
+const sessionLog = require('./session-log');
 
 /** Fenster, die ohne Rückfrage schließen dürfen. */
 const approved = new WeakSet();
@@ -19,15 +20,20 @@ const approved = new WeakSet();
 function installCloseGuard(win, send) {
 	win.on('close', (event) => {
 		if (approved.has(win)) return;
+		sessionLog.write('window: close requested by the system (title bar x, Alt+F4, taskbar)');
 		event.preventDefault();
 		send(win, 'window:close-requested');
 	});
 }
 
-/** Der Renderer hat zugestimmt: jetzt wirklich schließen. */
-function close() {
+/**
+ * Der Renderer hat zugestimmt: jetzt wirklich schließen.
+ * @param {string} [reason]  warum, fürs Protokoll ("menu", "window")
+ */
+function close(reason) {
 	const win = this && this.sender ? BrowserWindow.fromWebContents(this.sender) : null;
 	if (!win) return;
+	sessionLog.write(`window: closed by the IDE (${typeof reason === 'string' && /^[a-z-]{1,20}$/.test(reason) ? reason : 'unknown'})`);
 	approved.add(win);
 	win.close();
 }

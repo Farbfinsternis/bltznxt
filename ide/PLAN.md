@@ -568,13 +568,22 @@ Sechs Punkte, die nicht im Plan standen, aber ins IDE-Update gehören. Reihenfol
 30.11.): P12 → P13 → P14/P15 → P16 → P17; jeder Schritt ein eigener Commit mit eigenen Tests (Unit + UI-Szenario).
 Befund vom 30.11. jeweils dabei.
 
-#### P12 — Fehler: IDE schließt sich beim Schließen der Einstellungen (zuerst)
+#### P12 — Fehler: IDE schließt sich beim Schließen der Einstellungen ✓ (untersucht 2026-11-30)
 - Gemeldet: Einstellungsseite über den Schließen-Knopf zu → die ganze IDE ging zu.
 - Befund: im Browser nicht nachstellbar (Reiter-× schließt nur die Seite, auch nach Theme-Änderung).
   Electron beendete sich normal (Code 0), also kam ein reguläres Fensterschließen, kein Absturz.
 - Geklärt 30.11.: es war das **× am Reiter** „Einstellungen“.
-- Vorgehen: in Electron nachstellen (dort, nicht im Browser — der Unterschied ist der Hinweis),
-  Ursache beheben, UI-Prüfung dazu.
+- Untersucht 30.11.: auch in Electron mit echten Mausereignissen nicht nachstellbar (fünf Abläufe:
+  nur öffnen/schließen, Theme kopieren, Theme wählen, mit offener Datei, Farbe ändern). Die IDE
+  war vom Agenten als Hintergrundprozess seiner Shell gestartet; sie endete in derselben Sekunde,
+  in der dort ein Befehl lief (Zeitstempel ide-Ordner, Vite-Log, Task-Ende). Wahrscheinlichste
+  Ursache: von außen beendet, nicht die IDE. Nicht bewiesen.
+- Damit es beim nächsten Mal sicher beantwortet ist: **Sitzungsprotokoll** `<Benutzerordner>/ide.log`
+  (`electron/services/session-log.js`): Start, Schließen durch das System (Fenster-×, Alt+F4),
+  Schließen durch die IDE mit Grund (menu/window), Absturz der Seite, „hängt“, Beenden von außen
+  (SIGHUP/SIGINT/SIGTERM), Ende. Nur Gründe, keine Inhalte; kürzt sich selbst.
+- UI-Szenario `SettingsClose`: Reiter-× per echtem Mausklick in drei Lagen, Fenster bleibt offen;
+  Gegenprobe Datei > Beenden steht mit Grund im Protokoll.
 
 #### P13 — IntelliSense: Vorschläge, die wirklich helfen (größter Brocken)
 - Befund: Es gibt eine Vervollständigung, sie kennt aber nur Schlüsselwörter und die Befehle aus

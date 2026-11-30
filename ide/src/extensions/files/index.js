@@ -156,7 +156,7 @@ export default {
 		ctx.subscriptions.add(ctx.state.onDidChange((e) => e.key === 'files.recent' && showRecent()));
 
 		// Fenster schließen: erst fragen (siehe electron/services/window.js)
-		ctx.subscriptions.add(ctx.platform.on('window:close-requested', () => api.exit()));
+		ctx.subscriptions.add(ctx.platform.on('window:close-requested', () => api.exit('window')));
 
 		// `blitzide datei.bb` — die Dateien von der Kommandozeile
 		if (ctx.platform.hasBackend) {
@@ -199,7 +199,7 @@ function commandsOf(ctx) {
 				for (const p of paths || []) await ops().openPath(p);
 			}
 		},
-		{ id: 'file.exit', title: 'file.exit', run: () => ops().exit() }
+		{ id: 'file.exit', title: 'file.exit', run: () => ops().exit('menu') }
 	];
 }
 
@@ -433,9 +433,10 @@ export function createFileOps(ctx) {
 		return true;
 	}
 
-	async function exit() {
+	/** @param {'menu' | 'window'} [reason]  fürs Sitzungsprotokoll (ide.log) */
+	async function exit(reason = 'menu') {
 		if (!(await closeAll())) return false;
-		if (platform.hasBackend) await invoke('window', 'close');
+		if (platform.hasBackend) await invoke('window', 'close', reason);
 		else if (typeof window !== 'undefined') window.close();
 		return true;
 	}
