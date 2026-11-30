@@ -25,6 +25,8 @@
 // sieht genauso aus wie vor den neuen Klassen (Befehle in der Farbe der
 // Schlüsselwörter, eigene Funktionen wie Bezeichner, ...).
 
+import { messageFormatter } from './i18n.js';
+
 /** Die sieben Pflichtfarben, in der Reihenfolge der Original-IDE. */
 export const EDITOR_COLORS = ['background', 'default', 'identifier', 'keyword', 'comment', 'string', 'number'];
 
@@ -106,33 +108,51 @@ export function resolveTheme(themes, id) {
 }
 
 /**
+ * Texte der Prüfmeldungen (Englisch). Die Erweiterung "themes" trägt sie in
+ * die Texttabelle ein; wer `validateTheme` ohne `t` aufruft, bekommt sie so.
+ */
+export const THEME_PROBLEM_MESSAGES = {
+	'theme.problem.noId': 'Theme without id',
+	'theme.problem.badId': 'Theme "{id}": the id may only contain letters, digits, ".", "_" and "-"',
+	'theme.problem.noEditor': 'Theme "{id}" has no editor colours',
+	'theme.problem.color': 'Theme "{id}": colour "{name}" is missing or not #RRGGBB',
+	'theme.problem.extraColor': 'Theme "{id}": colour "{name}" is not #RRGGBB or #RRGGBBAA',
+	'theme.problem.uiType': 'Theme "{id}": "ui" is not an object',
+	'theme.problem.uiKey': 'Theme "{id}": "{name}" is not a CSS variable',
+	'theme.problem.uiColor': 'Theme "{id}": "{name}" is not #RRGGBB or #RRGGBBAA',
+	'theme.problem.json': '{file}: not valid JSON ({message})',
+	'theme.problem.root': '{file}: the root is not an object'
+};
+
+const themeT = messageFormatter(THEME_PROBLEM_MESSAGES);
+
+/**
  * Prüft ein Theme: id, die sieben Pflichtfarben (#RRGGBB), die freiwilligen
  * Farben (#RRGGBB oder #RRGGBBAA) und die Oberflächenfarben.
+ * @param {any} theme
+ * @param {(key: string, params?: object) => string} [t]  Übersetzung der Meldungen
  * @returns {string[]} Fehlermeldungen, leer wenn in Ordnung
  */
-export function validateTheme(theme) {
+export function validateTheme(theme, t = themeT) {
 	const problems = [];
-	if (!theme || typeof theme.id !== 'string' || !theme.id) return ['Theme ohne id'];
-	if (!ID.test(theme.id)) return [`Theme "${theme.id}": id darf nur Buchstaben, Ziffern, ".", "_" und "-" enthalten`];
-	if (!theme.editor || typeof theme.editor !== 'object') return [`Theme "${theme.id}" hat keine Editorfarben`];
+	if (!theme || typeof theme.id !== 'string' || !theme.id) return [t('theme.problem.noId')];
+	const id = theme.id;
+	if (!ID.test(id)) return [t('theme.problem.badId', { id })];
+	if (!theme.editor || typeof theme.editor !== 'object') return [t('theme.problem.noEditor', { id })];
 	for (const name of EDITOR_COLORS) {
-		if (!RGB.test(theme.editor[name] || '')) {
-			problems.push(`Theme "${theme.id}": Farbe "${name}" fehlt oder ist kein #RRGGBB`);
-		}
+		if (!RGB.test(theme.editor[name] || '')) problems.push(t('theme.problem.color', { id, name }));
 	}
 	for (const { key } of EXTRA_COLORS) {
 		const value = theme.editor[key];
-		if (value !== undefined && !RGBA.test(String(value))) {
-			problems.push(`Theme "${theme.id}": Farbe "${key}" ist kein #RRGGBB oder #RRGGBBAA`);
-		}
+		if (value !== undefined && !RGBA.test(String(value))) problems.push(t('theme.problem.extraColor', { id, name: key }));
 	}
 	if (theme.ui !== undefined) {
 		if (!theme.ui || typeof theme.ui !== 'object') {
-			problems.push(`Theme "${theme.id}": "ui" ist kein Objekt`);
+			problems.push(t('theme.problem.uiType', { id }));
 		} else {
 			for (const [key, value] of Object.entries(theme.ui)) {
-				if (!/^--[a-z][a-z0-9-]*$/.test(key)) problems.push(`Theme "${theme.id}": "${key}" ist keine CSS-Variable`);
-				else if (!RGBA.test(String(value))) problems.push(`Theme "${theme.id}": "${key}" ist kein #RRGGBB oder #RRGGBBAA`);
+				if (!/^--[a-z][a-z0-9-]*$/.test(key)) problems.push(t('theme.problem.uiKey', { id, name: key }));
+				else if (!RGBA.test(String(value))) problems.push(t('theme.problem.uiColor', { id, name: key }));
 			}
 		}
 	}
@@ -189,16 +209,17 @@ export function slugify(name) {
  * Liest eine Theme-Datei. Wirft nie.
  * @param {string} text
  * @param {string} [file]  Dateiname, liefert die id, wenn die Datei keine hat
+ * @param {(key: string, params?: object) => string} [t]  Übersetzung der Meldungen
  * @returns {{ theme?: any, problems: string[] }}
  */
-export function parseThemeFile(text, file = '') {
+export function parseThemeFile(text, file = '', t = themeT) {
 	let raw;
 	try {
 		raw = JSON.parse(String(text));
 	} catch (err) {
-		return { problems: [`${file || 'Theme'}: kein gültiges JSON (${err.message})`] };
+		return { problems: [t('theme.problem.json', { file: file || 'Theme', message: err.message })] };
 	}
-	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { problems: [`${file || 'Theme'}: Wurzel ist kein Objekt`] };
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { problems: [t('theme.problem.root', { file: file || 'Theme' })] };
 	// Ein neueres `format` wird nicht abgewiesen: gelesen wird, was wir verstehen,
 	// und die Prüfung unten sagt, ob das für ein Theme reicht.
 	const id = typeof raw.id === 'string' && raw.id ? raw.id : file.replace(/\.json$/i, '');
@@ -210,7 +231,7 @@ export function parseThemeFile(text, file = '') {
 	};
 	if (raw.ui !== undefined) theme.ui = raw.ui && typeof raw.ui === 'object' ? { ...raw.ui } : raw.ui;
 	if (raw.monaco && typeof raw.monaco === 'object') theme.monaco = { ...raw.monaco };
-	const problems = validateTheme(theme).map((p) => (file ? `${file}: ${p}` : p));
+	const problems = validateTheme(theme, t).map((p) => (file ? `${file}: ${p}` : p));
 	return problems.length ? { problems } : { theme, problems: [] };
 }
 

@@ -123,8 +123,8 @@ test('themes: auflösen mit Rückfall auf das erste, später beigetragene gewinn
 test('themes: Prüfung der sieben Farben', () => {
 	assert.deepEqual(validateTheme(classic), []);
 	assert.match(validateTheme({ ...classic, editor: { ...classic.editor, keyword: 'blau' } })[0], /keyword/);
-	assert.match(validateTheme({ id: 'x' })[0], /keine Editorfarben/);
-	assert.match(validateTheme({})[0], /ohne id/);
+	assert.match(validateTheme({ id: 'x' })[0], /no editor colours/);
+	assert.match(validateTheme({})[0], /without id/);
 });
 
 test('themes: Übersetzung für Monaco — Schlüsselwort und Befehl gleiche Farbe, Bezeichner eigene', () => {
@@ -181,8 +181,8 @@ test('themes: Prüfung der freiwilligen Farben und der Oberfläche', () => {
 	assert.deepEqual(validateTheme({ ...classic, editor: { ...classic.editor, function: '#12345678' } }), []);
 	assert.match(validateTheme({ ...classic, editor: { ...classic.editor, function: 'rot' } })[0], /function/);
 	assert.match(validateTheme({ ...classic, ui: { '--bg': 'schwarz' } })[0], /--bg/);
-	assert.match(validateTheme({ ...classic, ui: { bg: '#000000' } })[0], /CSS-Variable/);
-	assert.match(validateTheme({ ...classic, id: 'mit leerzeichen' })[0], /id darf/);
+	assert.match(validateTheme({ ...classic, ui: { bg: '#000000' } })[0], /CSS variable/);
+	assert.match(validateTheme({ ...classic, id: 'mit leerzeichen' })[0], /the id may only/);
 });
 
 test('themes: Oberfläche ergänzt sich aus heller oder dunkler Vorgabe', () => {

@@ -25,6 +25,8 @@
 //
 // Rein: kein DOM, kein Node — Pfade werden als Text zusammengesetzt.
 
+import { messageFormatter } from './i18n.js';
+
 export const PROJECT_FORMAT = 1;
 export const PROJECT_EXTENSION = '.bltzprj';
 
@@ -91,17 +93,34 @@ export function createProject({ name, main }) {
 }
 
 /**
+ * Texte der Prüfmeldungen (Englisch). Die Erweiterung "projects" trägt sie in
+ * die Texttabelle ein; ohne `t` gelten sie so.
+ */
+export const PROJECT_PROBLEM_MESSAGES = {
+	'project.problem.notObject': 'The project is not an object',
+	'project.problem.name': '"name" is missing',
+	'project.problem.main': '"main" must be a .bb file',
+	'project.problem.icon': '"icon" must be an .ico or .png file',
+	'project.problem.version': '"version.version" must look like 1, 1.2, 1.2.3 or 1.2.3.4',
+	'project.problem.json': 'not valid JSON ({message})',
+	'project.problem.root': 'the root is not an object'
+};
+const projectT = messageFormatter(PROJECT_PROBLEM_MESSAGES);
+
+/**
  * Prüft ein Projekt. Leere Liste = in Ordnung.
+ * @param {any} p
+ * @param {(key: string, params?: object) => string} [t]  Übersetzung der Meldungen
  * @returns {string[]}
  */
-export function validateProject(p) {
+export function validateProject(p, t = projectT) {
 	const problems = [];
-	if (!p || typeof p !== 'object') return ['Projekt ist kein Objekt'];
-	if (typeof p.name !== 'string' || !p.name.trim()) problems.push('"name" fehlt');
-	if (typeof p.main !== 'string' || !/\.bb$/i.test(p.main)) problems.push('"main" muss eine .bb-Datei sein');
-	if (p.icon && !/\.(ico|png)$/i.test(p.icon)) problems.push('"icon" muss eine .ico- oder .png-Datei sein');
+	if (!p || typeof p !== 'object') return [t('project.problem.notObject')];
+	if (typeof p.name !== 'string' || !p.name.trim()) problems.push(t('project.problem.name'));
+	if (typeof p.main !== 'string' || !/\.bb$/i.test(p.main)) problems.push(t('project.problem.main'));
+	if (p.icon && !/\.(ico|png)$/i.test(p.icon)) problems.push(t('project.problem.icon'));
 	if (p.version && p.version.version && !/^\d+(\.\d+){0,3}$/.test(p.version.version)) {
-		problems.push('"version.version" muss die Form 1, 1.2, 1.2.3 oder 1.2.3.4 haben');
+		problems.push(t('project.problem.version'));
 	}
 	return problems;
 }
@@ -110,16 +129,17 @@ export function validateProject(p) {
  * Liest eine Projektdatei. Wirft nie.
  * @param {string} text
  * @param {string} [file]  Pfad der Datei (für den Namen, falls er fehlt)
+ * @param {(key: string, params?: object) => string} [t]  Übersetzung der Meldungen
  * @returns {{ project?: any, problems: string[] }}
  */
-export function parseProject(text, file = '') {
+export function parseProject(text, file = '', t = projectT) {
 	let raw;
 	try {
 		raw = JSON.parse(String(text));
 	} catch (err) {
-		return { problems: [`kein gültiges JSON (${err.message})`] };
+		return { problems: [t('project.problem.json', { message: err.message })] };
 	}
-	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { problems: ['Wurzel ist kein Objekt'] };
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { problems: [t('project.problem.root')] };
 	const base = createProject({ name: raw.name || stem(file) || 'Project', main: raw.main });
 	const project = {
 		...base,
@@ -131,7 +151,7 @@ export function parseProject(text, file = '') {
 	for (const k of ['name', 'main', 'icon', 'commandLine']) if (typeof project[k] !== 'string') project[k] = base[k];
 	for (const k of ['name', 'dir']) if (typeof project.output[k] !== 'string') project.output[k] = '';
 	for (const k of VERSION_KEYS) if (typeof project.version[k] !== 'string') project.version[k] = '';
-	const problems = validateProject(project);
+	const problems = validateProject(project, t);
 	return problems.length ? { problems } : { project, problems: [] };
 }
 

@@ -19,5 +19,6 @@ import buildRun from './build-run/index.js';
 import explorer from './explorer/index.js';
 import settingsPage from './settings/index.js';
 import projects from './projects/index.js';
+import localeDe from './locale-de/index.js';
 
-export const builtinExtensions = [workbench, themes, toolchain, languageBlitz, editor, outline, files, buildRun, explorer, settingsPage, projects];
+export const builtinExtensions = [workbench, themes, toolchain, languageBlitz, editor, outline, files, buildRun, explorer, settingsPage, projects, localeDe];

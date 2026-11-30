@@ -10,56 +10,39 @@
 
 import pkg from '../../../package.json';
 import { resolveTheme, validateTheme, completeUi } from '../../core/themes.js';
+import { pickLanguage } from '../../core/i18n.js';
+import messages from './messages.js';
+
+/** Sprachen der Oberfläche; "auto" folgt dem System. */
+export const LANGUAGES = ['auto', 'en', 'de'];
 
 export default {
 	id: 'workbench',
 
-	messages: {
-		en: {
-			'menu.file': 'File',
-			'menu.edit': 'Edit',
-			'menu.program': 'Program',
-			'menu.help': 'Help',
-
-			'workbench.toggleToolbars': 'Show Toolbars',
-			'workbench.toggleSidebar': 'Show Sidebar',
-			'help.about': 'About BLTZNXT',
-			'help.about.title': 'About BLTZNXT IDE',
-			'help.about.text': 'BLTZNXT IDE {version}\nCompiler: {compiler}',
-			'help.about.noCompiler': 'not found',
-
-			'error.title': 'Error',
-			'error.command': 'The command "{id}" failed:\n{message}',
-			'tab.close': 'Close',
-
-			'settings.corrupt.title': 'Settings file unreadable',
-			'settings.corrupt.text':
-				'The settings file could not be read ({error}).\nA copy was saved as {backup}; the IDE starts with default settings.',
-			'button.ok': 'OK'
-		}
-	},
+	messages,
 
 	contributes: (ctx) => ({
 		settings: {
 			'workbench.showSidebar': {
 				type: 'boolean',
 				default: true,
-				description: 'Show the sidebar (file tree).'
+				description: 'setting.workbench.showSidebar'
 			},
 			'workbench.showToolbars': {
 				type: 'boolean',
 				default: true,
-				description: 'Show the toolbar and the status bar.'
+				description: 'setting.workbench.showToolbars'
 			},
 			'workbench.theme': {
 				type: 'string',
 				default: 'blitz-classic',
-				description: 'Color theme (id of a theme contributed by an extension).'
+				description: 'setting.workbench.theme'
 			},
 			'workbench.language': {
 				type: 'string',
-				default: 'en',
-				description: 'Language of the user interface.'
+				enum: LANGUAGES,
+				default: 'auto',
+				description: 'setting.workbench.language'
 			}
 		},
 
@@ -144,14 +127,29 @@ export default {
 			settings.onDidChange((e) => {
 				if (e.key === 'workbench.showToolbars') syncToolbars();
 				if (e.key === 'workbench.showSidebar') syncSidebar();
-				if (e.key === 'workbench.language') i18n.setLanguage(e.value);
+				if (e.key === 'workbench.language') applyLanguage();
 				if (e.key === 'workbench.theme') applyUiTheme();
 			})
 		);
 		ctx.subscriptions.add(ctx.contributions.onDidChange('themes', applyUiTheme));
 		ctx.subscriptions.add(() => clearUiTheme());
 		applyUiTheme();
-		i18n.setLanguage(settings.get('workbench.language'));
+
+		// "auto": die Systemsprache, sofern es für sie Texte gibt — sonst Englisch
+		function applyLanguage() {
+			const value = settings.get('workbench.language');
+			const system = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : [];
+			const lang = value === 'auto' || !value ? pickLanguage(system, i18n.languages()) : value;
+			i18n.setLanguage(lang);
+			document.documentElement.lang = lang;
+		}
+		applyLanguage();
+		// Eine Sprachtabelle kann nach dieser Erweiterung kommen (etwa "locale-de"):
+		// bei "auto" dann noch einmal wählen. setLanguage meldet nur echte Wechsel.
+		ctx.subscriptions.add(i18n.onDidChange(() => {
+			const value = settings.get('workbench.language');
+			if (value === 'auto' || !value) applyLanguage();
+		}));
 
 		// Fenstertitel: Pfad der aktiven Datei, wie im Original ("Blitz3D - <Datei>")
 		const syncTitle = () => {

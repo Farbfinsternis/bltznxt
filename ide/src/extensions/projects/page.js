@@ -18,7 +18,7 @@ const FIELDS = [
 	{ section: 'program', key: 'commandLine', label: 'project.field.commandLine' }
 ];
 
-const MESSAGES = {
+export const PAGE_MESSAGES = {
 	'project.page.file': 'Project file: {file}',
 	'project.section.general': 'Project',
 	'project.section.output': 'Executable',
@@ -69,7 +69,6 @@ function el(tag, props, ...children) {
 
 export function mountProjectPage(root, ctx) {
 	const { i18n, platform } = ctx;
-	const offI18n = i18n.add({ en: MESSAGES });
 	const t = (k, p) => i18n.t(k, p);
 	const projects = ctx.services.get('projects');
 	root.classList.add('settings-page', 'project-page');
@@ -158,8 +157,7 @@ export function mountProjectPage(root, ctx) {
 	render();
 	const offs = [
 		projects.onDidChange(render),
-		ctx.events.on('toolchain:changed', render),
-		offI18n
+		ctx.events.on('toolchain:changed', render)
 	];
 	return () => {
 		for (const off of offs) off();

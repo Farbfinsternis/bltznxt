@@ -18,9 +18,9 @@ import { decodeFile, encodeFile } from '../../core/encoding.js';
 import { icons } from './icons.js';
 
 const RECENT_MAX = 10; // wie im Original
-const BLITZ_FILTERS = [
-	{ name: 'Blitz Basic files (*.bb)', extensions: ['bb'] },
-	{ name: 'All files', extensions: ['*'] }
+const blitzFilters = (t) => [
+	{ name: t('file.filter.bb'), extensions: ['bb'] },
+	{ name: t('file.filter.all'), extensions: ['*'] }
 ];
 
 const basename = (p) => String(p).split(/[\\/]/).pop();
@@ -70,7 +70,15 @@ export default {
 			'button.open': 'Open',
 
 			'file.welcome.title': 'No file open',
-			'file.welcome.hint': 'New: {new}    Open: {open}'
+			'file.welcome.hint': 'New: {new}    Open: {open}',
+			'file.filter.bb': 'Blitz Basic files (*.bb)',
+			'file.filter.all': 'All files',
+
+			'setting.files.backups': 'How many backup copies (file.bb_bak1, _bak2, ...) to keep when saving. 0 turns backups off.',
+			'setting.files.defaultEncoding': 'Encoding of new files. Existing files keep theirs.',
+			'setting.files.defaultEol': 'Line ending of new files. Existing files keep theirs.',
+			'setting.files.defaultEol.crlf': 'CRLF (Windows)',
+			'setting.files.defaultEol.lf': 'LF (Linux)'
 		}
 	},
 
@@ -79,19 +87,19 @@ export default {
 			'files.backups': {
 				type: 'number',
 				default: 2, // Original: edit_backup 2
-				description: 'How many backup copies (file.bb_bak1, _bak2, ...) to keep when saving. 0 turns backups off.'
+				description: 'setting.files.backups'
 			},
 			'files.defaultEncoding': {
 				type: 'string',
 				enum: ['windows-1252', 'utf-8'],
 				default: 'windows-1252',
-				description: 'Encoding of new files. Existing files keep theirs.'
+				description: 'setting.files.defaultEncoding'
 			},
 			'files.defaultEol': {
 				type: 'string',
 				enum: ['crlf', 'lf'],
 				default: 'crlf',
-				description: 'Line ending of new files. Existing files keep theirs.'
+				description: 'setting.files.defaultEol'
 			}
 		},
 
@@ -274,7 +282,7 @@ export function createFileOps(ctx) {
 		const paths = await invoke('dialog', 'open', {
 			title: t('file.dialog.open'),
 			defaultPath: state.get('files.lastDir', '') || undefined,
-			filters: BLITZ_FILTERS,
+			filters: blitzFilters(t),
 			multi: true
 		});
 		if (!paths) return [];
@@ -302,7 +310,7 @@ export function createFileOps(ctx) {
 			const chosen = await invoke('dialog', 'save', {
 				title: t('file.dialog.save'),
 				defaultPath: suggested,
-				filters: BLITZ_FILTERS
+				filters: blitzFilters(t)
 			});
 			if (!chosen) return false;
 			target = await invoke('files', 'resolve', hasExtension(chosen) ? chosen : `${chosen}.bb`);

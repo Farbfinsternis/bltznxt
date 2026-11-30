@@ -47,7 +47,8 @@ export default {
 			'explorer.followActive': 'Follow Active File',
 			'explorer.empty': 'No folder open.\nOpen a file, or choose File > Open Folder...',
 			'explorer.unreadable': 'Cannot read this folder',
-			'explorer.empty.folder': '(empty)'
+			'explorer.empty.folder': '(empty)',
+			'setting.explorer.hide': 'Names hidden in the file list; * and ? work as wildcards.'
 		}
 	},
 
@@ -60,7 +61,7 @@ export default {
 					type: 'array',
 					// Programme, Bibliotheken und Sicherungskopien: das Ergebnis des Arbeitens, nicht die Arbeit
 					default: ['*.exe', '*.dll', '*.bb_bak*', '.git', '.svn', '.vs', 'node_modules', '__pycache__', '*.pyc', 'Thumbs.db', 'desktop.ini'],
-					description: 'Names hidden in the file list; * and ? work as wildcards.'
+					description: 'setting.explorer.hide'
 				}
 			},
 			commands: [
@@ -343,6 +344,14 @@ function createController(ctx) {
 		ctx.subscriptions.add(documents.on('saved', scheduleRefresh));
 		ctx.subscriptions.add(ctx.events.on('build:finished', scheduleRefresh));
 		ctx.subscriptions.add(settings.onDidChange((e) => e.key === 'explorer.hide' && render()));
+		// Hinweiszeilen ("(empty)") entstehen beim Einlesen: bei neuer Sprache neu einlesen
+		let shownLanguage = i18n.language;
+		ctx.subscriptions.add(i18n.onDidChange(() => {
+			if (i18n.language === shownLanguage) return;
+			shownLanguage = i18n.language;
+			render();
+			scheduleRefresh();
+		}));
 		// Zurück im Fenster: es kann sich etwas geändert haben (ein anderes Programm, ein Editor, git)
 		if (typeof window !== 'undefined') {
 			const onFocus = () => scheduleRefresh();

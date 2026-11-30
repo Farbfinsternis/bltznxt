@@ -444,7 +444,27 @@ Die Grundlage steht schon: ein Theme ist ein Datenbeitrag zum Punkt `themes`
   unvollständige `blitzide.prefs` (Windows-1252, CRLF). Behoben: Export und Prefs-Import trugen
   den Menütext mit „...“ als Fenstertitel. Eine weitergegebene Datei bringt ihre `id` mit; die
   gilt beim Import, nicht der Dateiname.
-- Offen: deutsche Texte mit der Zweitsprache.
+- Deutsch als Zweitsprache: siehe P8b.
+
+### P8b — Deutsch als Zweitsprache ✓ (2026-11-30)
+- **Einstellung `workbench.language`**: `auto` (Vorgabe, folgt der Systemsprache, sofern es für
+  sie Texte gibt — sonst Englisch), `en`, `de`. Auswahl auf der Einstellungsseite, Sprachnamen in
+  ihrer eigenen Sprache. Wirkt sofort: Menü, Symbolleiste, Reiter, Statuszeile, Seitenleiste;
+  Seiten, die ihre Texte beim Einhängen bauen (Einstellungen, Projekt), tragen
+  `remountOnLanguage` und werden von der Shell neu eingehängt.
+- **Eine Sprache = eine Erweiterung**: `locale-de` bringt nur die Tabelle. Der Test
+  `test/unit/i18n-de.test.js` verlangt jeden englischen Schlüssel mit denselben Platzhaltern und
+  prüft, dass jeder feste Schlüssel im Quelltext einen englischen Text hat.
+- **Beschreibungen der Einstellungen sind Schlüssel** (`setting.<key>`), Anzeigewerte einer
+  Auswahl `setting.<key>.<wert>`. Fremde Erweiterungen dürfen weiter fertigen Text geben.
+- **Prüfmeldungen** von Projekt- und Theme-Dateien (`validateProject`, `parseThemeFile`, ...)
+  nehmen ein `t`; ohne gelten die englischen Texte (vorher fest deutsch, auch in der englischen
+  Oberfläche). Dateifilter der Dialoge übersetzt.
+- Die Texte von `editor` und `workbench` liegen in `messages.js`, damit der Test sie ohne Monaco
+  bzw. ohne `package.json`-Import laden kann.
+- Bleibt Englisch: was der Compiler meldet (Phasen, „Executing...“, Fehler), Monacos eigenes
+  Suchfeld, das Beispielprogramm der Theme-Vorschau. UI-Test: `--lang=en-US`, damit `auto` auf
+  jedem System Englisch ergibt; `UI_ONLY=Language,...` wählt Szenarien aus.
 
 ### P9 — Projekte
 BLTZNXT fügt der Blitz3D-Idee ein Projektsystem hinzu — **optional**. Ohne Projekt bleibt alles

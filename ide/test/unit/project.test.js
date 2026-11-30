@@ -42,7 +42,7 @@ test('projekt: fehlende Felder bekommen Vorgaben, falsche werden gemeldet', () =
 	assert.equal(project.name, 'Weltraum');
 	assert.deepEqual(project.output, { name: '', dir: '' });
 	assert.match(parseProject('{ kaputt').problems[0], /JSON/);
-	assert.match(parseProject('[]').problems[0], /Wurzel/);
+	assert.match(parseProject('[]').problems[0], /root/);
 	assert.match(parseProject('{"name":"a","main":"a.txt"}').problems[0], /main/);
 	assert.match(parseProject('{"name":"a","main":"a.bb","icon":"a.bmp"}').problems[0], /icon/);
 	assert.match(parseProject('{"name":"a","main":"a.bb","version":{"version":"eins"}}').problems[0], /version/);

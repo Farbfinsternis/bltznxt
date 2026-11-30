@@ -65,10 +65,10 @@ test('theme-datei: lesen mit Vorgaben aus dem Dateinamen', () => {
 });
 
 test('theme-datei: kaputte Dateien ergeben Meldungen mit Dateinamen, nie einen Wurf', () => {
-	assert.match(parseThemeFile('{ kaputt', 'a.json').problems[0], /^a\.json: kein gültiges JSON/);
-	assert.match(parseThemeFile('[]', 'b.json').problems[0], /Wurzel/);
+	assert.match(parseThemeFile('{ kaputt', 'a.json').problems[0], /^a\.json: not valid JSON/);
+	assert.match(parseThemeFile('[]', 'b.json').problems[0], /root/);
 	assert.match(parseThemeFile(JSON.stringify({ editor: { ...classic.editor, string: 'grün' } }), 'c.json').problems[0], /^c\.json: .*string/);
-	assert.match(parseThemeFile(JSON.stringify({}), 'd.json').problems[0], /keine Editorfarben/);
+	assert.match(parseThemeFile(JSON.stringify({}), 'd.json').problems[0], /no editor colours/);
 });
 
 test('theme-datei: schreiben und wieder lesen ergibt dasselbe Theme, ohne Zusatzfelder', () => {

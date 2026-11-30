@@ -24,13 +24,14 @@ import { createEmitter } from '../../core/events.js';
 import { encodeFile } from '../../core/encoding.js';
 import {
 	PROJECT_EXTENSION, basename, createProject, dirname, executablePath, isProjectFile, mainPath,
-	parseProject, projectFileName, projectSwitches, resolveIn, safeFileName, serializeProject, validateProject
+	parseProject, projectFileName, projectSwitches, resolveIn, safeFileName, serializeProject, validateProject,
+	PROJECT_PROBLEM_MESSAGES
 } from '../../core/project.js';
-import { mountProjectPage } from './page.js';
+import { mountProjectPage, PAGE_MESSAGES } from './page.js';
 
 const RECENT_MAX = 10;
 const PAGE = 'project';
-const FILTERS = [{ name: 'BLTZNXT projects (*.bltzprj)', extensions: ['bltzprj'] }];
+const filters = (t) => [{ name: t('project.filter.project'), extensions: ['bltzprj'] }];
 
 export default {
 	id: 'projects',
@@ -60,7 +61,10 @@ export default {
 			'button.ok': 'OK',
 			'button.yes': 'Yes',
 			'button.no': 'No',
-			'button.cancel': 'Cancel'
+			'button.cancel': 'Cancel',
+			'project.filter.project': 'BLTZNXT projects (*.bltzprj)',
+			...PAGE_MESSAGES,
+			...PROJECT_PROBLEM_MESSAGES
 		}
 	},
 
@@ -83,7 +87,7 @@ export default {
 				{ menu: 'file', command: 'project.close', group: '5_project', order: 5 },
 				{ menu: 'file', submenu: 'project.recent', title: 'menu.recentProjects', group: '6_recent', order: 2 }
 			],
-			views: [{ id: 'project.page', location: 'editor', when: `page.id == '${PAGE}'`, mount: (el) => mountProjectPage(el, ctx) }]
+			views: [{ id: 'project.page', location: 'editor', when: `page.id == '${PAGE}'`, mount: (el) => mountProjectPage(el, ctx), remountOnLanguage: true }]
 		};
 	},
 
@@ -110,7 +114,7 @@ export default {
 		// ---- Lesen und schreiben -----------------------------------------------------------------
 		async function read(file) {
 			const { path, bytes } = await invoke('files', 'read', file);
-			const { project, problems } = parseProject(new TextDecoder('utf-8').decode(new Uint8Array(bytes)), path);
+			const { project, problems } = parseProject(new TextDecoder('utf-8').decode(new Uint8Array(bytes)), path, t);
 			if (!project) throw new Error(problems.join('\n'));
 			return { file: path, dir: dirname(path), project };
 		}
@@ -223,7 +227,7 @@ export default {
 		}
 
 		async function choose() {
-			const paths = await invoke('dialog', 'open', { title: t('project.open.title'), filters: FILTERS });
+			const paths = await invoke('dialog', 'open', { title: t('project.open.title'), filters: filters(t) });
 			return paths ? open(paths[0]) : false;
 		}
 
@@ -302,7 +306,7 @@ export default {
 		async function applyUpdate(change) {
 			if (!current) return ['no project'];
 			const next = change(structuredClone(current.project));
-			const problems = validateProject(next);
+			const problems = validateProject(next, t);
 			if (problems.length) return problems;
 			try {
 				await write(current.file, next);

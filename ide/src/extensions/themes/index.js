@@ -20,7 +20,7 @@
 // Befehle: themes.import, themes.export, themes.openFolder
 
 import { createEmitter } from '../../core/events.js';
-import { parseThemeFile, serializeTheme, validateTheme, resolveTheme, slugify } from '../../core/themes.js';
+import { parseThemeFile, serializeTheme, validateTheme, resolveTheme, slugify, THEME_PROBLEM_MESSAGES } from '../../core/themes.js';
 
 /** Ohne Backend (Browser) liegen eigene Themes im kleinen Speicher der Plattform. */
 const FALLBACK_STORE = 'user-themes.json';
@@ -103,7 +103,8 @@ export default {
 			'themes.import.done': 'Theme "{label}" imported.',
 			'button.yes': 'Yes',
 			'button.no': 'No',
-			'button.ok': 'OK'
+			'button.ok': 'OK',
+			...THEME_PROBLEM_MESSAGES
 		}
 	},
 
@@ -169,7 +170,7 @@ export default {
 					found.push(`${e.file}: ${e.error}`);
 					continue;
 				}
-				const { theme, problems: p } = parseThemeFile(e.text, e.file);
+				const { theme, problems: p } = parseThemeFile(e.text, e.file, t);
 				if (!theme) {
 					found.push(...p);
 					continue;
@@ -209,7 +210,7 @@ export default {
 		}
 
 		async function save(theme) {
-			const problemsNow = validateTheme(theme);
+			const problemsNow = validateTheme(theme, t);
 			if (problemsNow.length) throw new Error(problemsNow.join('\n'));
 			const file = fileOf.get(theme.id) || `${theme.id}.json`;
 			await repo.write(file, serializeTheme(theme));
@@ -237,7 +238,7 @@ export default {
 			if (!paths) return false;
 			const { bytes } = await platform.invoke('files', 'read', paths[0]);
 			const name = paths[0].split(/[\\/]/).pop();
-			const { theme, problems: p } = parseThemeFile(new TextDecoder('utf-8').decode(new Uint8Array(bytes)), name);
+			const { theme, problems: p } = parseThemeFile(new TextDecoder('utf-8').decode(new Uint8Array(bytes)), name, t);
 			if (!theme) {
 				await dialogs().message({ title: t('themes.import.title'), text: t('themes.import.invalid', { problems: p.join('\n') }), buttons: ok });
 				return false;

@@ -61,7 +61,12 @@ export default {
 			'build.done.stopped': 'Program stopped.',
 			'build.project.noMain': 'The main file of the project does not exist:\n{file}',
 			'build.project.skipped': 'This compiler does not know {switches}; built without.',
-			'build.noCompiler': 'blitzcc not found. Set the compiler path in the settings or BLITZPATH.'
+			'build.noCompiler': 'blitzcc not found. Set the compiler path in the settings or BLITZPATH.',
+			'build.filter.exe': 'Executable files (*.exe)',
+
+			'setting.program.debug': 'Compile with debugging enabled (-d).',
+			'setting.program.commandLine': 'Command line passed to the program.',
+			'setting.build.errorDialog': 'Show a message box when the compiler reports an error (the original IDE does).'
 		}
 	},
 
@@ -76,13 +81,13 @@ export default {
 		return {
 			settings: {
 				// Original: prg_debug (Vorgabe an) — bei uns ohne Wirkung, siehe KNOWN_ISSUES
-				'program.debug': { type: 'boolean', default: true, description: 'Compile with debugging enabled (-d).' },
+				'program.debug': { type: 'boolean', default: true, description: 'setting.program.debug' },
 				// Original: cmd_line
-				'program.commandLine': { type: 'string', default: '', description: 'Command line passed to the program.' },
+				'program.commandLine': { type: 'string', default: '', description: 'setting.program.commandLine' },
 				'build.errorDialog': {
 					type: 'boolean',
 					default: true,
-					description: 'Show a message box when the compiler reports an error (the original IDE does).'
+					description: 'setting.build.errorDialog'
 				}
 			},
 
@@ -456,7 +461,7 @@ function createController(ctx) {
 		const chosen = await platform.invoke('dialog', 'save', {
 			title: t('program.publish.title'),
 			defaultPath: suggested,
-			filters: win ? [{ name: 'Executable files (*.exe)', extensions: ['exe'] }] : []
+			filters: win ? [{ name: t('build.filter.exe'), extensions: ['exe'] }] : []
 		});
 		if (!chosen) return null;
 		if (!win) return chosen;
@@ -472,7 +477,7 @@ function createController(ctx) {
 		const chosen = await platform.invoke('dialog', 'save', {
 			title: t('program.publish.title'),
 			defaultPath: dir ? `${dir}${sep}${name}` : name,
-			filters: win ? [{ name: 'Executable files (*.exe)', extensions: ['exe'] }] : []
+			filters: win ? [{ name: t('build.filter.exe'), extensions: ['exe'] }] : []
 		});
 		if (!chosen) return null;
 		if (!win) return chosen;
@@ -520,6 +525,11 @@ function createController(ctx) {
 		});
 		ctx.subscriptions.add(settings.onDidChange((e) => e.key === 'program.debug' && syncContext()));
 		ctx.subscriptions.add(state.onDidChange((e) => e.key === 'build.lastFile' && syncContext()));
+		// Sprachwechsel, während ein Programm läuft: "Program running" neu (die
+		// Phasen beim Übersetzen kommen vom Compiler und erneuern sich selbst)
+		ctx.subscriptions.add(i18n.onDidChange(() => {
+			if (programs > 0 && compiling === 0) status(t('build.status.running'));
+		}));
 		ctx.services.provide('build', {
 			run: () => build('run'),
 			check: () => build('check'),

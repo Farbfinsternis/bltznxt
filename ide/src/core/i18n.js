@@ -11,6 +11,38 @@
 
 import { createEmitter } from './events.js';
 
+/** "{name}" in einem Text durch Werte ersetzen; Unbekanntes bleibt stehen. */
+export function formatMessage(text, params) {
+	if (!params) return text;
+	return text.replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
+}
+
+/**
+ * Ein `t` über einer festen Tabelle — für reine Funktionen im Kern, die ohne
+ * die Texttabelle der IDE aufgerufen werden können (etwa in Tests).
+ * @param {Record<string, string>} table
+ */
+export function messageFormatter(table) {
+	return (key, params) => formatMessage(table[key] ?? key, params);
+}
+
+/**
+ * Sprache für die Einstellung "auto": die erste der bevorzugten Sprachen des
+ * Systems (`navigator.languages`, etwa "de-DE"), für die es eine Tabelle
+ * gibt; sonst der Rückfall.
+ * @param {readonly string[]} preferred
+ * @param {readonly string[]} available
+ * @param {string} [fallback]
+ */
+export function pickLanguage(preferred, available, fallback = 'en') {
+	const have = new Set(available);
+	for (const tag of preferred || []) {
+		const lang = String(tag).toLowerCase().split(/[-_]/)[0];
+		if (have.has(lang)) return lang;
+	}
+	return fallback;
+}
+
 /**
  * @param {{ language?: string, fallback?: string }} [opts]
  */
@@ -62,10 +94,7 @@ export function createI18n({ language = 'en', fallback = 'en' } = {}) {
 		let text = lookup(current, key);
 		if (text === undefined && current !== fallback) text = lookup(fallback, key);
 		if (text === undefined) text = key;
-		if (params) {
-			text = text.replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
-		}
-		return text;
+		return formatMessage(text, params);
 	}
 
 	return {
@@ -73,6 +102,18 @@ export function createI18n({ language = 'en', fallback = 'en' } = {}) {
 		t,
 		get language() {
 			return current;
+		},
+		/** Sprachen, für die mindestens eine Tabelle da ist. */
+		languages() {
+			return [...tables.entries()].filter(([, list]) => list.length > 0).map(([lang]) => lang);
+		},
+		/**
+		 * Die Tabellen einer Sprache zusammengeführt (spätere gewinnen) — für
+		 * Prüfungen auf Vollständigkeit.
+		 * @param {string} lang
+		 */
+		table(lang) {
+			return Object.assign({}, ...(tables.get(lang) || []));
 		},
 		setLanguage(lang) {
 			if (lang === current) return;

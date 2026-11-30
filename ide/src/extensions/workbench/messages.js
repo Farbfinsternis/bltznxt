@@ -1,0 +1,37 @@
+// Texte der Erweiterung "workbench" — eigene Datei, damit die Prüfung auf
+// Vollständigkeit der Übersetzungen (test/unit/i18n-de.test.js) sie ohne
+// Bundler laden kann.
+
+export default {
+	en: {
+		'menu.file': 'File',
+		'menu.edit': 'Edit',
+		'menu.program': 'Program',
+		'menu.help': 'Help',
+
+		'workbench.toggleToolbars': 'Show Toolbars',
+		'workbench.toggleSidebar': 'Show Sidebar',
+		'help.about': 'About BLTZNXT',
+		'help.about.title': 'About BLTZNXT IDE',
+		'help.about.text': 'BLTZNXT IDE {version}\nCompiler: {compiler}',
+		'help.about.noCompiler': 'not found',
+
+		'error.title': 'Error',
+		'error.command': 'The command "{id}" failed:\n{message}',
+		'tab.close': 'Close',
+
+		'settings.corrupt.title': 'Settings file unreadable',
+		'settings.corrupt.text':
+			'The settings file could not be read ({error}).\nA copy was saved as {backup}; the IDE starts with default settings.',
+		'button.ok': 'OK',
+
+		'setting.workbench.showSidebar': 'Show the sidebar (file tree).',
+		'setting.workbench.showToolbars': 'Show the toolbar and the status bar.',
+		'setting.workbench.theme': 'Color theme (id of a theme contributed by an extension).',
+		'setting.workbench.language': 'Language of the user interface.',
+		// Sprachnamen stehen in jeder Tabelle in ihrer eigenen Sprache
+		'setting.workbench.language.auto': 'System language',
+		'setting.workbench.language.en': 'English',
+		'setting.workbench.language.de': 'Deutsch'
+	}
+};

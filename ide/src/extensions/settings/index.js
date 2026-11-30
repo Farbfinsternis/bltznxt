@@ -107,7 +107,7 @@ export default {
 		],
 		menus: [{ menu: 'file', command: 'workbench.openSettings', group: '8_settings' }],
 		keybindings: [{ command: 'workbench.openSettings', key: 'Ctrl+,' }],
-		views: [{ id: 'settings.page', location: 'editor', when: `page.id == '${PAGE}'`, mount: (el) => mountPage(el, ctx) }]
+		views: [{ id: 'settings.page', location: 'editor', when: `page.id == '${PAGE}'`, mount: (el) => mountPage(el, ctx), remountOnLanguage: true }]
 	})
 };
 
@@ -379,7 +379,13 @@ function mountPage(root, ctx) {
 		const value = settings.get(key);
 		let input;
 		if (Array.isArray(def.enum)) {
-			input = el('select', { class: 'settings-input' }, ...def.enum.map((v) => el('option', { value: String(v), text: String(v) })));
+			// Anzeige je Wert aus "setting.<key>.<wert>", sonst der Wert selbst
+			const optionText = (v) => {
+				const k = `setting.${key}.${v}`;
+				const text = t(k);
+				return text === k ? String(v) : text;
+			};
+			input = el('select', { class: 'settings-input' }, ...def.enum.map((v) => el('option', { value: String(v), text: optionText(v) })));
 			input.value = String(value);
 			input.addEventListener('change', () => {
 				const v = def.enum.find((x) => String(x) === input.value);
@@ -416,7 +422,8 @@ function mountPage(root, ctx) {
 		syncControl(key);
 		return el('div', { class: 'settings-row settings-setting' },
 			el('div', { class: 'settings-setting-text' },
-				el('div', { class: 'settings-label', text: def.description || key }),
+				// description ist ein Textschlüssel; fremde Erweiterungen dürfen auch fertigen Text geben
+				el('div', { class: 'settings-label', text: def.description ? t(def.description) : key }),
 				el('div', { class: 'settings-key', text: key })),
 			el('div', { class: 'settings-setting-control' }, input, reset));
 	}
@@ -432,7 +439,9 @@ function mountPage(root, ctx) {
 		}
 		const isDefault = JSON.stringify(value) === JSON.stringify(c.def.default);
 		c.reset.hidden = isDefault;
-		c.reset.title = t('settings.resetValue', { value: JSON.stringify(c.def.default) });
+		const k = `setting.${key}.${c.def.default}`;
+		const shown = Array.isArray(c.def.enum) && t(k) !== k ? t(k) : JSON.stringify(c.def.default);
+		c.reset.title = t('settings.resetValue', { value: shown });
 	}
 
 	function renderGeneric() {

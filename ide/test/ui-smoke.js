@@ -23,6 +23,11 @@ const dialogService = require('../electron/services/dialog');
 const hostService = require('../electron/services/host');
 const windowService = require('../electron/services/window');
 
+// Die Prüfungen erwarten die englische Oberfläche; die Vorgabe "auto" folgt
+// der Systemsprache — die legt der Test fest, damit er auf einem deutschen
+// Windows dasselbe sieht.
+app.commandLine.appendSwitch('lang', 'en-US');
+
 // Die Datei-Dialoge des Systems würden blockieren: der Test beantwortet sie selbst.
 const dialogStub = { openAnswers: [], saveAnswers: [], folderAnswers: [] };
 dialogService.setImpl({
@@ -284,7 +289,7 @@ async function scenarioNormal() {
 	check('Fenster schließen ohne Änderungen: schließt', closedInTime);
 
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 async function scenarioLaunchFilesAndAbschalten() {
@@ -320,7 +325,7 @@ async function scenarioLaunchFilesAndAbschalten() {
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 const edApi = `window.__ide.app.services.get('editor').monaco`;
@@ -419,7 +424,7 @@ async function scenarioEditor() {
 	await scenarioThemeFiles(win, dir, themesDir);
 	await js(win, `window.__ide.app.settings.set('workbench.theme', 'blitz-classic'); window.__ide.app.run('file.close'); 0`);
 	await waitFor(win, `!window.__ide.app.documents.list().some((d) => d.kind === 'page')`, 3000);
-	fs.rmSync(themesDir, { recursive: true, force: true });
+	fs.rmSync(themesDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 	// --- Geöffnete Datei bleibt, wie sie ist ------------------------------------------------------
 	await js(win, `window.__ide.app.documents.close(window.__ide.app.documents.active.id)`);
@@ -553,7 +558,7 @@ async function scenarioEditor() {
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 // Theme-Import/-Export und blitzide.prefs über die Knöpfe der Einstellungsseite
@@ -826,7 +831,7 @@ async function scenarioBuild() {
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 async function scenarioSidebar() {
@@ -926,7 +931,7 @@ async function scenarioSidebar() {
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 // --- Projekte (P9): anlegen, Einstellungen, bauen mit Icon und Version, wieder öffnen --------
@@ -1060,6 +1065,74 @@ async function scenarioProject() {
 	win.destroy();
 }
 
+// Zweitsprache: Umschalten in den Einstellungen wirkt sofort auf Menü, Reiter,
+// Statuszeile und die offene Einstellungsseite und bleibt nach dem Neustart.
+async function scenarioLanguage() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const file = path.join(dir, 'sprache.bb');
+	fs.writeFileSync(file, 'Print "hallo"\r\n');
+	hostService.setLaunchArgs(['electron', 'app', file], false, dir);
+	let { win, errors, started } = await openWindow(dir);
+	check('Sprache: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.documents.active !== null && document.querySelector('[data-status="editor.position"]') !== null`, 8000);
+	const menus = () => js(win, `[...document.querySelectorAll('.menu-title')].map((b) => b.textContent).join(',')`);
+	check('Sprache: Vorgabe "auto" bei englischem System = Englisch',
+		await js(win, `window.__ide.app.settings.get('workbench.language') === 'auto' && window.__ide.app.i18n.language === 'en'`) &&
+		await menus() === 'File,Edit,Program,Help');
+
+	await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+	await waitFor(win, `document.querySelector('select[data-setting="workbench.language"]') !== null`, 5000);
+	const options = await js(win, `[...document.querySelectorAll('select[data-setting="workbench.language"] option')].map((o) => o.value + '=' + o.textContent).join('|')`);
+	check('Sprache: Auswahl auf der Einstellungsseite (Sprachnamen in ihrer Sprache)',
+		options === 'auto=System language|en=English|de=Deutsch', options);
+	await js(win, `(() => { const s = document.querySelector('select[data-setting="workbench.language"]'); s.value = 'de'; s.dispatchEvent(new Event('change')); return 0; })()`);
+	await sleep(300);
+	check('Sprache: Deutsch wirkt sofort auf die Menüleiste', await menus() === 'Datei,Bearbeiten,Programm,Hilfe', await menus());
+	check('Sprache: Reiter und Einstellungsseite neu aufgebaut',
+		await js(win, `document.querySelector('.tab.active .tab-title').textContent`) === 'Einstellungen' &&
+		await js(win, `document.querySelector('select[data-setting="workbench.language"]').value`) === 'de' &&
+		await js(win, `document.querySelector('select[data-setting="workbench.language"] option[value="auto"]').textContent`) === 'Systemsprache' &&
+		await js(win, `[...document.querySelectorAll('.settings-label')].some((e) => e.textContent === 'Breite eines Tabulators in Leerzeichen.')`) &&
+		await js(win, `document.querySelectorAll('.settings-color').length > 20 && document.querySelector('[data-color="keyword"] .settings-color-label').textContent === 'Schlüsselwörter'`));
+	check('Sprache: html lang="de"', await js(win, `document.documentElement.lang`) === 'de');
+
+	// Datei-Menü auf Deutsch
+	await js(win, `document.querySelector('.menu-title[data-menu="file"]').click()`);
+	const fileMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item .menu-label')].map((e) => e.textContent).join('|')`);
+	await js(win, `document.body.click()`);
+	check('Sprache: Datei-Menü übersetzt', fileMenu.startsWith('Neu|Öffnen...|Ordner öffnen...|Schließen|') && fileMenu.endsWith('|Einstellungen...|Beenden'), fileMenu);
+
+	// Zurück zur Datei: Statuszeile auf Deutsch
+	await js(win, `window.__ide.app.run('file.close'); 0`);
+	await waitFor(win, `window.__ide.app.documents.active && window.__ide.app.documents.active.kind === 'file'`, 3000);
+	await sleep(200);
+	const pos = await js(win, `document.querySelector('[data-status="editor.position"]')?.textContent ?? null`);
+	check('Sprache: Statuszeile "Zeile:1 Spalte:1"', pos === 'Zeile:1 Spalte:1  ', JSON.stringify(pos));
+
+	await sleep(600); // Einstellungen werden verzögert geschrieben
+	let saved = null;
+	try { saved = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch { /* bleibt null */ }
+	check('Sprache: in settings.json gemerkt', saved && saved.settings && saved.settings['workbench.language'] === 'de', JSON.stringify(saved));
+	check('Sprache: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+
+	// Neustart: gleich auf Deutsch, auch mit englischem System
+	({ win, errors, started } = await openWindow(dir));
+	check('Sprache: nach Neustart gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.host.list().every((e) => e.state !== "pending")`);
+	await sleep(200);
+	check('Sprache: nach Neustart Deutsch', await menus() === 'Datei,Bearbeiten,Programm,Hilfe', await menus());
+	await js(win, `window.__ide.app.settings.set('workbench.language', 'en'); 0`);
+	await sleep(200);
+	check('Sprache: zurück auf Englisch', await menus() === 'File,Edit,Program,Help', await menus());
+	check('Sprache: keine Fehler auf der Konsole (Neustart)', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -1075,7 +1148,7 @@ async function scenarioCorruptSettings() {
 	check('Kaputte Einstellungen: es gelten die Vorgaben', await js(win, `window.__ide.app.settings.get('editor.tabSize') === 4`));
 	check('Kaputte Einstellungen: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 // Ohne diesen Hörer beendet Electron die App, sobald das erste Testfenster zugeht.
@@ -1088,14 +1161,23 @@ app.whenReady().then(async () => {
 		return;
 	}
 	bridge.register(ipcMain);
+	// UI_ONLY=Language,Editor: nur diese Szenarien (Namen ohne "scenario")
+	const only = (process.env.UI_ONLY || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+	const scenarios = {
+		Normal: scenarioNormal,
+		LaunchFilesAndAbschalten: scenarioLaunchFilesAndAbschalten,
+		Editor: scenarioEditor,
+		Build: scenarioBuild,
+		Sidebar: scenarioSidebar,
+		Project: scenarioProject,
+		Language: scenarioLanguage,
+		CorruptSettings: scenarioCorruptSettings
+	};
 	try {
-		await scenarioNormal();
-		await scenarioLaunchFilesAndAbschalten();
-		await scenarioEditor();
-		await scenarioBuild();
-		await scenarioSidebar();
-		await scenarioProject();
-		await scenarioCorruptSettings();
+		for (const [name, run] of Object.entries(scenarios)) {
+			if (only.length && !only.includes(name.toLowerCase())) continue;
+			await run();
+		}
 	} catch (err) {
 		console.log('FAIL  Testlauf abgebrochen:', err && err.stack ? err.stack : err);
 		failures++;

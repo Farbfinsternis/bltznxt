@@ -143,6 +143,8 @@ export function createExtensionHost(deps) {
 				add: (messages) => track(i18n.add(messages)),
 				setLanguage: i18n.setLanguage,
 				get language() { return i18n.language; },
+				languages: i18n.languages,
+				table: i18n.table,
 				onDidChange: i18n.onDidChange
 			},
 			events,

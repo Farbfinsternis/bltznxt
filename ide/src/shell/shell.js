@@ -200,6 +200,27 @@ export function createShell({ root, app }) {
 		return entry;
 	}
 
+	/**
+	 * Ansichten mit `remountOnLanguage` (etwa die Einstellungsseite) bauen
+	 * ihre Texte einmal beim Einhängen: bei einem Sprachwechsel werden sie
+	 * abgebaut und neu eingehängt, an derselben Stelle.
+	 */
+	function remountForLanguage() {
+		for (const entry of mounted.values()) {
+			if (!entry.view.remountOnLanguage) continue;
+			try { if (typeof entry.dispose === 'function') entry.dispose(); } catch (err) { console.error(err); }
+			entry.el.replaceChildren();
+			entry.el.className = 'view';
+			try {
+				entry.dispose = typeof entry.view.mount === 'function' ? entry.view.mount(entry.el) : undefined;
+			} catch (err) {
+				console.error(`[shell] Ansicht "${entry.view.id}" konnte nicht neu eingehängt werden:`, err);
+				entry.dispose = undefined;
+			}
+		}
+	}
+
+	let shownLanguage = i18n.language;
 	let activePanelView = null;
 
 	function renderViews() {
@@ -300,7 +321,15 @@ export function createShell({ root, app }) {
 		commands.onDidChange(() => { renderAll(); renderMenubar(); }),
 		context.onDidChange(renderAll),
 		settings.onDidChange(renderAll),
-		i18n.onDidChange(() => { renderAll(); renderMenubar(); })
+		i18n.onDidChange(() => {
+			// Auch neue Tabellen melden sich hier; neu eingehängt wird nur bei einer anderen Sprache
+			if (i18n.language !== shownLanguage) {
+				shownLanguage = i18n.language;
+				remountForLanguage();
+			}
+			renderAll();
+			renderMenubar();
+		})
 	];
 	for (const name of ['opened', 'closed', 'activated', 'changed', 'saved', 'renamed']) {
 		offs.push(documents.on(name, renderAll));

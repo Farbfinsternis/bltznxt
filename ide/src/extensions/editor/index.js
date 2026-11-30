@@ -28,6 +28,7 @@ import { LANGUAGE_ID, PREVIEW_SCHEME } from '../language-blitz/blitz3d.js';
 let previewCount = 0;
 import { resolveTheme, themeToMonaco, validateTheme } from '../../core/themes.js';
 import { icons } from './icons.js';
+import messages from './messages.js';
 
 const LF = () => monaco.editor.EndOfLinePreference.LF;
 const eolOf = (doc) => (doc.eol === '\r\n' ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
@@ -56,20 +57,7 @@ const controllers = new WeakMap();
 export default {
 	id: 'editor',
 
-	messages: {
-		en: {
-			'edit.undo': 'Undo',
-			'edit.redo': 'Redo',
-			'edit.cut': 'Cut',
-			'edit.copy': 'Copy',
-			'edit.paste': 'Paste',
-			'edit.selectAll': 'Select All',
-			'edit.find': 'Find...',
-			'edit.findNext': 'Find Next',
-			'edit.findPrevious': 'Find Previous',
-			'edit.replace': 'Replace...'
-		}
-	},
+	messages,
 
 	contributes: (ctx) => {
 		const controller = createController(ctx);
@@ -79,21 +67,21 @@ export default {
 
 		return {
 			settings: {
-				'editor.fontSize': { type: 'number', default: 14, description: 'Editor font size in pixels.' },
+				'editor.fontSize': { type: 'number', default: 14, description: 'setting.editor.fontSize' },
 				'editor.fontFamily': {
 					type: 'string',
 					default: "Consolas, 'Courier New', monospace",
-					description: 'Editor font.'
+					description: 'setting.editor.fontFamily'
 				},
 				'editor.lineHeight': {
 					type: 'number',
 					default: 0,
-					description: 'Line height in pixels (0 = automatic from the font size).'
+					description: 'setting.editor.lineHeight'
 				},
 				// Original: edit_tabs 4
-				'editor.tabSize': { type: 'number', default: 4, description: 'Width of a tab in spaces.' },
+				'editor.tabSize': { type: 'number', default: 4, description: 'setting.editor.tabSize' },
 				// Original: edit_blkcursor
-				'editor.blockCursor': { type: 'boolean', default: false, description: 'Use a block cursor.' }
+				'editor.blockCursor': { type: 'boolean', default: false, description: 'setting.editor.blockCursor' }
 			},
 
 			commands: [
@@ -232,7 +220,7 @@ function createController(ctx) {
 		}
 		const p = editor.getPosition();
 		if (!p) return;
-		statusbar.setText('editor.position', `Row:${p.lineNumber} Col:${p.column} ${doc.dirty ? '*' : ' '}`);
+		statusbar.setText('editor.position', ctx.i18n.t('editor.position', { row: p.lineNumber, col: p.column, dirty: doc.dirty ? '*' : ' ' }));
 	}
 
 	function options() {
@@ -290,6 +278,7 @@ function createController(ctx) {
 				updateStatus();
 			}),
 			documents.on('saved', updateStatus),
+			ctx.i18n.onDidChange(updateStatus),
 			documents.on('closed', (doc) => {
 				const model = models.get(doc.id);
 				if (model) {
