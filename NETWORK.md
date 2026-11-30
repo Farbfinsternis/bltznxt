@@ -941,11 +941,15 @@ fremden Spielers, Host-Wahl mit mehr Kandidaten, echtes LAN mit zwei Rechnern.
 **Erste Berichte aus Netchat-Runde 2 (2026-11-30).** Ein Tester (IPv4 privat, IPv6 global) trat
 einem Raum vom Listen-Server mit `map4` über IPv4 nach 0,1 s bei, also bevor seine eigene
 STUN-Messung fertig war; als `hole punched` zählte das deshalb nicht. Das Log sagte nicht, ob
-die gelistete Adresse oder `map4` antwortete. War es der Host des Entwicklers, kann es nur `map4`
-gewesen sein (der Anbieter übersetzt Ports, siehe oben), und dann lässt sein Carrier-NAT Pakete
-fremder Absender an eine wachgehaltene Abbildung durch, ganz ohne Klopfen. Seitdem schreibt der
+die gelistete Adresse oder `map4` antwortete. Der Bericht des Entwickler-Hosts aus derselben Zeit
+(Lauf ab 28.11. 19:06, Sekunde 94556 = 29.11. 21:22) zeigt den Gegenpart: `a program joined over
+IPv4 (IPv4 public)`, eine Nachricht empfangen, nach 5,5 min `left`. Es war also der Host hinter
+Carrier-NAT, und es kann nur `map4` gewesen sein (der Anbieter übersetzt Ports, siehe oben; die
+UPnP-Weiterleitung des Heimrouters endet am Carrier-NAT). Sein Carrier-NAT lässt Pakete fremder
+Absender an eine wachgehaltene Abbildung durch, ganz ohne Klopfen: **Ein Client nur über IPv4 ist
+einem Host hinter Carrier-NAT beigetreten.** Seitdem schreibt der
 Beitritt `join: also trying the host's STUN mapping (IPv4)` und `joined over IPv4 via the host's
 STUN mapping` bzw. `via the listed address` (Fall `join_via`). Ein zweiter Tester saß in
 einem Netz ohne STUN-Antwort und ohne globales IPv6 (UDP nach außen offenbar gesperrt) und war
-51 min allein. S6 bleibt offen, bis ein Bericht `via the host's STUN mapping` oder `hole
-punched` zeigt.
+51 min allein. Damit ist der Kern von S6 belegt; ein Bericht mit `via the host's STUN mapping` oder `hole
+punched` aus der neuen Fassung soll es noch im Log bestätigen.
