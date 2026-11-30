@@ -386,3 +386,29 @@ und wie viele Anschlüsse einen symmetrischen NAT haben (dafür bräuchte es ein
 
 Paket: `bash samples/netchat/paket.sh netchat-round-2` → `dist/netchat-round-2/`. Hochladen und
 Ankündigen macht der Nutzer; sein eigener Host sollte die neue Fassung laufen lassen.
+
+## Erste Berichte Runde 2 (2026-11-30)
+
+Zwei Berichte kamen über Discord, zuerst aber nur als `netchat-report.unsent`: Die Marke hieß
+wie der Bericht, und die Tester schickten sie statt der `.txt`. Beide Läufe endeten über das X
+des Fensters („still running when saved“), also ohne Frage und ohne Versand.
+
+- **A** (29.11., 21:22, 5 min): IPv4 privat, IPv6 global; Raum vom Listen-Server mit `map4`,
+  Beitritt über IPv4 nach 0,1 s; 1 Nachricht gesendet, 0 empfangen. Auswertung in NETWORK.md
+  („Erste Berichte aus Netchat-Runde 2“).
+- **B** (30.11., 08:10, 51 min): IPv6 nur link-local, keine STUN-Antwort, kein UPnP; kein anderer
+  Raum, eigener Raum blieb leer.
+
+Änderungen daraus:
+- Die Marke heißt `netchat-send-later.flag` und nennt nur noch den Dateinamen des Berichts. Der
+  volle Pfad enthielt den Namen des Windows-Kontos, oft ein Klarname, und Tester posten die Marke
+  weiter. Eine alte Marke (`.unsent`, voller Pfad oder Satz aus Runde 1) wird noch gelesen und
+  dann gelöscht. „Senden hat nicht geklappt“ zeigt nur Dateinamen und Ort, keinen Pfad.
+- Ab dem Chat fragt Windows beim Schließen über das X nach (zweite Angabe von `AppTitle`), auf
+  dem Bericht-Bildschirm nicht mehr. LIESMICH/README: mit Esc beenden; die `.txt` posten, nicht
+  die Marke; Nachreichen nur aus demselben Ordner.
+- Hinweise im Chat: „Gerade ist niemand sonst online …“, wenn beim Hosten kein anderer Raum zu
+  sehen war; als Host ohne STUN-Antwort und ohne globales IPv6 einmal „Dein Netz lässt
+  anscheinend keine UDP-Verbindungen nach draußen zu …“ (Fall `netchat_reach`).
+- Laufzeit: Beitritt über IPv4 sagt, ob die gelistete Adresse oder die STUN-Abbildung antwortete
+  (Fall `join_via`).

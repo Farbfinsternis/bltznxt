@@ -19,7 +19,8 @@ How it works
 1. Unpack the ZIP (do not start it from inside the ZIP).
 2. Double-click netchat.exe.
 3. Type a name or keep the suggested one, press Enter.
-4. Chat: type, Enter sends. Esc quits.
+4. Chat: type, Enter sends. Esc quits. Please quit with Esc, not with the
+   window's X button: only then does Netchat show the report.
 5. At the end Netchat shows a short report and asks whether it may go to
    bltznxt.com anonymously: Enter sends it, Esc does not.
 
@@ -53,8 +54,10 @@ What is transmitted
   the time with it. It is also saved next to the program, one file per
   start with the date and time in its name, for example
   netchat-report-2026-11-28_1830.txt. You can read it before sending or
-  post it in the BLTZNXT Discord. The start time is in the report too, so reports from the same
-  time can be matched.
+  post it in the BLTZNXT Discord. The start time is in the report too, so
+  reports from the same time can be matched.
+  Please post the .txt file, not netchat-send-later.flag: that is only a
+  note for Netchat, not the report.
 - For hole punching, Netchat asks a public STUN server (Google or
   Cloudflare) under which address it appears on the internet. Its operator
   sees your public IP address, as with any video call in a browser, but no
@@ -68,7 +71,7 @@ Good to know
 - If someone bothers you: click their name on the right and you no longer see
   their messages (only on your computer). Another click undoes it.
 - If Netchat ended without its report (crash, window closed), it offers the
-  report at the next start.
+  report at the next start if you start it from the same folder.
 - The test runs for a while. When it is over, Netchat says so at the start.
 
 Requirements: Windows 10 or 11, 64 bit, OpenGL 3.3.

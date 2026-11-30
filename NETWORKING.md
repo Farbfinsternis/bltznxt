@@ -106,7 +106,9 @@ carrier-grade NAT", "IPv6 global"):
 
 A host behind NAT also logs what STUN found, for example
 `STUN: 2 of 2 server(s) answered; IPv4 public, mapping stable` (hole punching should work) or
-`... mapping changes per destination` (it will not; see below).
+`... mapping changes per destination` (it will not; see below). When a client joins over IPv4
+and also tried the host's STUN mapping, the log says which address answered:
+`join: joined over IPv4 via the host's STUN mapping after 0.1 s` or `... via the listed address ...`.
 
 ## Settings from outside
 

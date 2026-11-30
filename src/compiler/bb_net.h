@@ -2915,6 +2915,7 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
   auto& S = bb_net_;
   if (addrs.empty()) return 0;
   const int64_t start = bb_net_now_();
+  bool mapAdded = false, viaMap = false;   // STUN-Abbildung zusaetzlich versucht / Beitritt darueber
   {
     std::lock_guard<std::mutex> g(S.m);
     S.joining = true;
@@ -2949,7 +2950,11 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
     if (knock_token && map4.fam == 4 && S.sockC[0] != BB_INVALID_SOCKET && !url.empty() && bb_net_stun_on_()) {
       bool listed = false;
       for (auto& a : S.joinAddrs) listed = listed || bb_net_same_addr_(a, map4);
-      if (!listed && S.joinAddrs.size() < BB_NET_ADDRS) S.joinAddrs.push_back(map4);
+      if (!listed && S.joinAddrs.size() < BB_NET_ADDRS) {
+        S.joinAddrs.push_back(map4);
+        mapAdded = true;
+        bb_net_log_("join: also trying the host's STUN mapping (IPv4)");
+      }
       S.joinPunch = 1;
       std::thread(bb_net_punch_run_, S.joinNonce, url,
                   "a=knock&app=" + bb_net_urlenc_(bb_net_app_()) + "&token=" + std::to_string(knock_token),
@@ -2975,7 +2980,10 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
         S.joinStunOn = false;
         reject = S.joinReject;
         const auto hp = S.peers.find(S.hostMachine);
-        if (result == 1 && hp != S.peers.end()) fam = hp->second.addr.fam;
+        if (result == 1 && hp != S.peers.end()) {
+          fam = hp->second.addr.fam;
+          viaMap = mapAdded && bb_net_same_addr_(hp->second.addr, map4);
+        }
         S.joining = false;
         break;
       }
@@ -2986,7 +2994,11 @@ inline int bb_net_join_(const bb_NetAddrs_& addrs, const std::string& name, bool
   std::string knocked = knock == 2 ? " (knock accepted)" : knock == -1 ? " (knock refused)" : "";
   if (punch == 2) knocked += result == 1 ? " (hole punched)" : " (no answer after knocking over IPv4)";
   if (result == 1) {
-    bb_net_log_(std::string("join: joined over ") + bb_net_fam_name_(fam) + " after " + took + knocked);
+    // Ueber welche IPv4 (Netchat-Runde 2, Bericht A): die gelistete Adresse
+    // oder die STUN-Abbildung des Hosts; nur wenn sie verschieden sind
+    std::string via;
+    if (fam == 4 && mapAdded) via = viaMap ? " via the host's STUN mapping" : " via the listed address";
+    bb_net_log_(std::string("join: joined over ") + bb_net_fam_name_(fam) + via + " after " + took + knocked);
     return 1;
   }
   if (result < 0)

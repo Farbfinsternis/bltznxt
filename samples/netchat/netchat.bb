@@ -100,7 +100,7 @@ Global AutoSay$, AutoWait, AutoExpect, AutoIgnore$, AutoTimeout
 Global Received, IgnoredCount, RateHits
 
 ; Bericht (Abschnitt "Bericht")
-Global ReportFile$, UnsentFile$, LogFile$
+Global ReportFile$, UnsentFile$, OldUnsentFile$, LogFile$
 Global ReportDir$, RunStart$   ; Ordner der Berichte; Startzeit (Ortszeit) fuer Dateiname und Bericht
 Global StartTime, LastSave, SaveMs
 Global PeakPeople, Sent, HostedCount, JoinedCount, LostCount
@@ -153,7 +153,13 @@ Function ReportPaths()
 	; lassen (Runde 1 ueberschrieb sie). Die Marke "nicht gesendet" nennt in
 	; ihrer ersten Zeile die Datei, die sie meint. Im Selbsttest fester Name.
 	If Auto Then ReportFile = dir + base + ".txt" Else ReportFile = dir + base + "-" + FileStamp() + ".txt"
-	UnsentFile = dir + base + ".unsent"
+	; Die Marke heisst seit dem 30.11. nicht mehr wie der Bericht: Tester
+	; schickten "netchat-report.unsent" statt des Berichts. Die alte Marke wird
+	; beim Start noch gelesen.
+	mark$ = "netchat-send-later"
+	If Auto Then mark = mark + "-" + AutoName
+	UnsentFile = dir + mark + ".flag"
+	OldUnsentFile = dir + base + ".unsent"
 	If Auto
 		LogFile = dir + base + ".log"
 	Else
@@ -322,12 +328,15 @@ Function SaveReport(text$, unsent)
 		CloseFile f
 	EndIf
 	If unsent
+		; nur der Dateiname, kein Pfad: der Pfad enthaelt den Namen des
+		; Windows-Kontos, oft ein Klarname, und Tester posten die Marke weiter
 		f = WriteFile(UnsentFile)
 		If f
-			WriteLine f, ReportFile
-			WriteLine f, "This report was not sent yet; Netchat offers it at the next start."
+			WriteLine f, ReportName()
+			WriteLine f, "This is not the report. The report is " + ReportName() + " in this folder; Netchat offers it at the next start. To send it by hand, post that .txt file."
 			CloseFile f
 		EndIf
+		If FileType(OldUnsentFile) = 1 Then DeleteFile OldUnsentFile
 	Else
 		ForgetUnsent()
 	EndIf
@@ -335,6 +344,18 @@ End Function
 
 Function ForgetUnsent()
 	If FileType(UnsentFile) = 1 Then DeleteFile UnsentFile
+	If FileType(OldUnsentFile) = 1 Then DeleteFile OldUnsentFile
+End Function
+
+; Dateiname des Berichts ohne Ordner
+Function ReportName$()
+	Return Mid(ReportFile, Len(ReportDir) + 1)
+End Function
+
+; Wo der Bericht liegt, ohne Pfad (fuer Bildschirm und Fotos davon)
+Function ReportPlace$()
+	If ReportDir = SystemProperty("appdir") Then Return L("neben netchat.exe", "next to netchat.exe")
+	Return L("im Temp-Ordner von Windows (%TEMP%)", "in the Windows temp folder (%TEMP%)")
 End Function
 
 Function LoadReport$(file$)
@@ -370,7 +391,7 @@ Function SendScreen(text$)
 		SetFont FontChat
 		Color 230, 230, 236
 		y = 150
-		y = y + Para(60, y, 900, L("Der Bericht liegt in " + ReportFile + ". Netchat bietet ihn beim n" + Chr(228) + "chsten Start wieder an. Du kannst die Datei auch im BLTZNXT-Discord posten.", "The report is in " + ReportFile + ". Netchat offers it again at the next start. You can also post the file in the BLTZNXT Discord."))
+		y = y + Para(60, y, 900, L("Der Bericht ist die Datei " + ReportName() + " " + ReportPlace() + ". Netchat bietet ihn beim n" + Chr(228) + "chsten Start wieder an. Du kannst die Datei auch im BLTZNXT-Discord posten.", "The report is the file " + ReportName() + " " + ReportPlace() + ". Netchat offers it again at the next start. You can also post the file in the BLTZNXT Discord."))
 		Color 255, 176, 64
 		Text 60, WIN_H - 60, L("Enter oder Esc: weiter", "Enter or Esc: continue")
 		Flip
@@ -412,11 +433,15 @@ End Function
 
 ; Beim Start: ein Bericht vom letzten Mal, der nicht gesendet wurde?
 Function OfferUnsent()
-	If FileType(UnsentFile) <> 1 Then Return True
-	; erste Zeile der Marke: die Datei; eine Marke aus Runde 1 hat dort einen Satz
-	f = ReadFile(UnsentFile)
+	mark$ = UnsentFile
+	If FileType(mark) <> 1 Then mark = OldUnsentFile
+	If FileType(mark) <> 1 Then Return True
+	; erste Zeile der Marke: der Dateiname des Berichts; eine Marke aus Runde 2
+	; bis 30.11. hat dort den vollen Pfad, eine aus Runde 1 einen Satz
+	f = ReadFile(mark)
 	old$ = ""
 	If f Then old = ReadLine(f) : CloseFile f
+	If Instr(old, "\") = 0 And Instr(old, "/") = 0 Then old = ReportDir + old
 	If FileType(old) <> 1 Then old = ReportDir + "netchat-report.txt"
 	If FileType(old) <> 1
 		ForgetUnsent()
@@ -506,6 +531,9 @@ Else
 	If Not OfferUnsent() Then End
 	MyName = StartScreen()
 	If MyName = "" Then End
+	; Schliessen ueber das X beendet sofort, ohne Bericht (beide Berichte vom
+	; 29./30.11. endeten so): ab hier fragt Windows vorher nach
+	AppTitle "Netchat - BLTZNXT", CloseQuestion()
 EndIf
 
 ; Ab hier schreibt die Laufzeit mit, was der Netzcode tut (ohne Adressen, ohne
@@ -522,6 +550,7 @@ If Not EnterRoom("")
 EndIf
 ChatLoop()
 Leave()
+If Not Auto Then AppTitle "Netchat - BLTZNXT"   ; der Bericht steht schon in der Datei
 FinalReport()
 End
 
@@ -534,6 +563,12 @@ End
 Function L$(de$, en$)
 	If Lang = "de" Then Return de
 	Return en
+End Function
+
+; Rueckfrage beim Schliessen des Fensters (zweite Angabe von AppTitle)
+Function CloseQuestion$()
+	nl$ = Chr(13) + Chr(10)
+	Return L("Netchat wirklich " + Chr(252) + "ber das Fenster schlie" + Chr(223) + "en?" + nl + nl + "Dann wird dein Bericht nicht gesendet. Besser: Abbrechen und mit Esc beenden. Dann zeigt Netchat den Bericht und fragt, ob er gesendet werden darf.", "Really close Netchat with the window button?" + nl + nl + "Your report is not sent then. Better: Cancel and quit with Esc. Netchat then shows the report and asks whether it may be sent.")
 End Function
 
 Function EnvInt(key$, def)
@@ -720,7 +755,17 @@ Function Arrive(host)
 	InRoom = True
 	LastMerge = MilliSecs()
 	If host
-		AddLine(K_SYS, L("Kein Raum erreichbar - du hast einen eigenen er" + Chr(246) + "ffnet. Andere treten ihm bei.", "No room reachable - you opened your own. Others will join it."))
+		seen = 0
+		For r.RoomSeen = Each RoomSeen
+			seen = seen + 1
+		Next
+		If seen = 0
+			; Bericht 30.11.: 51 min allein, ohne zu wissen, dass niemand da war
+			AddLine(K_SYS, L("Gerade ist niemand sonst online - du hast einen eigenen Raum er" + Chr(246) + "ffnet. Wer jetzt Netchat startet, tritt dir bei. Am meisten bringt der Test, wenn zwei gleichzeitig laufen: Verabredet euch gern im BLTZNXT-Discord.", "Nobody else is online right now - you opened your own room. Whoever starts Netchat now joins you. The test is most useful when two run at the same time: feel free to meet up in the BLTZNXT Discord."))
+		Else
+			AddLine(K_SYS, L("Kein Raum erreichbar - du hast einen eigenen er" + Chr(246) + "ffnet. Andere treten ihm bei.", "No room reachable - you opened your own. Others will join it."))
+		EndIf
+		ReachDue = MilliSecs() + 2000
 	Else
 		AddLine(K_SYS, L("Du bist im Raum.", "You are in the room."))
 	EndIf
@@ -755,6 +800,35 @@ Function RoomDead(name$, players)
 		EndIf
 	Next
 	Return False
+End Function
+
+; Als Host: Kann uns ueberhaupt jemand erreichen? Keine STUN-Antwort und kein
+; globales IPv6 heisst fast immer, dass das Netz UDP nach draussen sperrt
+; (Firmennetz; Bericht 30.11. und Rueckmeldung 24.11.). Das steht im Log der
+; Laufzeit; gesagt wird es einmal je Lauf. ReachDue: naechste Pruefung, 0 aus.
+Global ReachDue, ReachTold
+
+Function CheckReach()
+	If ReachDue = 0 Or ReachTold Or MilliSecs() - ReachDue < 0 Then Return
+	ReachDue = 0
+	If Not (InRoom And NetGameHost()) Then Return
+	ReadLog()
+	stun$ = "" : v6 = False
+	For l.LogLine = Each LogLine
+		e$ = EventText(l\txt)
+		If StartsWith(e, "this computer: ") And Instr(e, "IPv6 global") Then v6 = True
+		If StartsWith(e, "STUN: no answer") Then stun = "none"
+		If StartsWith(e, "STUN: ") And Instr(e, " answered; ") Then stun = "ok"
+	Next
+	If stun = ""
+		If MilliSecs() - StartTime < 60000 Then ReachDue = MilliSecs() + 2000   ; STUN braucht ein paar Sekunden
+		Return
+	EndIf
+	If stun = "none" And (Not v6)
+		ReachTold = True
+		AddLine(K_WARN, L("Dein Netz l" + Chr(228) + "sst anscheinend keine UDP-Verbindungen nach drau" + Chr(223) + "en zu (keine Antwort der STUN-Server, kein IPv6). Andere k" + Chr(246) + "nnen deinem Raum dann nicht beitreten. In einem anderen Netz, etwa zu Hause oder am Handy-Hotspot, klappt es eher. Auch dieser Bericht hilft uns.", "Your network seems to block outgoing UDP (no answer from the STUN servers, no IPv6). Others then cannot join your room. On another network, such as at home or on a phone hotspot, it is more likely to work. This report helps us too."))
+		Note("reach warning")
+	EndIf
 End Function
 
 ; Allein im eigenen Raum: ab und zu nach einem anderen suchen
@@ -845,6 +919,7 @@ Function ChatLoop()
 		Receive()
 		TryMerge()
 		KeepReport()
+		CheckReach()
 		If Auto
 			If AutoStep() Then Return
 			Delay 5

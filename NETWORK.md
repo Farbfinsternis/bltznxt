@@ -937,3 +937,15 @@ fremden Spielers, Host-Wahl mit mehr Kandidaten, echtes LAN mit zwei Rechnern.
 | 8 | ~~Doku~~ erledigt bis auf Release Notes und Website: Nutzer-Doku „Netzwerk – Unterschiede zu Blitz3D“ (inkl. Listen-Server, NAT, Datenschutz), KNOWN_ISSUES, roadmap, Release Notes, Website | Unterschiede an allen Stellen gleich beschrieben |
 | 9 | ~~Erstes Spiel auf den Net-Befehlen~~ erledigt 2026-10-29: **BLTZCRFT** statt Friendly Fire (Entscheidung des Nutzers: einfacher, man sieht nur die anderen, dazu Chat und gemeinsame Blöcke), `samples/bltzcrft/mehrspieler.bb` | Zwei Programme: Beitritt mit der Welt des Hosts, Figur mit Namen, Chat, Block kommt bei beiden an (`bltzcrft.exe -test`) |
 | 10 | Friendly Fire: Mehrspieler auf den Net-Befehlen oder eigenem UDP (Entscheidung offen, nach BLTZCRFT) | Siehe FRIENDLY_FIRE.md, Abschnitt Mehrspieler |
+
+**Erste Berichte aus Netchat-Runde 2 (2026-11-30).** Ein Tester (IPv4 privat, IPv6 global) trat
+einem Raum vom Listen-Server mit `map4` über IPv4 nach 0,1 s bei, also bevor seine eigene
+STUN-Messung fertig war; als `hole punched` zählte das deshalb nicht. Das Log sagte nicht, ob
+die gelistete Adresse oder `map4` antwortete. War es der Host des Entwicklers, kann es nur `map4`
+gewesen sein (der Anbieter übersetzt Ports, siehe oben), und dann lässt sein Carrier-NAT Pakete
+fremder Absender an eine wachgehaltene Abbildung durch, ganz ohne Klopfen. Seitdem schreibt der
+Beitritt `join: also trying the host's STUN mapping (IPv4)` und `joined over IPv4 via the host's
+STUN mapping` bzw. `via the listed address` (Fall `join_via`). Ein zweiter Tester saß in
+einem Netz ohne STUN-Antwort und ohne globales IPv6 (UDP nach außen offenbar gesperrt) und war
+51 min allein. S6 bleibt offen, bis ein Bericht `via the host's STUN mapping` oder `hole
+punched` zeigt.
