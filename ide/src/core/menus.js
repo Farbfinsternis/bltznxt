@@ -40,9 +40,10 @@ function compare(a, b) {
  *   context: ReturnType<typeof import('./context.js').createContext>,
  *   i18n: ReturnType<typeof import('./i18n.js').createI18n>
  * }} deps
+ * @param {string} [only]  nur dieses Menü bauen, auch wenn es nicht in der Leiste steht
  * @returns {Menu[]}
  */
-export function buildMenus({ contributions, commands, keybindings, context, i18n }) {
+export function buildMenus({ contributions, commands, keybindings, context, i18n }, only) {
 	const entries = contributions.get('menus').map((entry, index) => ({ entry, index }));
 
 	function itemsOf(menuId, seen) {
@@ -84,6 +85,9 @@ export function buildMenus({ contributions, commands, keybindings, context, i18n
 		}
 		return out;
 	}
+
+	// Ein Menü, das nicht in der Leiste steht (Rechtsklickmenü der Dateiliste)
+	if (only !== undefined) return [{ id: only, title: only, items: itemsOf(only, new Set()) }].filter((m) => m.items.length > 0);
 
 	return contributions
 		.get('menubar')

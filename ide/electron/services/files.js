@@ -94,6 +94,77 @@ async function backup(p, count) {
 }
 
 // ---------------------------------------------------------------------------
+// Dateiliste (PLAN.md, P17): anlegen, umbenennen, in den Papierkorb
+// ---------------------------------------------------------------------------
+//
+// Jede dieser Methoden bekommt den Ordner mit, den die Dateiliste zeigt, und
+// arbeitet nur darin — nie an ihm selbst und nie außerhalb. Ein Fehler im
+// Renderer soll so keinen fremden Ordner treffen. Vorhandenes wird nie
+// überschrieben.
+
+const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** Liegt `p` echt in `root` (nicht `root` selbst)? Beide aufgelöst. */
+function strictlyInside(root, p) {
+	const rel = path.relative(root, p);
+	return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+function guard(root, p, what) {
+	const r = resolve(root);
+	const full = resolve(p);
+	if (!strictlyInside(r, full)) throw new Error(`files: ${what} nur innerhalb von "${r}" (${full})`);
+	return full;
+}
+
+function alreadyThere(full) {
+	const err = new Error(`EEXIST: "${full}" gibt es schon`);
+	err.code = 'EEXIST';
+	return err;
+}
+
+/** Eine neue, leere Datei; gibt es den Namen schon, Fehler mit Code EEXIST. */
+async function createFile(p, root) {
+	const full = guard(root, p, 'anlegen');
+	await fs.promises.writeFile(full, Buffer.alloc(0), { flag: 'wx' });
+	return full;
+}
+
+/** Ein neuer Ordner; gibt es den Namen schon, Fehler mit Code EEXIST. */
+async function createDir(p, root) {
+	const full = guard(root, p, 'anlegen');
+	await fs.promises.mkdir(full); // ohne recursive: ein vorhandener Ordner ist ein Fehler
+	return full;
+}
+
+/**
+ * Umbenennen (oder verschieben) innerhalb des gezeigten Ordners. Nur die
+ * Schreibweise ändern (`a.bb` -> `A.bb`) geht auch unter Windows.
+ */
+async function rename(from, to, root) {
+	const src = guard(root, from, 'umbenennen');
+	const dst = guard(root, to, 'umbenennen');
+	if (src === dst) return dst;
+	if (!samePath(src, dst) && (await exists(dst))) throw alreadyThere(dst);
+	await fs.promises.rename(src, dst);
+	return dst;
+}
+
+/** Austauschbar für die UI-Tests: die echten landen sonst im Papierkorb des Rechners. */
+let trashImpl = (full) => require('electron').shell.trashItem(full);
+function setTrashImpl(fn) {
+	trashImpl = fn || ((full) => require('electron').shell.trashItem(full));
+}
+
+/** In den Papierkorb, nicht endgültig löschen. */
+async function trash(p, root) {
+	const full = guard(root, p, 'löschen');
+	await fs.promises.access(full);
+	await trashImpl(full);
+	return full;
+}
+
+// ---------------------------------------------------------------------------
 // Namenlose Dokumente: eine Datei je Tab im Temp-Ordner
 // ---------------------------------------------------------------------------
 //
@@ -176,7 +247,8 @@ async function cleanScratch({ own = false } = {}) {
 }
 
 module.exports = {
-	api: { resolve: async (p) => resolve(p), read, write, exists, list, backup, scratchFile, mkdir },
+	api: { resolve: async (p) => resolve(p), read, write, exists, list, backup, scratchFile, mkdir, createFile, createDir, rename, trash },
+	setTrashImpl,
 	cleanScratch,
 	scratchRoot
 };

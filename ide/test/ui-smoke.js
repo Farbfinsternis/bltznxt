@@ -22,6 +22,8 @@ const store = require('../electron/services/store');
 const dialogService = require('../electron/services/dialog');
 const hostService = require('../electron/services/host');
 const windowService = require('../electron/services/window');
+const filesService = require('../electron/services/files');
+const shellService = require('../electron/services/shell');
 
 // Die Prüfungen erwarten die englische Oberfläche; die Vorgabe "auto" folgt
 // der Systemsprache — die legt der Test fest, damit er auf einem deutschen
@@ -61,7 +63,8 @@ async function waitFor(win, expr, timeout = 15000) {
 
 const js = (win, expr) => win.webContents.executeJavaScript(expr);
 
-async function openWindow(userData) {
+// offscreen: zeichnet ohne sichtbares Fenster weiter — für Bildschirmfotos (UI_SHOT=Ordner)
+async function openWindow(userData, { offscreen = false } = {}) {
 	store.setBaseDir(userData);
 	const errors = [];
 	const win = new BrowserWindow({
@@ -74,7 +77,8 @@ async function openWindow(userData) {
 			preload: path.join(__dirname, '..', 'electron', 'preload.js'),
 			webSecurity: false,
 			// Ein verstecktes Fenster würde sonst nicht mehr neu zeichnen (requestAnimationFrame ruht)
-			backgroundThrottling: false
+			backgroundThrottling: false,
+			offscreen
 		}
 	});
 	// wie electron-main.js: Schließen nur mit Zustimmung des Renderers
@@ -1470,6 +1474,167 @@ async function scenarioJumpList() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// P17: Rechtsklickmenü der Dateiliste — echte Maus (sendInputEvent), echte Dateien.
+// Papierkorb und Dateimanager sind ersetzt: sonst landeten Testdateien im
+// Papierkorb des Rechners und gingen Explorer-Fenster auf.
+async function scenarioFileContextMenu() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const game = path.join(dir, 'spiel');
+	fs.mkdirSync(path.join(game, 'daten'), { recursive: true });
+	fs.writeFileSync(path.join(game, 'haupt.bb'), 'Print 1\r\n');
+	fs.writeFileSync(path.join(game, 'karte.bb'), 'Print 2\r\n');
+	fs.writeFileSync(path.join(game, 'daten', 'level.bb'), 'Print 3\r\n');
+	const trashed = [];
+	filesService.setTrashImpl(async (p) => {
+		trashed.push(p);
+		fs.rmSync(p, { recursive: true, force: true });
+	});
+	const shown = [];
+	const copied = [];
+	shellService.setImpl({ openPath: async () => '', showItemInFolder: (p) => shown.push(p), writeText: (t) => copied.push(t) });
+	hostService.setLaunchArgs(['electron', 'app', path.join(game, 'haupt.bb')], false, dir);
+	const { win, errors, started } = await openWindow(dir, { offscreen: Boolean(process.env.UI_SHOT) });
+	check('Dateiliste-Menü: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `document.querySelector('.explorer-row') !== null`, 8000);
+
+	const center = (selector) => js(win, `(() => { const b = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return b ? { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) } : null; })()`);
+	const rowSel = (name) => `.explorer-row[data-path$=${JSON.stringify('\\' + name)}]`;
+	const mouse = async (r, button) => {
+		win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y });
+		win.webContents.sendInputEvent({ type: 'mouseDown', x: r.x, y: r.y, button, clickCount: 1 });
+		win.webContents.sendInputEvent({ type: 'mouseUp', x: r.x, y: r.y, button, clickCount: 1 });
+		await sleep(250);
+	};
+	const rightClick = async (selector) => {
+		const r = await center(selector);
+		if (!r) return false;
+		await mouse(r, 'right');
+		return waitFor(win, `document.querySelector('.menu-dropdown') !== null`, 2000);
+	};
+	const menuItems = () => js(win, `[...document.querySelectorAll('.menu-dropdown .menu-item')].map((e) => e.querySelector('.menu-label').textContent + (e.querySelector('.menu-key').textContent ? ' [' + e.querySelector('.menu-key').textContent + ']' : ''))`);
+	const pick = async (command) => {
+		const r = await center(`.menu-dropdown .menu-item[data-command="${command}"]`);
+		if (r) await mouse(r, 'left');
+		return Boolean(r);
+	};
+	const answer = async (value) => {
+		if (!await waitFor(win, `document.querySelector('.dialog-input') !== null`, 3000)) return null;
+		const before = await js(win, `document.querySelector('.dialog-input').value`);
+		await js(win, `(() => { document.querySelector('.dialog-input').value = ${JSON.stringify(value)}; return 0; })()`);
+		await clickDialog(win, 'ok');
+		await sleep(400);
+		return before;
+	};
+	const rows = () => js(win, `[...document.querySelectorAll('.explorer-row')].map((r) => (r.classList.contains('dir') ? '/' : '') + r.querySelector('.explorer-name').textContent)`);
+
+	// Geöffnete, geänderte Datei, die gleich umbenannt wird
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('karte.bb'))}).click()`);
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'karte.bb'`, 3000);
+	await setEditorText(win, 'Print 22');
+
+	// Rechtsklick auf eine Datei
+	check('Rechtsklick auf eine Datei öffnet das Menü', await rightClick(rowSel('karte.bb')));
+	const items = await menuItems();
+	check('Menü: Neue Datei, Neuer Ordner, Umbenennen (F2), Löschen (Entf), Im Dateimanager zeigen, Pfad kopieren',
+		items.join('|') === 'New File...|New Folder...|Rename... [F2]|Delete [Delete]|Show in File Manager|Copy Path', items.join('|'));
+	if (process.env.UI_SHOT) {
+		fs.writeFileSync(path.join(process.env.UI_SHOT, 'p17-menu.png'), (await win.webContents.capturePage()).toPNG());
+	}
+	await pick('explorer.rename');
+	const offered = await answer('welt.bb');
+	check('Umbenennen: Vorschlag ist der alte Name; Datei heißt danach welt.bb',
+		offered === 'karte.bb' && fs.existsSync(path.join(game, 'welt.bb')) && !fs.existsSync(path.join(game, 'karte.bb')), `${offered} | ${fs.readdirSync(game).join()}`);
+	check('Umbenennen: der offene Reiter folgt und bleibt ungespeichert',
+		await waitFor(win, `window.__ide.app.documents.active?.title === 'welt.bb' && window.__ide.app.documents.active.dirty && document.querySelector('.tab.active .tab-title').textContent.includes('welt.bb')`, 3000));
+
+	// Rechtsklick auf die leere Fläche: der Ordner selbst, ohne Umbenennen/Löschen
+	const tree = await js(win, `(() => { const t = document.querySelector('.explorer-tree').getBoundingClientRect(); return { x: Math.round(t.left + t.width / 2), y: Math.round(t.bottom - 20) }; })()`);
+	await mouse(tree, 'right');
+	await waitFor(win, `document.querySelector('.menu-dropdown') !== null`, 2000);
+	const emptyItems = await menuItems();
+	check('Leere Fläche: Menü ohne Umbenennen und Löschen', emptyItems.join('|') === 'New File...|New Folder...|Show in File Manager|Copy Path', emptyItems.join('|'));
+	await pick('explorer.newFolder');
+	await answer('grafik');
+	check('Neuer Ordner: angelegt und in der Liste',
+		fs.statSync(path.join(game, 'grafik'), { throwIfNoEntry: false })?.isDirectory() === true && (await rows()).includes('/grafik'), (await rows()).join());
+
+	// Rechtsklick auf einen Ordner: neue Datei darin
+	await rightClick(rowSel('daten'));
+	await pick('explorer.newFile');
+	await answer('boss.bb');
+	check('Neue Datei im Ordner: angelegt, Ordner aufgeklappt, Datei im Editor offen',
+		fs.existsSync(path.join(game, 'daten', 'boss.bb')) && (await rows()).includes('boss.bb') &&
+		await waitFor(win, `window.__ide.app.documents.active?.title === 'boss.bb'`, 3000), (await rows()).join());
+
+	// Ungültiger Name: Meldung, dann neue Frage
+	await rightClick(rowSel('grafik'));
+	await pick('explorer.newFolder');
+	await answer('..');
+	const badName = await waitFor(win, `/must not be/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
+	await clickDialog(win, 'ok');
+	await sleep(200);
+	check('Ungültiger Name: Meldung, danach wird noch einmal gefragt', badName && await waitFor(win, `document.querySelector('.dialog-input') !== null`, 2000));
+	await clickDialog(win, 'cancel');
+	await sleep(200);
+
+	// Tastatur: F2 und Entf auf der Zeile mit dem Fokus
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('haupt.bb'))}).focus()`);
+	await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }))`);
+	const f2 = await waitFor(win, `document.querySelector('.dialog-input')?.value === 'haupt.bb'`, 2000);
+	await clickDialog(win, 'cancel');
+	await sleep(200);
+	check('F2 auf einer Zeile fragt nach dem neuen Namen', f2);
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('haupt.bb'))}).focus()`);
+	await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))`);
+	const asked = await waitFor(win, `/Move "haupt.bb" to the Recycle Bin\\?/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
+	await clickDialog(win, 'no');
+	await sleep(300);
+	check('Entf fragt nach; Abbrechen lässt die Datei', asked && fs.existsSync(path.join(game, 'haupt.bb')) && trashed.length === 0);
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('haupt.bb'))}).focus()`);
+	await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))`);
+	await waitFor(win, `document.querySelector('.dialog-button[data-id="yes"]') !== null`, 2000);
+	const yesLabel = await js(win, `document.querySelector('.dialog-button[data-id="yes"]').textContent`);
+	await clickDialog(win, 'yes');
+	await sleep(500);
+	check('Löschen: in den Papierkorb, Reiter ohne Änderungen geht mit, Zeile weg',
+		yesLabel === 'Move to Recycle Bin' && trashed.length === 1 && trashed[0] === path.join(game, 'haupt.bb') &&
+		await js(win, `!window.__ide.app.documents.list().some((d) => d.title === 'haupt.bb')`) && !(await rows()).includes('haupt.bb'),
+		`${yesLabel} | ${trashed.join()} | ${(await rows()).join()}`);
+
+	// Geänderte Datei: die Rückfrage sagt es, der Reiter bleibt
+	await rightClick(rowSel('welt.bb'));
+	await pick('explorer.delete');
+	const warned = await waitFor(win, `/Unsaved changes in welt\\.bb/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
+	if (process.env.UI_SHOT) fs.writeFileSync(path.join(process.env.UI_SHOT, 'p17-delete.png'), (await win.webContents.capturePage()).toPNG());
+	await clickDialog(win, 'yes');
+	await sleep(500);
+	check('Geänderte Datei löschen: Rückfrage nennt die Änderungen, Reiter bleibt offen und geändert',
+		warned && !fs.existsSync(path.join(game, 'welt.bb')) && await js(win, `window.__ide.app.documents.list().some((d) => d.title === 'welt.bb' && d.dirty)`));
+
+	// Im Dateimanager zeigen, Pfad kopieren
+	await rightClick(rowSel('daten'));
+	await pick('explorer.reveal');
+	await rightClick(rowSel('daten'));
+	await pick('explorer.copyPath');
+	await sleep(200);
+	check('Im Dateimanager zeigen und Pfad kopieren treffen den Ordner',
+		shown.join() === path.join(game, 'daten') && copied.join() === path.join(game, 'daten'), `${shown.join()} | ${copied.join()}`);
+
+	// Entf im Editor bleibt Entf
+	await js(win, `${edApi}.editor.focus()`);
+	await key(win, { key: 'Delete' });
+	await sleep(300);
+	check('Entf mit Fokus im Editor löscht keine Datei', !(await dialogOpen(win)) && trashed.length === 2);
+
+	check('Dateiliste-Menü: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	filesService.setTrashImpl(null);
+	shellService.setImpl(null);
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -1512,6 +1677,7 @@ app.whenReady().then(async () => {
 		SettingsClose: scenarioSettingsClose,
 		IntelliSense: scenarioIntelliSense,
 		JumpList: scenarioJumpList,
+		FileContextMenu: scenarioFileContextMenu,
 		CorruptSettings: scenarioCorruptSettings
 	};
 	try {

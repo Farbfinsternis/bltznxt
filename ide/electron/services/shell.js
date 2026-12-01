@@ -1,13 +1,14 @@
-// Dienst "shell": Dateien im Standardprogramm des Systems öffnen.
+// Dienst "shell": Dateien im Standardprogramm des Systems öffnen, im
+// Dateimanager zeigen, Text in die Zwischenablage.
 //
-// Nur für Medien (Bilder, Klänge, Modelle) — das, wofür die Original-IDE den
-// `mediaview.exe` startet. Ausführbare Dateien und Skripte öffnet der Dienst
-// nie, auch wenn der Renderer darum bittet: ein Klick in der Dateiliste darf
-// kein Programm starten.
+// Öffnen nur für Medien (Bilder, Klänge, Modelle) — das, wofür die Original-IDE
+// den `mediaview.exe` startet. Ausführbare Dateien und Skripte öffnet der
+// Dienst nie, auch wenn der Renderer darum bittet: ein Klick in der Dateiliste
+// darf kein Programm starten. "Im Dateimanager zeigen" startet nichts, es
+// markiert die Datei im Explorer (Windows) bzw. Dateimanager (Linux).
 
 'use strict';
 
-const { shell } = require('electron');
 const path = require('path');
 
 const MEDIA = new Set([
@@ -19,13 +20,39 @@ const MEDIA = new Set([
 	'.x', '.3ds', '.md2', '.b3d', '.glb', '.gltf'
 ]);
 
+/** Austauschbar für die UI-Tests: sonst gingen echte Explorer-Fenster auf. */
+const realImpl = () => {
+	const { shell, clipboard } = require('electron');
+	return {
+		openPath: (p) => shell.openPath(p),
+		showItemInFolder: (p) => shell.showItemInFolder(p),
+		writeText: (text) => clipboard.writeText(text)
+	};
+};
+let impl = null;
+const sys = () => impl || (impl = realImpl());
+function setImpl(next) {
+	impl = next || null;
+}
+
 /** @returns {Promise<{ opened: boolean, error?: string }>} */
 async function openExternal(file) {
 	if (typeof file !== 'string' || !MEDIA.has(path.extname(file).toLowerCase())) {
 		return { opened: false, error: 'not a media file' };
 	}
-	const error = await shell.openPath(path.resolve(file));
+	const error = await sys().openPath(path.resolve(file));
 	return error ? { opened: false, error } : { opened: true };
 }
 
-module.exports = { api: { openExternal }, MEDIA };
+/** Datei oder Ordner im Dateimanager des Systems zeigen (markiert). */
+async function showInFolder(p) {
+	if (typeof p !== 'string' || !p) throw new Error('shell: leerer Pfad');
+	sys().showItemInFolder(path.resolve(p));
+}
+
+/** Text in die Zwischenablage des Systems. */
+async function copyText(text) {
+	sys().writeText(String(text ?? ''));
+}
+
+module.exports = { api: { openExternal, showInFolder, copyText }, MEDIA, setImpl };

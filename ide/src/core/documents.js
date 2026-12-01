@@ -199,6 +199,19 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 		if (moved) events.emit('renamed', doc);
 	}
 
+	/**
+	 * Die Datei eines Dokuments hat einen neuen Ort bekommen (umbenannt in der
+	 * Dateiliste). Anders als `markSaved` bleibt der Stand des Textes, wie er
+	 * ist: Ungespeichertes bleibt ungespeichert.
+	 */
+	function move(id, uri) {
+		const doc = docs.get(id);
+		if (!doc) throw new Error(`Unbekanntes Dokument ${id}`);
+		if (doc.kind !== 'file' || typeof uri !== 'string' || !uri || uri === doc.uri) return;
+		doc.uri = uri;
+		events.emit('renamed', doc);
+	}
+
 	return {
 		open,
 		get,
@@ -208,6 +221,7 @@ export function createDocuments({ caseInsensitivePaths = true } = {}) {
 		close,
 		setText,
 		markSaved,
+		move,
 		get active() {
 			return activeId === null ? null : docs.get(activeId) ?? null;
 		},

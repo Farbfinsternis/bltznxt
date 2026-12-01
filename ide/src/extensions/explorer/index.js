@@ -14,10 +14,16 @@
 //   * Ausgeblendet wird, was beim Arbeiten nur stört (Einstellung
 //     `explorer.hide`): Programme, DLLs, Sicherungskopien.
 //
+//   * Rechtsklick (P17): Neue Datei..., Neuer Ordner..., Umbenennen (F2),
+//     Löschen (Entf) — in den Papierkorb, mit Rückfrage —, Im Dateimanager
+//     zeigen, Pfad kopieren. Alles nur innerhalb des gezeigten Ordners; offene
+//     Reiter folgen einer Umbenennung, ein Reiter mit ungespeicherten
+//     Änderungen bleibt beim Löschen offen.
+//
 // Aktualisiert wird beim Speichern, nach jedem Bau, beim Zurückkehren in das
 // Fenster und auf Befehl — es gibt keinen Dateiwächter.
 
-import { basename, decideRoot, dirname, isInside, isMedia, joinPath, visibleEntries } from './tree.js';
+import { basename, checkName, decideRoot, dirname, isInside, isMedia, joinPath, movedPath, visibleEntries } from './tree.js';
 
 const SAME = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const EXPANDED_MAX = 200;
@@ -48,7 +54,31 @@ export default {
 			'explorer.empty': 'No folder open.\nOpen a file, or choose File > Open Folder...',
 			'explorer.unreadable': 'Cannot read this folder',
 			'explorer.empty.folder': '(empty)',
-			'setting.explorer.hide': 'Names hidden in the file list; * and ? work as wildcards.'
+			'setting.explorer.hide': 'Names hidden in the file list; * and ? work as wildcards.',
+			'explorer.newFile': 'New File...',
+			'explorer.newFolder': 'New Folder...',
+			'explorer.rename': 'Rename...',
+			'explorer.delete': 'Delete',
+			'explorer.reveal': 'Show in File Manager',
+			'explorer.copyPath': 'Copy Path',
+			'explorer.newFile.prompt': 'Name of the new file in {folder}:',
+			'explorer.newFolder.prompt': 'Name of the new folder in {folder}:',
+			'explorer.rename.prompt': 'New name of "{name}":',
+			'explorer.bin.windows': 'Recycle Bin',
+			'explorer.bin.other': 'Trash',
+			'explorer.delete.confirm': 'Move "{name}" to the {bin}?',
+			'explorer.delete.confirmFolder': 'Move the folder "{name}" and everything in it to the {bin}?',
+			'explorer.delete.dirty': 'Unsaved changes in {names}: the tab stays open, so you can save it again.',
+			'explorer.delete.yes': 'Move to {bin}',
+			'explorer.name.empty': 'Please enter a name.',
+			'explorer.name.chars': 'A name must not contain any of these characters: \\ / : * ? " < > |',
+			'explorer.name.dots': 'A name must not be "." or "..".',
+			'explorer.name.end': 'A name must not end with a dot or a space.',
+			'explorer.name.reserved': '"{name}" is a reserved name on Windows.',
+			'explorer.error.exists': '"{name}" already exists.',
+			'explorer.error.create': 'Could not create "{name}": {message}',
+			'explorer.error.rename': 'Could not rename "{name}": {message}',
+			'explorer.error.delete': 'Could not delete "{name}": {message}'
 		}
 	},
 
@@ -67,9 +97,31 @@ export default {
 			commands: [
 				{ id: 'explorer.openFolder', title: 'explorer.openFolder', enabledWhen: 'files.available', run: () => controller.chooseFolder() },
 				{ id: 'explorer.refresh', title: 'explorer.refresh', enabledWhen: 'explorer.hasRoot', run: () => controller.refresh() },
-				{ id: 'explorer.followActive', title: 'explorer.followActive', enabledWhen: 'explorer.pinned', run: () => controller.unpin() }
+				{ id: 'explorer.followActive', title: 'explorer.followActive', enabledWhen: 'explorer.pinned', run: () => controller.unpin() },
+				// Rechtsklickmenü (P17). Ohne Argument wirken sie auf die Zeile unter dem
+				// Rechtsklick bzw. die mit dem Fokus; mit Pfad auf diesen.
+				{ id: 'explorer.newFile', title: 'explorer.newFile', enabledWhen: 'explorer.hasRoot && files.available', run: (p) => controller.create('file', p) },
+				{ id: 'explorer.newFolder', title: 'explorer.newFolder', enabledWhen: 'explorer.hasRoot && files.available', run: (p) => controller.create('dir', p) },
+				{ id: 'explorer.rename', title: 'explorer.rename', enabledWhen: 'explorer.hasRoot && files.available', run: (p) => controller.rename(p) },
+				{ id: 'explorer.delete', title: 'explorer.delete', enabledWhen: 'explorer.hasRoot && files.available', run: (p) => controller.remove(p) },
+				{ id: 'explorer.reveal', title: 'explorer.reveal', enabledWhen: 'explorer.hasRoot && files.available', run: (p) => controller.reveal(p) },
+				{ id: 'explorer.copyPath', title: 'explorer.copyPath', enabledWhen: 'explorer.hasRoot', run: (p) => controller.copyPath(p) }
 			],
-			menus: [{ menu: 'file', command: 'explorer.openFolder', group: '1_new', order: 3 }],
+			// Nur zur Anzeige im Menü: die Tasten behandelt die Liste selbst (onKey), und nur,
+			// wenn eine ihrer Zeilen den Fokus hat — Entf im Editor bleibt Entf
+			keybindings: [
+				{ command: 'explorer.rename', key: 'F2', passive: true },
+				{ command: 'explorer.delete', key: 'Delete', passive: true }
+			],
+			menus: [
+				{ menu: 'file', command: 'explorer.openFolder', group: '1_new', order: 3 },
+				{ menu: 'explorer.context', command: 'explorer.newFile', group: '1_new', order: 1 },
+				{ menu: 'explorer.context', command: 'explorer.newFolder', group: '1_new', order: 2 },
+				{ menu: 'explorer.context', command: 'explorer.rename', group: '2_change', order: 1, when: 'explorer.hasItem' },
+				{ menu: 'explorer.context', command: 'explorer.delete', group: '2_change', order: 2, when: 'explorer.hasItem' },
+				{ menu: 'explorer.context', command: 'explorer.reveal', group: '3_path', order: 1 },
+				{ menu: 'explorer.context', command: 'explorer.copyPath', group: '3_path', order: 2 }
+			],
 			views: [
 				{
 					id: 'explorer',
@@ -189,6 +241,194 @@ function createController(ctx) {
 		await files().openPath(path);
 	}
 
+	// ---- Rechtsklickmenü (P17) --------------------------------------------------------------
+	/** Worauf das Menü wirkt: eine Zeile, oder (leere Fläche) der gezeigte Ordner. */
+	let target = null;
+	function setTarget(next) {
+		target = next;
+		context.set('explorer.hasItem', Boolean(target && !target.root));
+	}
+
+	/** Eintrag zu einem Pfad, so wie er gerade gelesen ist. */
+	function entryOf(path) {
+		if (root && SAME(path, root)) return { path: root, dir: true, root: true };
+		const parent = contents.get(dirname(path));
+		const e = Array.isArray(parent) ? parent.find((x) => SAME(x.name, basename(path))) : null;
+		return e ? { path, dir: e.dir, root: false } : null;
+	}
+
+	/** Ziel eines Befehls: der übergebene Pfad, sonst die Zeile des Rechtsklicks oder mit dem Fokus. */
+	function resolveTarget(arg) {
+		if (typeof arg === 'string' && arg) return entryOf(arg);
+		if (target) return target;
+		return root ? { path: root, dir: true, root: true } : null;
+	}
+
+	const dialogs = () => ctx.services.get('dialogs');
+	const say = (text) => dialogs().message({ title: t('explorer.title'), text, buttons: [{ id: 'ok', label: t('button.ok'), default: true }] });
+	const failure = (err) => String((err && err.message) || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+
+	let windows = null;
+	async function binName() {
+		if (windows === null) {
+			let os = null;
+			try {
+				os = (await platform.invoke('host', 'info'))?.platform ?? null;
+			} catch {
+				/* bleibt null */
+			}
+			windows = !os || os === 'win32';
+		}
+		return t(windows ? 'explorer.bin.windows' : 'explorer.bin.other');
+	}
+
+	/**
+	 * Fragt nach einem Namen, bis er taugt und `act(name)` gelingt. Gibt es den
+	 * Namen schon, wird noch einmal gefragt; andere Fehler beenden.
+	 * @returns {Promise<string | null>} der neue Pfad, oder null
+	 */
+	async function askName({ title, label, value, errorKey, act }) {
+		let text = value;
+		for (;;) {
+			const answer = await dialogs().prompt({ title, label, value: text });
+			if (answer === null || answer === undefined) return null;
+			const name = String(answer).trim();
+			text = name;
+			const problem = checkName(name);
+			if (problem) {
+				await say(t(`explorer.name.${problem}`, { name }));
+				continue;
+			}
+			try {
+				return await act(name);
+			} catch (err) {
+				const message = failure(err);
+				if (/EEXIST/.test(message)) {
+					await say(t('explorer.error.exists', { name }));
+					continue;
+				}
+				await say(t(errorKey, { name, message }));
+				return null;
+			}
+		}
+	}
+
+	function remember() {
+		state.set('explorer.expanded', [...expanded].slice(-EXPANDED_MAX));
+	}
+
+	/** Nach dem Neuzeichnen die Zeile eines Pfads in den Fokus (und als Ziel). */
+	function focusPath(path) {
+		const row = view && view.tree.querySelector(`.explorer-row[data-path="${CSS.escape(path)}"]`);
+		if (row) row.focus();
+	}
+
+	async function create(kind, arg) {
+		const at = resolveTarget(arg);
+		if (!at || !root) return;
+		const folder = at.root ? root : at.dir ? at.path : dirname(at.path);
+		const full = await askName({
+			title: t(kind === 'file' ? 'explorer.newFile' : 'explorer.newFolder'),
+			label: t(kind === 'file' ? 'explorer.newFile.prompt' : 'explorer.newFolder.prompt', { folder: basename(folder) }),
+			value: '',
+			errorKey: 'explorer.error.create',
+			act: (name) => platform.invoke('files', kind === 'file' ? 'createFile' : 'createDir', joinPath(folder, name), root).then(() => joinPath(folder, name))
+		});
+		if (!full) return;
+		if (!SAME(folder, root)) expanded.add(folder);
+		remember();
+		await refresh();
+		focusPath(full);
+		if (kind === 'file' && !isMedia(full)) await files().openPath(full);
+	}
+
+	async function rename(arg) {
+		const at = resolveTarget(arg);
+		if (!at || at.root) return;
+		const old = at.path;
+		const oldName = basename(old);
+		const full = await askName({
+			title: t('explorer.rename'),
+			label: t('explorer.rename.prompt', { name: oldName }),
+			value: oldName,
+			errorKey: 'explorer.error.rename',
+			act: async (name) => {
+				const next = joinPath(dirname(old), name);
+				if (name !== oldName) await platform.invoke('files', 'rename', old, next, root);
+				return next;
+			}
+		});
+		if (!full || full === old) return;
+		// Offene Reiter und aufgeklappte Ordner folgen; Ungespeichertes bleibt ungespeichert
+		for (const doc of documents.list()) {
+			const moved = doc.uri ? movedPath(old, full, doc.uri) : null;
+			if (moved) documents.move(doc.id, moved);
+		}
+		expanded = new Set([...expanded].map((p) => movedPath(old, full, p) || p));
+		remember();
+		contents.clear();
+		setTarget(null);
+		await refresh();
+		focusPath(full);
+	}
+
+	async function remove(arg) {
+		const at = resolveTarget(arg);
+		if (!at || at.root) return;
+		const name = basename(at.path);
+		const bin = await binName();
+		const affected = documents.list().filter((d) => d.uri && isInside(at.path, d.uri));
+		const dirty = affected.filter((d) => d.dirty);
+		let text = t(at.dir ? 'explorer.delete.confirmFolder' : 'explorer.delete.confirm', { name, bin });
+		if (dirty.length) text += `\n\n${t('explorer.delete.dirty', { names: dirty.map((d) => d.title).join(', ') })}`;
+		const choice = await dialogs().message({
+			title: t('explorer.delete'),
+			text,
+			buttons: [{ id: 'yes', label: t('explorer.delete.yes', { bin }) }, { id: 'no', label: t('button.cancel'), default: true }],
+			cancelId: 'no'
+		});
+		if (choice !== 'yes') return;
+		try {
+			await platform.invoke('files', 'trash', at.path, root);
+		} catch (err) {
+			await say(t('explorer.error.delete', { name, message: failure(err) }));
+			return;
+		}
+		// Reiter ohne Änderungen gehen mit; geänderte bleiben und lassen sich neu speichern
+		for (const doc of affected) if (!doc.dirty) documents.close(doc.id);
+		expanded = new Set([...expanded].filter((p) => !isInside(at.path, p)));
+		remember();
+		contents.clear();
+		setTarget(null);
+		await refresh();
+	}
+
+	async function reveal(arg) {
+		const at = resolveTarget(arg);
+		if (at) await platform.invoke('shell', 'showInFolder', at.path);
+	}
+
+	async function copyPath(arg) {
+		const at = resolveTarget(arg);
+		if (!at) return;
+		if (platform.hasBackend) await platform.invoke('shell', 'copyText', at.path);
+		else await navigator.clipboard.writeText(at.path);
+	}
+
+	function onContextMenu(ev, row) {
+		ev.preventDefault();
+		ev.stopPropagation();
+		if (!root) return;
+		if (row) {
+			row.focus();
+			setTarget(entryOf(row.dataset.path) || { path: row.dataset.path, dir: row.classList.contains('dir'), root: false });
+		} else {
+			if (view && view.tree.contains(document.activeElement)) document.activeElement.blur();
+			setTarget({ path: root, dir: true, root: true });
+		}
+		ctx.services.tryGet('menus')?.popup('explorer.context', ev.clientX, ev.clientY);
+	}
+
 	// ---- Zeichnen ------------------------------------------------------------------------------------
 	/** Sichtbare Zeilen: Ordner und Dateien, aufgeklappte Ordner mit ihrem Inhalt. */
 	function rows() {
@@ -276,6 +516,7 @@ function createController(ctx) {
 				const icon = el('span', 'explorer-icon');
 				icon.innerHTML = isDir ? (row.open ? icons.folderOpen : icons.folder) : icons.file;
 				div.append(chevron, icon, el('span', 'explorer-name', row.name));
+				div.addEventListener('contextmenu', (ev) => onContextMenu(ev, div));
 				div.addEventListener('click', () => {
 					div.focus();
 					if (isDir) toggle(row.path);
@@ -314,6 +555,11 @@ function createController(ctx) {
 			case ' ':
 				if (cur) cur.click();
 				break;
+			case 'F2':
+			case 'Delete':
+				if (!cur || ev.ctrlKey || ev.altKey || ev.shiftKey || ev.metaKey) return;
+				ctx.commands.execute(ev.key === 'F2' ? 'explorer.rename' : 'explorer.delete', cur.dataset.path).catch((err) => console.error(err));
+				break;
 			default:
 				return;
 		}
@@ -326,6 +572,13 @@ function createController(ctx) {
 		const tree = el('div', 'explorer-tree');
 		tree.setAttribute('role', 'tree');
 		tree.addEventListener('keydown', onKey);
+		// Rechtsklick auf die leere Fläche: der gezeigte Ordner
+		tree.addEventListener('contextmenu', (ev) => onContextMenu(ev, null));
+		// Die Zeile mit dem Fokus ist das Ziel der Menübefehle
+		tree.addEventListener('focusin', (ev) => {
+			const row = ev.target.closest && ev.target.closest('.explorer-row');
+			if (row) setTarget(entryOf(row.dataset.path) || { path: row.dataset.path, dir: row.classList.contains('dir'), root: false });
+		});
 		container.append(header, tree);
 		view = { header, tree };
 		render();
@@ -337,6 +590,7 @@ function createController(ctx) {
 	function start() {
 		context.set('explorer.hasRoot', false);
 		context.set('explorer.pinned', false);
+		context.set('explorer.hasItem', false);
 		recomputeRoot();
 
 		ctx.subscriptions.add(documents.on('activated', recomputeRoot));
@@ -380,5 +634,5 @@ function createController(ctx) {
 		});
 	}
 
-	return { mount, start, chooseFolder, refresh, unpin };
+	return { mount, start, chooseFolder, refresh, unpin, create, rename, remove, reveal, copyPath };
 }

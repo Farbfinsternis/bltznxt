@@ -133,3 +133,45 @@ test('host: Startdateien aus argv (ungepackt und gepackt), nur vorhandene Dateie
 		fs.rmSync(dir, { recursive: true });
 	});
 });
+
+// ------------------------------------------------ Dateiliste (P17)
+
+test('files: anlegen, umbenennen, Papierkorb — nur im gezeigten Ordner, nie überschreiben', async () => {
+	const files = require('../../electron/services/files.js');
+	const dir = tmp();
+	const root = path.join(dir, 'spiel');
+	fs.mkdirSync(root);
+	const a = path.join(root, 'a.bb');
+	assert.equal(await api.createFile(a, root), a);
+	assert.equal(fs.readFileSync(a).length, 0);
+	await assert.rejects(() => api.createFile(a, root), /EEXIST/);
+	const sub = path.join(root, 'daten');
+	await api.createDir(sub, root);
+	await assert.rejects(() => api.createDir(sub, root), /EEXIST/);
+	// außerhalb oder die Wurzel selbst: verweigert
+	await assert.rejects(() => api.createFile(path.join(dir, 'draussen.bb'), root), /nur innerhalb/);
+	await assert.rejects(() => api.createFile(path.join(root, '..', 'x.bb'), root), /nur innerhalb/);
+	await assert.rejects(() => api.rename(root, path.join(dir, 'anders'), root), /nur innerhalb/);
+	// umbenennen; Ziel vorhanden: verweigert; nur die Schreibweise: geht
+	fs.writeFileSync(path.join(root, 'b.bb'), 'B');
+	await assert.rejects(() => api.rename(a, path.join(root, 'b.bb'), root), /EEXIST/);
+	await api.rename(a, path.join(root, 'c.bb'), root);
+	assert.ok(fs.existsSync(path.join(root, 'c.bb')) && !fs.existsSync(a));
+	await api.rename(path.join(root, 'c.bb'), path.join(root, 'C.bb'), root);
+	assert.ok(fs.readdirSync(root).includes('C.bb'));
+	// Papierkorb: hier ersetzt, damit nichts im echten landet
+	const trashed = [];
+	files.setTrashImpl(async (p) => {
+		trashed.push(p);
+		fs.rmSync(p, { recursive: true });
+	});
+	try {
+		await api.trash(sub, root);
+		assert.deepEqual(trashed, [sub]);
+		await assert.rejects(() => api.trash(root, root), /nur innerhalb/);
+		await assert.rejects(() => api.trash(path.join(root, 'fehlt.bb'), root), { code: 'ENOENT' });
+	} finally {
+		files.setTrashImpl(null);
+	}
+	fs.rmSync(dir, { recursive: true });
+});

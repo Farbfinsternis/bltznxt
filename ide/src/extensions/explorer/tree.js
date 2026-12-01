@@ -91,3 +91,32 @@ export function decideRoot({ explicitRoot = null, activePath = null, currentRoot
 	}
 	return currentRoot;
 }
+
+// ---- Anlegen und Umbenennen (PLAN.md, P17) ----------------------------------
+
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+/**
+ * Taugt der Name für eine Datei oder einen Ordner — unter Windows und Linux?
+ * @returns {null | 'empty' | 'chars' | 'dots' | 'end' | 'reserved'}  null = in Ordnung,
+ *   sonst der Grund (Schlüssel `explorer.name.<Grund>`)
+ */
+export function checkName(name) {
+	const s = String(name ?? '');
+	if (!s.trim()) return 'empty';
+	if (/[\\/:*?"<>|\x00-\x1f]/.test(s)) return 'chars';
+	if (s === '.' || s === '..') return 'dots';
+	if (/[. ]$/.test(s)) return 'end';
+	if (RESERVED.test(s)) return 'reserved';
+	return null;
+}
+
+/**
+ * Wohin wandert `p`, wenn `from` zu `to` umbenannt wird? `p` selbst oder
+ * etwas darin (ein offener Reiter, ein aufgeklappter Ordner); sonst null.
+ */
+export function movedPath(from, to, p) {
+	if (!isInside(from, p)) return null;
+	const rest = String(p).slice(String(from).replace(/[\/]+$/, '').length);
+	return `${String(to).replace(/[\/]+$/, '')}${rest}`;
+}

@@ -663,7 +663,7 @@ Befund vom 30.11. jeweils dabei.
   den Schnitt gleich mit; Zeilen ohne Schalter halten den Platz frei. Alles aus → `styles`
   verschwindet aus dem Theme.
 
-#### P17 — Kontextmenü in der Dateiliste
+#### P17 — Kontextmenü in der Dateiliste ✓ (2026-12-01)
 - Befund: Die Seitenleiste hat kein Kontextmenü; der Dateidienst kann anlegen und schreiben, aber
   nicht umbenennen oder löschen.
 - Umfang: Rechtsklick auf Ordner/Datei/leere Fläche: Neue Datei..., Neuer Ordner..., Umbenennen
@@ -671,6 +671,20 @@ Befund vom 30.11. jeweils dabei.
   Dateimanager zeigen“, „Pfad kopieren“. Offene Reiter folgen einer Umbenennung; eine geänderte,
   ungespeicherte Datei wird nicht gelöscht ohne Rückfrage. Main-Dienst `files`: `rename`, `trash`
   (nur innerhalb des angezeigten Ordners).
+- Umgesetzt: Main-Dienst `files` mit `createFile`, `createDir`, `rename`, `trash` — jeweils mit
+  dem gezeigten Ordner als Grenze (nie er selbst, nie außerhalb), Vorhandenes wird nie
+  überschrieben (nur die Schreibweise ändern geht). Dienst `shell`: `showInFolder`, `copyText`.
+  Shell: `menus.popup` kann jetzt auch Menüs, die nicht in der Leiste stehen
+  (`buildMenus(deps, id)`); Kern: `documents.move` (neuer Ort, Stand des Textes bleibt).
+  Dateiliste: Rechtsklick auf der leeren Fläche zeigt kein Umbenennen/Löschen; Namen werden für
+  Windows geprüft (Zeichen, Punkt/Leerzeichen am Ende, CON/NUL/...), ein vorhandener Name fragt
+  neu. Löschen: Reiter ohne Änderungen gehen mit, **geänderte bleiben offen** (Rückfrage nennt
+  sie, Speichern legt die Datei wieder an). F2/Entf behandelt die Liste selbst, nur mit Fokus auf
+  einer Zeile; im Menü stehen sie als Anzeige-Kürzel (`passive`). UI-Szenario
+  `FileContextMenu` mit echter Maus, Papierkorb und Dateimanager dort ersetzt; `UI_SHOT=Ordner`
+  legt Bildschirmfotos ab (Fenster dann offscreen, ohne sichtbares Fenster).
+- Nicht enthalten: Projektdateien (`.bltzprj`) folgen einer Umbenennung ihrer Hauptdatei nicht;
+  die Liste der zuletzt geöffneten Dateien auch nicht.
 
 ### P10 — Steam (eigenes Update, nur mit Projekt)
 Kein Teil des IDE-Updates. Laut `VISION.md` gehören Plattform-Dienste ins **Plugin-System**

@@ -16,14 +16,14 @@ export function createMenubar({ bar, layer, app }) {
 	let openId = null;
 	let menus = [];
 
-	const model = () =>
+	const model = (only) =>
 		buildMenus({
 			contributions: app.contributions,
 			commands: app.commands,
 			keybindings: app.keybindings,
 			context: app.context,
 			i18n: app.i18n
-		});
+		}, only);
 
 	function close() {
 		openId = null;
@@ -90,11 +90,13 @@ export function createMenubar({ bar, layer, app }) {
 
 	/**
 	 * Ein Menü an einer Stelle des Fensters aufklappen (Rechtsklickmenü).
-	 * @param {string} id  Menü aus der Menüleiste, z.B. 'edit'
+	 * @param {string} id  Menü aus der Menüleiste, z.B. 'edit', oder ein eigenes
+	 *   ('explorer.context'), dessen Einträge `menu: id` tragen
+	 * @returns {boolean} ob etwas aufging
 	 */
 	function popup(id, x, y) {
-		const menu = model().find((m) => m.id === id);
-		if (!menu) return;
+		const menu = model(id)[0];
+		if (!menu) return false;
 		layer.replaceChildren();
 		for (const b of bar.querySelectorAll('.menu-title')) b.classList.remove('open');
 		const list = renderItems(menu.items, 0);
@@ -107,6 +109,7 @@ export function createMenubar({ bar, layer, app }) {
 		if (r.right > window.innerWidth) list.style.left = `${Math.max(0, window.innerWidth - r.width)}px`;
 		if (r.bottom > window.innerHeight) list.style.top = `${Math.max(0, window.innerHeight - r.height)}px`;
 		openId = `popup:${id}`;
+		return true;
 	}
 
 	function render() {
