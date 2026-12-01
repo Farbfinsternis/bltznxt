@@ -1,5 +1,5 @@
-BLTZNXT @VERSION@  -  "The Linux Update"  (Linux x64)
-=====================================================
+BLTZNXT @VERSION@  -  "The Network & IDE Update"  (Linux x64)
+=============================================================
 
 BlitzNext is the successor to Blitz3D: a compiler that turns Blitz3D (.bb) programs
 into native programs, and an IDE to write them in. This is the Linux package.
@@ -43,15 +43,36 @@ Windows program.
 
 The IDE
 -------
-It follows the original Blitz3D IDE (same menus and keys) and adds a file sidebar:
+It follows the original Blitz3D IDE (same menus and keys) and adds more:
 
   F5  Run program            F6  Run program again      F7  Check for errors
-  Shift+F5  Stop program     Ctrl+B  Show/hide the sidebar
+  Shift+F5  Stop program     Ctrl+B  File sidebar       Ctrl+Alt+B  Jump list
+  Ctrl+,  Settings           Ctrl+Shift+O  Go to function, type or label
   File > Open Folder...      Program > Create Executable...
+
+- Completion knows your own functions, types, fields, constants and variables, also
+  from Include files, and shows the parameters while you type.
+- A jump list on the right (functions, types, labels, constants, globals), and code
+  folding for functions, types, blocks and runs of comment lines.
+- Themes: every colour of the editor and the window, bold, italic and underline, set
+  on the settings page. Themes and translations can be shared as .bltzpkg packages.
+  English and German are built in.
+- Projects (File > New Project...): F5 always builds the main file, and the program
+  gets its own window icon.
+- Right-click in the file sidebar: new file or folder, rename, delete (into the
+  trash), show in the file manager, copy the path.
 
 Programs run in the folder of their source file. A text program that reads input with
 Input$ does not get a terminal when started from the IDE on Linux - run it from a
 terminal instead (see below).
+
+Multiplayer
+-----------
+Blitz3D's 14 network commands (StartNetGame, JoinNetGame, SendNetMsg, ...) work again,
+on BlitzNext's own protocol instead of DirectPlay: in the local network and over the
+internet, over IPv4 and IPv6. StartNetGame shows no dialog; it finds a game or hosts
+one. samples/netchat is a small chat built on them. NETWORKING.md in the repository
+explains the differences and every connection a program makes.
 
 The compiler on its own
 -----------------------

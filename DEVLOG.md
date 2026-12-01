@@ -1,5 +1,60 @@
 # BlitzNext Developer Log
 
+## 2026-12-01 — v0.8.0: The Network & IDE Update
+
+Two updates that were finished on the same day go out together.
+
+**Network.** Blitz3D's 14 multiplayer commands run on BlitzNext's own UDP protocol instead of
+DirectPlay, which current Windows has switched off. Since the Network Update was first described
+here (2026-10-27) it has grown into something that also works over the internet:
+
+- **IPv6** next to IPv4, with every address of every machine known to the others, so lines
+  behind carrier-grade NAT can still host.
+- **List servers** for internet games (`games.php` for a web space with PHP, `listserver.js` for
+  Node.js); every game author runs their own, there is no central BlitzNext server.
+- **Getting through NAT without settings:** UPnP asks the router to forward the game port; for
+  games from a list server, STUN tells each side its public address and both sides punch a hole
+  (`NetGameStun`). On IPv6 a "knock" over the list server opens the router's firewall.
+- **Host migration:** when the host drops out, the oldest program takes over and the others
+  reconnect to it.
+- Hardened against broken or hostile packets (limits for every buffer, a fuzz test), and a
+  diagnostic log without addresses, names or messages (`NetGameLog`).
+- New sample `samples/netchat/`: a chat with one room that finds others in the LAN or through a
+  list server and survives host migrations.
+- [NETWORKING.md](NETWORKING.md) lists the differences from Blitz3D and, in "Connections and
+  outside services", every connection a program makes, who receives what and how to switch it
+  off.
+
+Tested in public: Netchat ran as a test chat with reports from testers in two rounds; a host
+behind carrier-grade NAT was joined from an office network over the STUN mapping. The test is
+over and its server is gone; Netchat is an ordinary sample now and has no server set.
+
+**IDE.** The BLTZNXT IDE goes beyond the original Blitz3D IDE (plan steps P8 to P17 in
+[ide/PLAN.md](ide/PLAN.md)):
+
+- **Settings page** (Ctrl+,) built from the settings of all extensions, with a theme editor:
+  every colour of the editor and the window, bold, italic and underline per colour class, a live
+  preview, import of `blitzide.prefs` from the Blitz3D IDE.
+- **Packages:** themes and translations are shared as `.bltzpkg` files, plain data and never
+  code, installed from the settings page, by dropping them on the window or from the command line.
+- **German** as a second language of the interface, following the system language.
+- **Projects**, optional: a `.bltzprj` file with main file, icon, version information and
+  command line; F5 always builds the main file. `blitzcc` got the switches for it: `-icon`,
+  `-version`, `-product`, `-company`, `-copyright` (the icon of the `.exe` and the window on
+  Windows, the window icon on Linux).
+- **IntelliSense** for your own functions, types and their fields, constants, globals, locals
+  and labels, also from `Include` files that are not open, with parameter help while typing.
+  `blitzcc +k` now tells commands from functions with a return value.
+- **Jump list** in a right sidebar and **code folding** for functions, types, blocks and runs of
+  comment lines.
+- **File sidebar context menu:** new file or folder, rename (open tabs follow), delete into the
+  Recycle Bin or trash with a question first, show in the file manager, copy the path.
+- A session log (`ide.log` in the user folder) records why the IDE started and ended, without
+  contents.
+
+Checked on Windows: compiler suite 440/440 (with the network tests), IDE unit tests 222/222, all
+UI scenarios. Version 0.8.0 (`blitzcc -v`, IDE).
+
 ## 2026-11-20 — Netchat: the anonymous report (package C4)
 
 Every Netchat run ends with a report that a tester can send with one key press or post in the

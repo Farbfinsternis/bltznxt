@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="linux-update.jpg" alt="BLTZNXT Linux" width="720">
+  <img src="network-ide-update.jpg" alt="BLTZNXT Network & IDE Update" width="720">
 </p>
 
 # BlitzNext
 
 **BlitzNext** is the successor to Blitz3D: a modern compiler that turns Blitz3D (`.bb`) source files into native Windows and Linux programs via a C++17 transpilation pipeline, using g++ (bundled on Windows) and SDL3 for audio and graphics. It aims to do everything the original could — and to run the programs written for it, unchanged.
 
-> **Status: active development — v0.7.2, "The Linux Update": BlitzNext runs on Linux.** $1there are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
+> **Status: active development — v0.8.0, "The Network & IDE Update": multiplayer is back, without DirectPlay, and the BLTZNXT IDE grows past the original.** There are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
 > **[KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists everything that does not yet behave like Blitz3D** — please check it before reporting a bug.
 > See [roadmap.md](roadmap.md) and [ROADMAP3D.md](ROADMAP3D.md) for the milestones and [DEVLOG.md](DEVLOG.md) for the changelog.
 
@@ -171,7 +171,7 @@ bin/blitzcc hello.bb
 |------|-----------|
 | **Language** | Every Blitz3D construct: control flow, functions, `Type` objects, arrays, `Const`, `Goto`/`Gosub`, `Data`/`Read`, `Include` |
 | **Runtime** | Maths, strings, files, banks, timers, keyboard, mouse, joystick and gamepad, audio including 3D sound, TCP and UDP |
-| **Multiplayer** | The 14 DirectPlay commands on BlitzNext's own UDP protocol over IPv4 and IPv6, LAN search, list server for internet games, host migration — see [NETWORKING.md](NETWORKING.md) |
+| **Multiplayer** | The 14 DirectPlay commands on BlitzNext's own UDP protocol over IPv4 and IPv6, LAN search, list server for internet games, NAT hole punching, host migration — see [NETWORKING.md](NETWORKING.md) |
 | **2D** | Drawing, text and fonts, images with masks, handles and transforms, pixel buffers, image overlap tests |
 | **3D** | Entities, cameras, lights, textures, brushes, meshes and surfaces, `.x`/`.3ds`/`.b3d`/MD2/glTF loading, animation, sprites, mirrors, collisions, picking and projection, terrain |
 
@@ -235,10 +235,25 @@ reasons are in [ide/PLAN.md](ide/PLAN.md).
 | **Ctrl+N** / **Ctrl+O** / **Ctrl+S** | New (untitled tabs run without saving) / open / save |
 | **Ctrl+B** | Show/hide the file sidebar; *File > Open Folder…* chooses its folder |
 | **Ctrl+F** / **F3** / **Ctrl+R** | Find / find next / replace |
+| **Ctrl+Alt+B** / **Ctrl+Shift+O** | Show/hide the jump list / go to a function, type or label |
+| **Ctrl+,** | Settings |
 
 - **Editing** as in the original: the seven colours (theme "Blitz3D Classic" by default, Dark and Light
-  included), keywords corrected to their spelling as you type, tab/shift-tab indent, the funcs / types /
-  labels lists under the editor.
+  included), keywords corrected to their spelling as you type, tab/shift-tab indent.
+- **Completion that knows your program**: your own functions with their parameters, types and their
+  fields after `\`, constants, globals, locals and labels — also from `Include` files that are not
+  open. The parameters show while you type, for commands and your own functions.
+- **Jump list** in a sidebar on the right (functions, types, labels, constants, globals, with a
+  filter), and **code folding** for functions, types, blocks and runs of comment lines.
+- **Themes and settings**: a settings page with every colour of the editor and the window, bold,
+  italic and underline per colour, and a live preview; the colours of the Blitz3D IDE can be
+  imported from `blitzide.prefs`. Themes and translations are shared as `.bltzpkg` packages —
+  plain data, never code. English and German are built in.
+- **Projects**, optional: *File > New Project…* makes a `.bltzprj` file next to the code. F5 then
+  always builds the main file, and the program gets its own icon and, on Windows, version
+  information (`blitzcc -icon`, `-version`, …). Without a project everything works as before.
+- **File sidebar** with a context menu: new file or folder, rename (open tabs follow), delete into
+  the Recycle Bin or trash, show in the file manager, copy the path.
 - **Building**: the Output tab shows what the compiler does phase by phase with the elapsed time;
   an error opens the file at the place, marks it in the editor and adds a clickable line.
 - **Files**: byte-exact for old programs — Windows-1252 and CRLF files come out as they went in, and
@@ -389,9 +404,8 @@ Every larger update has one theme. First BlitzNext catches up with the last thin
 
 | Update | What it brings |
 |--------|----------------|
-| **Network Update** | Blitz3D's 14 multiplayer commands are back, without DirectPlay. One player hosts, the others join, on the local network or over the internet, also over IPv6 for lines without a public IPv4 address. If the host drops out, another player takes over. Old programs keep their code. |
 | **Debugger Update** | Find bugs the way you did in Blitz3D: stop the program, step through it line by line and look at your variables. Runtime errors name the file and the line. |
-| **IDE Update** | The debugger moves into the BLTZNXT IDE, with breakpoints set in the editor. On top comes what the old Blitz3D IDE never had: go to definition and completion across `Include` files. |
+| **Debugger in the IDE** | The debugger moves into the BLTZNXT IDE, with breakpoints set in the editor and go to definition across `Include` files. |
 | **Vector Update** | Vectors become part of the language. Three lines for x, y and z turn into one: `pos = pos + vel * 2`. With commands for length, distance, dot and cross product. |
 | **Render Target Update** | A camera renders straight into a texture: mirrors, in-game monitors and minimaps without a detour. Bright lights no longer burn out; exposure and tone mapping are set per camera. |
 | **Material Update** | Modern materials: metal, rough and smooth surfaces, normal maps and reflections of the surroundings. Models from Blender bring their materials along through glTF. Old programs keep running unchanged. |

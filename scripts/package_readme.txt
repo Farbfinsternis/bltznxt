@@ -1,5 +1,5 @@
-BLTZNXT @VERSION@  -  "The Linux Update"  (Windows 64-bit)
-========================================================
+BLTZNXT @VERSION@  -  "The Network & IDE Update"  (Windows 64-bit)
+==================================================================
 
 BlitzNext is the successor to Blitz3D: a compiler that turns Blitz3D (.bb) programs
 into native Windows executables, and now an IDE to write them in.
@@ -19,16 +19,37 @@ code-signed. Choose "More info" > "Run anyway".
 
 The IDE
 -------
-It follows the original Blitz3D IDE (same menus and keys) and adds a file sidebar:
+It follows the original Blitz3D IDE (same menus and keys) and adds more:
 
   F5  Run program            F6  Run program again      F7  Check for errors
-  Shift+F5  Stop program     Ctrl+B  Show/hide the sidebar
+  Shift+F5  Stop program     Ctrl+B  File sidebar       Ctrl+Alt+B  Jump list
+  Ctrl+,  Settings           Ctrl+Shift+O  Go to function, type or label
   File > Open Folder...      Program > Create Executable...
 
-A program has no project file: it is bound to the folder of its source. New, untitled
+- Completion knows your own functions, types, fields, constants and variables, also
+  from Include files, and shows the parameters while you type.
+- A jump list on the right (functions, types, labels, constants, globals), and code
+  folding for functions, types, blocks and runs of comment lines.
+- Themes: every colour of the editor and the window, bold, italic and underline, set
+  on the settings page. Themes and translations can be shared as .bltzpkg packages.
+  English and German are built in.
+- Projects (File > New Project...): F5 always builds the main file, and the program
+  gets its own icon and version information.
+- Right-click in the file sidebar: new file or folder, rename, delete (into the
+  Recycle Bin), show in the file manager, copy the path.
+
+Without a project, a program is bound to the folder of its source; new, untitled
 tabs can be run without saving. Programs run in the folder of their source file.
 Not there yet: a help browser (F1) and a debugger. See KNOWN_ISSUES.md in the
 repository for everything that does not yet behave like Blitz3D.
+
+Multiplayer
+-----------
+Blitz3D's 14 network commands (StartNetGame, JoinNetGame, SendNetMsg, ...) work again,
+on BlitzNext's own protocol instead of DirectPlay: in the local network and over the
+internet, over IPv4 and IPv6. StartNetGame shows no dialog; it finds a game or hosts
+one. samples\netchat is a small chat built on them. NETWORKING.md in the repository
+explains the differences and every connection a program makes.
 
 The compiler on its own
 -----------------------
