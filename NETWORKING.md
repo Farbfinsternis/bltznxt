@@ -224,20 +224,92 @@ on request (UPnP IGD 2 or PCP); BlitzNext does not use that.
 
 ### Privacy
 
-A game that is hosted through a list server shows its public IP addresses to everyone who reads
-the list, and the operator of the list server stores them while the game runs. A player who
-knocks shows their IPv6 address, or with hole punching their public IPv4 address and port, to the
-list server and the host; the list server keeps it until the host has fetched it and treats it as
-expired after 30 seconds.
+Who sees what is listed in full under [Connections and outside services](#connections-and-outside-services).
 
-For hole punching, the operator of the STUN server sees the public address and port of a program
-that hosts or joins a game from a list server, and when it did so, but no names and no content.
-This is the same that every video call in a browser reveals. A host also shows its public port
-in the list. `stun = 0` switches it off.
+## Connections and outside services
 
-For IPv6, Windows uses changing ("temporary") addresses for outgoing connections, and BlitzNext
-reports the one the system picks. Like an IPv4 address it reveals the line, but it does not
-identify the computer for good: it changes, typically every day.
+Players will ask how a connection comes about and who else is involved. This section lists every
+connection the network code makes, so that game authors can answer that and pass it on.
+
+**The ground rules.**
+
+- The runtime opens no connection by itself. Nothing happens at program start, there is no
+  telemetry, no update check and no central BlitzNext server. Only the net commands
+  (`StartNetGame`, `HostNetGame`, `JoinNetGame`, `FindNetGames`, `NetGameReport`) open
+  connections, and only the ones below.
+- The game itself runs **directly between the programs**, with the host as the centre. There is
+  no relay: no server in between sees or forwards game messages.
+- Outside services only come into play when the program sets a list server. Without one, a game
+  talks to its LAN, the computers in the game and, when hosting, the home router (UPnP).
+- Game messages are **not encrypted**, as with DirectPlay. Do not send passwords or other secrets
+  with `SendNetMsg`.
+
+### How a connection comes about
+
+1. **In the LAN.** `StartNetGame` and `FindNetGames` send a short search packet as an IPv4
+   broadcast into the local network (UDP 2350 unless changed). A host answers with its game name
+   and number of players. The search never leaves the local network.
+2. **At a known address.** `JoinNetGame(name$, ip$)` sends its join straight to that address.
+   If `ip$` is a host name, the system's DNS resolves it.
+3. **Over the internet, through a list server.** The host registers its game with the list
+   server the game author runs. A player's program fetches the list and sends its join to the
+   host's addresses. To get through the routers on the way, BlitzNext uses, without settings:
+   - IPv6 when both sides have it, with a **knock** through the list server that opens the
+     firewall of the host's router for exactly that player ([IPv6](#ipv6));
+   - for IPv4 behind NAT, the host's public address from a **STUN server** and, when needed,
+     **hole punching** ([IPv4 behind NAT](#ipv4-behind-nat-hole-punching));
+   - when hosting, a port forwarding that it asks the home router for (**UPnP**).
+
+   Once the join has arrived, everything runs directly between the programs; the list server and
+   the STUN server have no part in the game.
+
+### Who receives what
+
+| Who | When | What they get | How long it is kept | Switch off |
+|---|---|---|---|---|
+| **The other programs in the game** | While in a game | Every program's public address and port, its local IPv4 address and its IPv6 address (all programs get this list, so that they find each other again after a host migration); player names; all game messages, unencrypted | In memory while the game runs | — (that is the game) |
+| **Computers in your LAN** | LAN search | The search packet; a host answers with game name and player count | — | `lan = 0` |
+| **Your home router** (UPnP) | While hosting, unless switched off | A request to forward the UDP game port to this computer, via SSDP in the LAN and HTTP to the router | Leased for an hour and renewed while hosting; removed at `StopNetGame` and when the program ends | `NetGameUPnP 0`, `upnp = 0` |
+| **The list server** (run by the game author; no default) | Only if the program sets one | Host: its public IPv4 address (from the connection), its IPv6 address, its STUN mapping (public IPv4 and port), game port, game name, program ID, player count, protocol version, a heartbeat every 30 s and a question for knocks every 3 s. Player: the request for the list (with its IP address) and, when joining, a knock with its public IPv6 address or its public IPv4 address and port. **Everyone who reads the list sees the host's addresses, game name and player count** | Games: until `StopNetGame`, at the latest 90 s after the last heartbeat. Knocks: until the host fetches them, at most 30 s. The IP address of every request: 60 s, for the request limit. The web host's own access log is outside BlitzNext, see below | `NetGameServer ""`, `server =` |
+| **STUN servers**, by default **Google** (`stun.l.google.com:19302`) and **Cloudflare** (`stun.cloudflare.com:3478`) | Only with a list server. Host: when it starts hosting (each server, up to 3 tries), then one small packet every 25 s to one server. Player: when it joins a listed game over IPv4 (one server, up to 3 tries) | A 20-byte STUN request with a random ID and nothing else. The operator sees the public IPv4 address and port of the program and the time. No names, no game, no content | Up to the operator, under its own privacy policy ([Google](https://policies.google.com/privacy), [Cloudflare](https://www.cloudflare.com/privacypolicy/)) | `NetGameStun ""`, `stun = 0`, or your own server |
+| **Your DNS resolver** | When a name is resolved: the list server, the STUN servers, a host name in `JoinNetGame` | The name looked up | Up to your DNS provider | Use IP addresses |
+| **The receiver of reports** (the list server) | Only when the program calls `NetGameReport` | The text the program passes, nothing else | `games.php`: appended to `reports.log` with the day, without IP address or time; the IP address only for the limit of 5 reports per hour | Do not call it |
+
+Requests to the list server go over HTTPS when its URL starts with `https://`, through the
+system's proxy settings, with the user agent `BLTZNXT` and nothing else that identifies the
+computer.
+
+**Why public STUN servers.** A STUN server only answers the question "under which address and
+port do you see me?". Google's and Cloudflare's are free, run worldwide and are the ones video
+calls in the browser use (WebRTC), so they learn nothing that such a call does not reveal too.
+BlitzNext does not run its own. They were chosen so that hosting works without any settings;
+anyone who prefers not to use them can switch hole punching off (then a host behind NAT can only
+be reached over IPv6 or with a port forwarding) or name their own server, for example coturn.
+
+**The list server's operator.** `games.php` stores only what the table above names, and the
+`.htaccess` keeps the database and the report file from being downloaded. Like every web page,
+the web host may additionally keep an access log of requests; whether it does, with or without
+full IP addresses and for how long, depends on the web host, not on BlitzNext.
+
+**IPv6 addresses.** For outgoing connections Windows uses changing ("temporary") IPv6 addresses,
+and BlitzNext reports the one the system picks. Like an IPv4 address it reveals the line, but it
+does not identify the computer for good: it changes, typically every day.
+
+**The diagnostic log** (`NetGameLog`) stays on the computer. It contains no addresses or ports
+of other computers, no names and no messages; only a program that sends it with
+`NetGameReport` passes it on.
+
+### What a game author should tell players
+
+Anyone who publishes a game with internet play should say, in the readme or on the download page:
+
+- which list server the game uses and who runs it;
+- that the other players see each other's IP addresses, as in every online game without a relay;
+- that, for hosting behind a router, the game asks a public STUN server (by default Google and
+  Cloudflare) for its own public address, and how to switch that off;
+- that hosting asks the home router to open the game port (UPnP), and how to switch that off;
+- that game messages and chat are not encrypted;
+- whether the game sends reports, and what is in them.
 
 ## How it works
 

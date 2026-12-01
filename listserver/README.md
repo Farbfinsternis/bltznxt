@@ -21,6 +21,25 @@ report file `reports.log` from being
 downloaded on Apache; on other web servers block `*.sqlite` and `*.log` yourself. Fetch
 `reports.log` by FTP; set `REPORTS_FILE` to `''` in `games.php` to switch reports off.
 
+## What the server stores
+
+Whoever runs a list server holds IP addresses of players for a short time, so tell your players
+(see "What a game author should tell players" in [NETWORKING.md](../NETWORKING.md#connections-and-outside-services)).
+`games.php` stores:
+
+| Data | Kept |
+|---|---|
+| Per hosted game: public IPv4 address, IPv6 address, STUN mapping, port, game name, program ID, player count, protocol version, a random key and token | Until `a=bye`, at the latest 90 s after the last heartbeat |
+| Per knock: the joining player's public IPv6 or IPv4 address and port | Until the host fetches it, at most 30 s |
+| Per request: the sender's IP address and the time, for the request limit | 60 s |
+| Per report: the sender's IP address and the time, for the report limit | 1 hour |
+| Reports: the text, with the day, `app` and protocol, no address, no time | Until you delete `reports.log` |
+
+Nothing else, and nothing is passed on. Your web host may keep its own access log of every
+request, with full or shortened IP addresses; check its settings, as that is outside
+`games.php`. `listserver.js` keeps the same data in memory only; unless started with
+`--quiet`, it prints each registration, departure and knock with its address to the console.
+
 ## listserver.js
 
 ```

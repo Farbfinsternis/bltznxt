@@ -43,27 +43,63 @@ Manche Virenscanner melden selbstgebaute Programme fälschlich. Die Prüfsumme
 steht in netchat.zip.sha256 neben dem Download.
 
 
-Was übertragen wird
--------------------
+Wie die Verbindung zustande kommt
+---------------------------------
 
-- Damit andere den Raum finden, meldet sich Netchat bei bltznxt.com an. Der
-  Server und die anderen Teilnehmer sehen dabei deine öffentliche IP-Adresse,
-  wie bei jedem Online-Spiel.
-- Deine Nachrichten und dein Name gehen an die anderen im Raum.
-- Der Bericht am Ende enthält nur Zahlen und Verbindungsarten ("IPv6 global",
-  "IPv4 privat"), keine Adressen, keine Namen, keine Chat-Texte. Er geht nur
-  nach Enter an bltznxt.com; der Server speichert dazu weder deine IP-Adresse
-  noch die Uhrzeit. Er liegt außerdem neben dem Programm, für jeden Start
-  eine eigene Datei mit Datum und Uhrzeit im Namen, etwa
+- Netchat meldet seinen Raum bei bltznxt.com an, dem Listen-Server des
+  BLTZNXT-Projekts. Wer Netchat startet, holt dort die Liste der Räume und
+  verbindet sich dann direkt mit dem Gastgeber. Der Chat selbst läuft
+  direkt zwischen den Rechnern, nicht über einen Server.
+- Damit das auch hinter Routern klappt, nutzt Netchat ohne Einstellungen:
+  IPv6, wenn beide Seiten es haben, mit "Anklopfen" über bltznxt.com;
+  einen öffentlichen STUN-Server, der nur sagt, unter welcher Adresse dein
+  Rechner im Internet erscheint (für das Hole Punching über IPv4); und als
+  Gastgeber eine Bitte an deinen Router, den UDP-Port 2350 freizugeben
+  (UPnP). Die Freigabe verschwindet wieder, wenn Netchat endet.
+
+
+Was übertragen wird, an wen
+---------------------------
+
+- bltznxt.com bekommt vom Gastgeber seine öffentlichen IP-Adressen (IPv4,
+  IPv6) mit Port, den Raumnamen und die Teilnehmerzahl. Diese Angaben sieht
+  jeder, der die Liste abruft. Sie verschwinden spätestens 90 Sekunden,
+  nachdem der Raum endet. Wer beitritt, meldet beim Anklopfen seine
+  öffentliche Adresse; sie wird nach höchstens 30 Sekunden gelöscht. Die
+  IP-Adresse jeder Anfrage bleibt 60 Sekunden gespeichert, für die Grenze
+  gegen Missbrauch. Wie jede Webseite kann der Webhoster zusätzlich ein
+  Zugriffsprotokoll führen.
+- Die anderen im Raum bekommen deinen Namen und deine Nachrichten,
+  dazu deine öffentliche IP-Adresse, deine Adresse im Heimnetz und, wenn
+  vorhanden, deine IPv6-Adresse (damit sie sich wiederfinden, wenn der
+  Gastgeber geht). Nachrichten sind nicht verschlüsselt: bitte nichts
+  Vertrauliches schreiben.
+- STUN-Server von Google (stun.l.google.com) und Cloudflare
+  (stun.cloudflare.com) bekommen ein winziges Paket ohne Inhalt. Der
+  Betreiber sieht deine öffentliche IPv4-Adresse, den Port und den
+  Zeitpunkt, keine Namen und keine Nachrichten; was er davon speichert,
+  regelt seine eigene Datenschutzerklärung. Als Gastgeber fragt Netchat
+  alle 25 Sekunden nach, damit der Weg durch den Router offen bleibt.
+  Dieselben Server nutzen Videoanrufe im Browser.
+- Der Bericht am Ende enthält nur Zahlen und Verbindungsarten ("IPv6
+  global", "IPv4 privat"), keine Adressen, keine Namen, keine Chat-Texte.
+  Er geht nur nach Enter an bltznxt.com; der Server speichert dazu weder
+  deine IP-Adresse noch die Uhrzeit. Er liegt außerdem neben dem Programm,
+  für jeden Start eine eigene Datei mit Datum und Uhrzeit im Namen, etwa
   netchat-report-2026-11-28_1830.txt. Du kannst ihn lesen, bevor du ihn
   sendest, oder ihn im BLTZNXT-Discord posten. Die Startzeit steht auch im
   Bericht, damit sich Berichte derselben Zeit zuordnen lassen.
   Bitte die .txt-Datei posten, nicht netchat-send-later.flag: Das ist nur
   ein Merkzettel für Netchat, kein Bericht.
-- Für das Hole Punching fragt Netchat einen öffentlichen STUN-Server (Google
-  oder Cloudflare), unter welcher Adresse es im Internet erscheint. Der
-  Betreiber sieht dabei deine öffentliche IP-Adresse, wie bei jedem
-  Videoanruf im Browser, aber keine Namen und keine Nachrichten.
+- Sonst nimmt Netchat keine Verbindungen auf: keine Werbung, kein Tracking,
+  keine Update-Prüfung.
+
+Wer STUN oder UPnP nicht möchte, legt neben netchat.exe eine Textdatei
+netchat.net mit der Zeile "stun = 0" und/oder "upnp = 0" an. Dann kann es
+sein, dass andere deinen Raum nicht erreichen; beitreten geht weiter.
+
+Alle Einzelheiten (englisch):
+https://github.com/Farbfinsternis/bltznxt/blob/main/NETWORKING.md#connections-and-outside-services
 
 
 Gut zu wissen
