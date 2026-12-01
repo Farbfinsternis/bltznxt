@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 
 import { buildCaseMap, casingEdits } from '../../src/extensions/language-blitz/casing.js';
 import {
-	resolveTheme, validateTheme, themeToMonaco, completeEditorColors, completeUi,
+	resolveTheme, validateTheme, themeToMonaco, completeEditorColors, completeUi, completeStyles, parseFontStyle,
+	FONT_STYLES, STYLE_CLASSES,
 	ALL_EDITOR_COLORS, UI_KEYS, UI_DARK, UI_LIGHT
 } from '../../src/core/themes.js';
 import {
@@ -242,4 +243,37 @@ test('keybindings: passive Kürzel erscheinen im Menü, lösen aber nie etwas au
 	assert.equal(kb.keyFor('edit.copy'), 'Ctrl+C');
 	assert.equal(kb.resolve('Ctrl+C'), null);
 	assert.equal(kb.resolve('Ctrl+F').command, 'edit.find');
+});
+
+// ------------------------------------------------ Schriftschnitte (P16)
+
+test('themes: Schriftschnitt je Klasse geht als fontStyle an Monaco, auch an die semantischen Token', () => {
+	const m = themeToMonaco({ ...classic, styles: { function: 'bold', comment: 'italic', label: 'underline bold', keyword: 'normal' } });
+	const style = (token) => m.rules.find((r) => r.token === token).fontStyle;
+	assert.equal(style('userFunction'), 'bold');
+	assert.equal(style('comment'), 'italic');
+	assert.equal(style('label'), 'bold underline'); // feste Reihenfolge
+	assert.equal(style('userLabel'), 'bold underline');
+	assert.equal(style('keyword'), '');
+	// Jede Regel sagt ihren Schnitt ausdrücklich, sonst erbten alle den von "Normaler Text"
+	const bold = themeToMonaco({ ...classic, styles: { default: 'bold' } });
+	assert.equal(bold.rules.find((r) => r.token === '').fontStyle, 'bold');
+	for (const r of bold.rules.filter((x) => x.token !== '' && x.token !== 'source')) assert.equal(r.fontStyle, '', r.token);
+	// Altes Theme ohne "styles": alles normal
+	for (const r of themeToMonaco(classic).rules) assert.equal(r.fontStyle, '', r.token);
+});
+
+test('themes: Prüfung der Schriftschnitte; alte Themes bleiben gültig', () => {
+	assert.deepEqual(validateTheme(classic), []);
+	assert.deepEqual(validateTheme({ ...classic, styles: { function: 'Bold Italic', comment: '', zukunft: 'glitzer' } }), []);
+	assert.match(validateTheme({ ...classic, styles: { function: 'bolt' } })[0], /style of "function"/);
+	assert.match(validateTheme({ ...classic, styles: { comment: 3 } })[0], /style of "comment"/);
+	assert.match(validateTheme({ ...classic, styles: ['bold'] })[0], /"styles" is not an object/);
+	assert.deepEqual(parseFontStyle('italic  BOLD bold'), ['bold', 'italic']);
+	assert.deepEqual(parseFontStyle('normal'), []);
+	assert.equal(parseFontStyle('kursiv'), null);
+	assert.deepEqual(completeStyles({ ...classic, styles: { function: 'italic bold', comment: '', background: 'bold', zukunft: 'bold' } }), { function: 'bold italic' });
+	assert.deepEqual(completeStyles(classic), {});
+	assert.ok(!STYLE_CLASSES.includes('background') && !STYLE_CLASSES.includes('selection'));
+	assert.deepEqual(FONT_STYLES, ['bold', 'italic', 'underline']);
 });

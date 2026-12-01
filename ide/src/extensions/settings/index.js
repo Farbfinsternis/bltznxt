@@ -14,9 +14,11 @@
 // (`createPreview`), die Themes vom Dienst "themes".
 
 import {
-	COLOR_SECTIONS, PREVIEW_SOURCE, copyTheme, effectiveColor, groupSettings, isSet, normalizeHex, withColor
+	COLOR_SECTIONS, PREVIEW_SOURCE, copyTheme, effectiveColor, groupSettings, hasStyle, isSet, normalizeHex, styleOn,
+	withColor, withStyle
 } from './model.js';
 import { importPrefs } from './prefs-import.js';
+import { FONT_STYLES } from '../../core/themes.js';
 
 const PAGE = 'settings';
 const SAVE_DELAY_MS = 400;
@@ -49,6 +51,12 @@ export default {
 			'settings.prefs.themeName': 'Blitz3D (imported)',
 			'settings.theme.reset': 'Use derived colour',
 			'settings.theme.derived': 'derived',
+			'settings.style.bold': 'Bold',
+			'settings.style.italic': 'Italic',
+			'settings.style.underline': 'Underline',
+			'settings.style.bold.short': 'B',
+			'settings.style.italic.short': 'I',
+			'settings.style.underline.short': 'U',
 			'settings.section.syntax': 'Syntax',
 			'settings.section.surface': 'Editor',
 			'settings.section.ui': 'Interface',
@@ -297,7 +305,7 @@ function mountPage(root, ctx) {
 
 	// Farbzeilen: einmal gebaut, danach nur die Werte nachgeführt — ein
 	// Neuaufbau mitten im Ziehen am Farbwähler würde ihn schließen.
-	/** @type {Array<{ row: any, swatch: HTMLInputElement, text: HTMLInputElement, reset: HTMLButtonElement, line: HTMLElement }>} */
+	/** @type {Array<{ row: any, swatch: HTMLInputElement, text: HTMLInputElement, reset: HTMLButtonElement, line: HTMLElement, label: HTMLElement, styleButtons: HTMLButtonElement[] }>} */
 	const colorRows = [];
 	for (const section of COLOR_SECTIONS) {
 		const grid = el('div', { class: 'settings-colors' });
@@ -305,9 +313,28 @@ function mountPage(root, ctx) {
 			const swatch = el('input', { type: 'color', class: 'settings-swatch', 'aria-label': t(`settings.color.${row.key}`) });
 			const text = el('input', { type: 'text', class: 'settings-input settings-hex', spellcheck: false, 'aria-label': t(`settings.color.${row.key}`) });
 			const reset = el('button', { class: 'settings-reset', type: 'button', title: t('settings.theme.reset'), text: '↺' });
+			const label = el('span', { class: 'settings-color-label', text: t(`settings.color.${row.key}`) });
+			// Schriftschnitt (P16): drei Schalter je Textklasse, die Beschriftung zeigt ihn gleich mit
+			const styleButtons = hasStyle(row)
+				? FONT_STYLES.map((style) => {
+					const b = el('button', {
+						class: `settings-style settings-style-${style}`,
+						type: 'button',
+						'data-style': style,
+						'aria-pressed': 'false',
+						title: t(`settings.style.${style}`),
+						'aria-label': `${t(`settings.color.${row.key}`)}: ${t(`settings.style.${style}`)}`,
+						text: t(`settings.style.${style}.short`)
+					});
+					// Umschalten am Theme, nicht am Knopf: zwei schnelle Klicks heben sich sicher auf
+					b.addEventListener('click', () => edit((th) => withStyle(th, row, style, !styleOn(th, row, style))).then(updateTheme));
+					return b;
+				})
+				: [];
 			const line = el('div', { class: 'settings-color', 'data-color': row.key },
-				el('span', { class: 'settings-color-label', text: t(`settings.color.${row.key}`) }),
-				swatch, text, reset);
+				label, swatch, text, reset,
+				// Zeilen ohne Schalter halten den Platz frei, damit die Farbspalten aller Blöcke fluchten
+				el('span', { class: 'settings-styles', 'aria-hidden': styleButtons.length ? null : 'true' }, ...styleButtons));
 			swatch.addEventListener('input', () => {
 				// Der Farbwähler kennt kein Alpha: das vorhandene behalten
 				const old = effectiveColor(draft || current(), row);
@@ -325,7 +352,7 @@ function mountPage(root, ctx) {
 			});
 			reset.addEventListener('click', () => edit((th) => withColor(th, row, null)));
 			grid.append(line);
-			colorRows.push({ row, swatch, text, reset, line });
+			colorRows.push({ row, swatch, text, reset, line, label, styleButtons });
 		}
 		themeSection.append(el('h3', { class: 'settings-subheading', text: t(`settings.section.${section.id}`) }), grid);
 	}
@@ -359,6 +386,11 @@ function mountPage(root, ctx) {
 			r.line.classList.toggle('derived', !set);
 			r.text.title = set ? '' : t('settings.theme.derived');
 			r.reset.hidden = !(r.row.optional && set);
+			for (const b of r.styleButtons) {
+				const on = styleOn(theme, r.row, b.dataset.style);
+				b.setAttribute('aria-pressed', String(on));
+				r.label.classList.toggle(`is-${b.dataset.style}`, on);
+			}
 		}
 	}
 

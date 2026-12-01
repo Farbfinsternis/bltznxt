@@ -14,7 +14,10 @@
 //     monaco: { ... },
 //     // optional: CSS-Variablen der Oberfläche ('--bg': '#1e1e1e', ...); was
 //     // fehlt, kommt aus UI_DARK bzw. UI_LIGHT je nach `dark`
-//     ui: { ... }
+//     ui: { ... },
+//     // optional: Schriftschnitt je Textklasse (STYLE_CLASSES), Wörter aus
+//     // FONT_STYLES mit Leerzeichen getrennt; was fehlt, ist normal
+//     styles: { function: 'bold', comment: 'italic', label: 'bold underline' }
 //   }
 //
 // Wer ein Theme braucht (der Editor für Monaco, der Workbench für die
@@ -52,6 +55,15 @@ export const EXTRA_COLORS = [
 
 /** Alle Farbklassen des Editors in der Reihenfolge der Einstellungsseite. */
 export const ALL_EDITOR_COLORS = [...EDITOR_COLORS, ...EXTRA_COLORS.map((c) => c.key)];
+
+/** Textklassen, die einen Schriftschnitt haben können (PLAN.md, P16) — alle außer den Flächen. */
+export const STYLE_CLASSES = [
+	...EDITOR_COLORS.filter((key) => key !== 'background'),
+	...EXTRA_COLORS.filter((c) => c.syntax).map((c) => c.key)
+];
+
+/** Die Schriftschnitte in der Reihenfolge der Schalter (so versteht sie auch Monaco). */
+export const FONT_STYLES = ['bold', 'italic', 'underline'];
 
 /** CSS-Variablen der Oberfläche, die ein Theme setzen kann (shell.css). */
 export const UI_KEYS = [
@@ -120,6 +132,8 @@ export const THEME_PROBLEM_MESSAGES = {
 	'theme.problem.uiType': 'Theme "{id}": "ui" is not an object',
 	'theme.problem.uiKey': 'Theme "{id}": "{name}" is not a CSS variable',
 	'theme.problem.uiColor': 'Theme "{id}": "{name}" is not #RRGGBB or #RRGGBBAA',
+	'theme.problem.stylesType': 'Theme "{id}": "styles" is not an object',
+	'theme.problem.style': 'Theme "{id}": the style of "{name}" may only contain bold, italic and underline',
 	'theme.problem.json': '{file}: not valid JSON ({message})',
 	'theme.problem.root': '{file}: the root is not an object'
 };
@@ -156,7 +170,48 @@ export function validateTheme(theme, t = themeT) {
 			}
 		}
 	}
+	if (theme.styles !== undefined) {
+		if (!theme.styles || typeof theme.styles !== 'object' || Array.isArray(theme.styles)) {
+			problems.push(t('theme.problem.stylesType', { id }));
+		} else {
+			// Unbekannte Klassen stören nicht (ein neueres Theme kennt vielleicht mehr),
+			// unbekannte Wörter schon: "bolt" soll auffallen, nicht still verschwinden
+			for (const [key, value] of Object.entries(theme.styles)) {
+				if (STYLE_CLASSES.includes(key) && parseFontStyle(value) === null) problems.push(t('theme.problem.style', { id, name: key }));
+			}
+		}
+	}
 	return problems;
+}
+
+/**
+ * Liest einen Schriftschnitt: "Italic bold" -> ['bold', 'italic'] (in der
+ * Reihenfolge von FONT_STYLES, ohne Doppelte); "" oder "normal" -> [].
+ * @param {unknown} value
+ * @returns {string[] | null}  null, wenn es kein Schriftschnitt ist
+ */
+export function parseFontStyle(value) {
+	if (typeof value !== 'string') return null;
+	const words = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length === 1 && words[0] === 'normal') return [];
+	if (words.some((w) => !FONT_STYLES.includes(w))) return null;
+	return FONT_STYLES.filter((w) => words.includes(w));
+}
+
+/**
+ * Die Schriftschnitte eines gültigen Themes, aufgeräumt: nur bekannte Klassen,
+ * nur gesetzte Schnitte, Wörter in fester Reihenfolge. Altes Theme -> {}.
+ * @returns {Record<string, string>}
+ */
+export function completeStyles(theme) {
+	const out = {};
+	const styles = theme && theme.styles;
+	if (!styles || typeof styles !== 'object') return out;
+	for (const key of STYLE_CLASSES) {
+		const words = parseFontStyle(styles[key]);
+		if (words && words.length) out[key] = words.join(' ');
+	}
+	return out;
 }
 
 /**
@@ -231,6 +286,7 @@ export function parseThemeFile(text, file = '', t = themeT) {
 	};
 	if (raw.ui !== undefined) theme.ui = raw.ui && typeof raw.ui === 'object' ? { ...raw.ui } : raw.ui;
 	if (raw.monaco && typeof raw.monaco === 'object') theme.monaco = { ...raw.monaco };
+	if (raw.styles !== undefined) theme.styles = raw.styles && typeof raw.styles === 'object' ? { ...raw.styles } : raw.styles;
 	const problems = validateTheme(theme, t).map((p) => (file ? `${file}: ${p}` : p));
 	return problems.length ? { problems } : { theme, problems: [] };
 }
@@ -243,6 +299,8 @@ export function serializeTheme(theme) {
 	const out = { format: THEME_FILE_FORMAT, id: theme.id, label: theme.label || theme.id, dark: theme.dark !== false, editor: {} };
 	for (const key of ALL_EDITOR_COLORS) if (theme.editor && theme.editor[key]) out.editor[key] = theme.editor[key];
 	if (theme.ui && Object.keys(theme.ui).length) out.ui = { ...theme.ui };
+	const styles = completeStyles(theme);
+	if (Object.keys(styles).length) out.styles = styles;
 	if (theme.monaco && Object.keys(theme.monaco).length) out.monaco = { ...theme.monaco };
 	return JSON.stringify(out, null, '\t') + '\n';
 }
@@ -255,31 +313,36 @@ export function serializeTheme(theme) {
  * `label`, `operator` aus der Färbung, `userFunction`, `userType`,
  * `userConstant` aus den semantischen Token (eigene Funktionen, Types,
  * Konstanten der Datei). `type.identifier` bleibt für ältere Färbungen.
+ *
+ * Jede Regel trägt ihren Schriftschnitt ausdrücklich (`fontStyle: ''` heißt
+ * normal), sonst erbten alle Klassen den Schnitt von "Normaler Text". Monaco
+ * wendet dieselben Regeln auch auf die semantischen Token an.
  */
 export function themeToMonaco(theme) {
 	const c = completeEditorColors(theme.editor);
+	const s = completeStyles(theme);
 	const hex = (color) => color.replace('#', '').slice(0, 6);
-	const rule = (token, color) => ({ token, foreground: hex(color) });
+	const rule = (token, cls) => ({ token, foreground: hex(c[cls]), fontStyle: s[cls] || '' });
 	return {
 		base: theme.dark === false ? 'vs' : 'vs-dark',
 		inherit: false,
 		rules: [
-			rule('', c.default),
-			rule('source', c.default),
-			rule('operator', c.operator),
-			rule('delimiter', c.operator),
-			rule('identifier', c.identifier),
-			rule('keyword', c.keyword),
-			rule('command', c.command),
-			rule('type.identifier', c.command),
-			rule('label', c.label),
-			rule('comment', c.comment),
-			rule('string', c.string),
-			rule('number', c.number),
-			rule('userFunction', c.function),
-			rule('userType', c.type),
-			rule('userConstant', c.constant),
-			rule('userLabel', c.label)
+			rule('', 'default'),
+			rule('source', 'default'),
+			rule('operator', 'operator'),
+			rule('delimiter', 'operator'),
+			rule('identifier', 'identifier'),
+			rule('keyword', 'keyword'),
+			rule('command', 'command'),
+			rule('type.identifier', 'command'),
+			rule('label', 'label'),
+			rule('comment', 'comment'),
+			rule('string', 'string'),
+			rule('number', 'number'),
+			rule('userFunction', 'function'),
+			rule('userType', 'type'),
+			rule('userConstant', 'constant'),
+			rule('userLabel', 'label')
 		],
 		colors: {
 			'editor.background': c.background,

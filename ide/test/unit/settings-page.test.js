@@ -11,7 +11,8 @@ import path from 'node:path';
 import { createDocuments } from '../../src/core/documents.js';
 import { parseThemeFile, serializeTheme, slugify, THEME_FILE_FORMAT } from '../../src/core/themes.js';
 import {
-	COLOR_SECTIONS, copyTheme, effectiveColor, groupSettings, isSet, normalizeHex, withColor, PREVIEW_SOURCE
+	COLOR_SECTIONS, copyTheme, effectiveColor, groupSettings, hasStyle, isSet, normalizeHex, styleOn, withColor, withStyle,
+	PREVIEW_SOURCE
 } from '../../src/extensions/settings/model.js';
 import { parsePrefs } from '../../src/extensions/settings/prefs-import.js';
 import { scanDeclarations } from '../../src/extensions/language-blitz/semantic.js';
@@ -181,4 +182,41 @@ test('themes-dienst: schreiben, auflisten, löschen, nur flache .json-Namen', as
 	assert.match((await api.list()).find((e) => e.file === 'riesig.json').error, /larger/);
 	assert.equal(await api.folder(), path.join(base, 'themes'));
 	fs.rmSync(base, { recursive: true });
+});
+
+// ------------------------------------------------ Schriftschnitte (P16)
+
+test('theme-datei: Schriftschnitte werden geschrieben und gelesen, aufgeräumt', () => {
+	const theme = { ...classic, styles: { function: 'italic bold', comment: '', zukunft: 'bold' } };
+	const raw = JSON.parse(serializeTheme(theme));
+	assert.deepEqual(raw.styles, { function: 'bold italic' });
+	const back = parseThemeFile(serializeTheme(theme), 'x.json').theme;
+	assert.deepEqual(back.styles, { function: 'bold italic' });
+	// ohne Schnitte kein leeres "styles" in der Datei
+	assert.equal(JSON.parse(serializeTheme(classic)).styles, undefined);
+	assert.match(parseThemeFile(JSON.stringify({ editor: classic.editor, styles: { keyword: 'fett' } }), 'f.json').problems[0], /^f\.json: .*keyword/);
+});
+
+test('einstellungsseite: Schriftschnitt schalten, nur bei Textklassen, Kopie trägt ihn mit', () => {
+	const fn = row('function');
+	assert.equal(hasStyle(fn), true);
+	assert.equal(hasStyle(row('keyword')), true);
+	assert.equal(hasStyle(row('background')), false);
+	assert.equal(hasStyle(row('selection')), false);
+	assert.equal(hasStyle(row('--bg')), false);
+	const bold = withStyle(classic, fn, 'bold', true);
+	assert.equal(styleOn(bold, fn, 'bold'), true);
+	assert.equal(styleOn(bold, fn, 'italic'), false);
+	assert.equal(classic.styles, undefined); // unverändert
+	const both = withStyle(bold, fn, 'italic', true);
+	assert.equal(both.styles.function, 'bold italic');
+	assert.equal(withStyle(both, fn, 'bold', false).styles.function, 'italic');
+	// Alles aus: "styles" verschwindet, das Theme ist wieder eins von vor P16
+	assert.equal(withStyle(bold, fn, 'bold', false).styles, undefined);
+	assert.equal(withStyle(classic, row('background'), 'bold', true), classic);
+	assert.equal(withStyle(classic, fn, 'blink', true), classic);
+	const copy = copyTheme(both, { id: 'neu', label: 'Neu' });
+	assert.deepEqual(copy.styles, { function: 'bold italic' });
+	copy.styles.function = 'underline';
+	assert.equal(both.styles.function, 'bold italic');
 });

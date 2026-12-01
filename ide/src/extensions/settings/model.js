@@ -1,6 +1,8 @@
 // Reine Logik der Einstellungsseite — ohne DOM, mit `node --test` prüfbar.
 
-import { EDITOR_COLORS, EXTRA_COLORS, UI_KEYS, completeEditorColors, completeUi } from '../../core/themes.js';
+import {
+	EDITOR_COLORS, EXTRA_COLORS, FONT_STYLES, STYLE_CLASSES, UI_KEYS, completeEditorColors, completeStyles, completeUi
+} from '../../core/themes.js';
 
 /** Einstellungen, die die Seite selbst darstellt und nicht in der allgemeinen Liste. */
 export const OWN_KEYS = new Set(['workbench.theme']);
@@ -84,6 +86,36 @@ export function withColor(theme, row, value) {
 	return next;
 }
 
+/** Hat die Zeile Schalter für den Schriftschnitt? (nur Textklassen, keine Flächen) */
+export function hasStyle(row) {
+	return row.scope === 'editor' && STYLE_CLASSES.includes(row.key);
+}
+
+/** Ist der Schriftschnitt (`bold`, `italic`, `underline`) für die Zeile an? */
+export function styleOn(theme, row, style) {
+	return (completeStyles(theme)[row.key] || '').split(' ').includes(style);
+}
+
+/**
+ * Ein neues Theme mit ein- oder ausgeschaltetem Schriftschnitt. Ist danach
+ * nichts mehr gesetzt, verschwindet `styles` ganz — das Theme sieht dann aus
+ * wie eines von vor P16.
+ */
+export function withStyle(theme, row, style, on) {
+	if (!hasStyle(row) || !FONT_STYLES.includes(style)) return theme;
+	const styles = completeStyles(theme);
+	const words = new Set((styles[row.key] || '').split(' ').filter(Boolean));
+	if (on) words.add(style);
+	else words.delete(style);
+	const value = FONT_STYLES.filter((w) => words.has(w)).join(' ');
+	if (value) styles[row.key] = value;
+	else delete styles[row.key];
+	const next = { ...theme, editor: { ...theme.editor } };
+	if (Object.keys(styles).length) next.styles = styles;
+	else delete next.styles;
+	return next;
+}
+
 /**
  * Kopie eines Themes als eigenes: neue id, neuer Name, ohne Herkunftsangaben.
  * @param {any} theme
@@ -92,6 +124,7 @@ export function withColor(theme, row, value) {
 export function copyTheme(theme, { id, label }) {
 	const copy = { id, label, dark: theme.dark !== false, editor: { ...theme.editor } };
 	if (theme.ui && Object.keys(theme.ui).length) copy.ui = { ...theme.ui };
+	if (theme.styles && Object.keys(theme.styles).length) copy.styles = { ...theme.styles };
 	if (theme.monaco && Object.keys(theme.monaco).length) copy.monaco = { ...theme.monaco };
 	return copy;
 }

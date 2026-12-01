@@ -12,7 +12,7 @@
 //     "description": "...",             optional
 //     "homepage": "https://...",        optional, wird nur angezeigt
 //     "ide": "0.7.3",                   für welche IDE gebaut (nur Hinweis)
-//     "themes": [ { id, label, dark, editor, ui?, monaco? } ],
+//     "themes": [ { id, label, dark, editor, ui?, styles?, monaco? } ],
 //     "languages": [ { "code": "es", "name": "Español", "messages": { "file.save": "Guardar", ... },
 //                      "source": { "file.save": "Save", ... } } ]      source: nur für Übersetzer
 //   }
@@ -20,7 +20,7 @@
 // Rein: kein DOM, kein Node.
 
 import { messageFormatter } from './i18n.js';
-import { validateTheme, THEME_PROBLEM_MESSAGES } from './themes.js';
+import { completeStyles, validateTheme, THEME_PROBLEM_MESSAGES } from './themes.js';
 
 export const PACKAGE_FORMAT = 1;
 export const PACKAGE_EXTENSION = '.bltzpkg';
@@ -110,6 +110,7 @@ export function parsePackage(text, { t = packageT, reference } = {}) {
 			: th;
 		if (isPlainObject(th) && th.ui !== undefined) theme.ui = isPlainObject(th.ui) ? { ...th.ui } : th.ui;
 		if (isPlainObject(th) && isPlainObject(th.monaco)) theme.monaco = { ...th.monaco };
+		if (isPlainObject(th) && th.styles !== undefined) theme.styles = isPlainObject(th.styles) ? { ...th.styles } : th.styles;
 		const p = validateTheme(theme, t);
 		if (p.length) {
 			problems.push(...p);
@@ -200,6 +201,8 @@ export function serializePackage(pkg) {
 		out.themes = pkg.themes.map((th) => {
 			const theme = { id: th.id, label: th.label, dark: th.dark !== false, editor: th.editor };
 			if (th.ui && Object.keys(th.ui).length) theme.ui = th.ui;
+			const styles = completeStyles(th);
+			if (Object.keys(styles).length) theme.styles = styles;
 			if (th.monaco && Object.keys(th.monaco).length) theme.monaco = th.monaco;
 			return theme;
 		});
@@ -242,6 +245,8 @@ export function languageTemplate({ reference, code, name, existing = {}, author 
 export function themePackage(theme, { id, name, author, version, license = '', description = '', ide = '' }) {
 	const th = { id: theme.id, label: theme.label, dark: theme.dark !== false, editor: { ...theme.editor } };
 	if (theme.ui && Object.keys(theme.ui).length) th.ui = { ...theme.ui };
+	const styles = completeStyles(theme);
+	if (Object.keys(styles).length) th.styles = styles;
 	if (theme.monaco && Object.keys(theme.monaco).length) th.monaco = { ...theme.monaco };
 	return { id, name, version, author, license, description, ide, themes: [th] };
 }

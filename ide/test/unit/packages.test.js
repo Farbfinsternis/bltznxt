@@ -179,3 +179,12 @@ test('main: Sitzungsprotokoll hängt an, kürzt auf die jüngere Hälfte, wirft 
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('paket: Themes tragen ihre Schriftschnitte mit (P16)', () => {
+	const theme = { id: 'mar', label: 'Mar', dark: false, editor: { ...editor }, styles: { comment: 'italic', function: 'bold underline' } };
+	const pkg = themePackage(theme, { id: 'theme-mar', name: 'Mar', author: 'Ana', version: '1.0.0' });
+	const back = parsePackage(serializePackage(pkg)).pkg;
+	assert.deepEqual(back.themes[0].styles, { comment: 'italic', function: 'bold underline' });
+	const bad = parsePackage(json({ ...base, themes: [{ id: 'mar', editor, styles: { comment: 'schief' } }] }));
+	assert.match(bad.problems[0], /comment/);
+});

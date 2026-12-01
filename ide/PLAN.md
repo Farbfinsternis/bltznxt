@@ -648,12 +648,20 @@ Befund vom 30.11. jeweils dabei.
 - Tests: `test/unit/structure.test.js`, UI-Szenario `JumpList` (prüft über Monacos Faltmodell,
   nicht das DOM — ein verstecktes Fenster zeichnet Zeilen verzögert).
 
-#### P16 — Theme: fett, kursiv, unterstrichen je Farbklasse
+#### P16 — Theme: fett, kursiv, unterstrichen je Farbklasse ✓ (2026-12-01)
 - Befund: Themes kennen nur Farben.
 - Umfang: im Theme je Klasse ein Schriftschnitt (`styles: { function: "bold", comment: "italic" }`),
   an Monaco als `fontStyle` (auch für die semantischen Klassen); auf der Einstellungsseite je
   Farbzeile Schalter **F** / *K* / U; Vorschau; Theme-Dateien und Pakete tragen es mit; alte
   Themes bleiben gültig.
+- Umgesetzt: `core/themes.js` — `STYLE_CLASSES` (die zwölf Textklassen, keine Flächen),
+  `FONT_STYLES` (`bold italic underline`), `parseFontStyle`, `completeStyles`; Prüfung meldet
+  unbekannte Wörter („bolt“), unbekannte Klassen stören nicht (neuere Themes). Jede Monaco-Regel
+  trägt ihren Schnitt ausdrücklich (`''` = normal), sonst erbten alle den von „Normaler Text“.
+  Theme-Datei bleibt `format: 1` (ältere IDEs lesen `styles` einfach nicht). Einstellungsseite:
+  Schalter mit `aria-pressed`, Englisch B/I/U, Deutsch F/K/U; die Beschriftung der Zeile zeigt
+  den Schnitt gleich mit; Zeilen ohne Schalter halten den Platz frei. Alles aus → `styles`
+  verschwindet aus dem Theme.
 
 #### P17 — Kontextmenü in der Dateiliste
 - Befund: Die Seitenleiste hat kein Kontextmenü; der Dateidienst kann anlegen und schreiben, aber

@@ -409,6 +409,40 @@ async function scenarioEditor() {
 		await js(win, `window.__ide.app.settings.get('workbench.theme')`) === 'blitz3d-classic-copy' &&
 		fs.existsSync(copyFile) && JSON.parse(fs.readFileSync(copyFile, 'utf8')).editor.function === '#ff8800',
 		fs.existsSync(themesDir) ? fs.readdirSync(themesDir).join() : 'kein Ordner');
+	// Schriftschnitt (P16): Schalter F/K/U je Textklasse, Vorschau und Datei folgen
+	check('Schriftschnitt: Schalter nur bei Textklassen (Funktionen ja, Hintergrund/Oberfläche nein)',
+		await js(win, `document.querySelectorAll('[data-color="function"] .settings-style').length === 3 &&
+			document.querySelectorAll('[data-color="background"] .settings-style, [data-color="--bg"] .settings-style').length === 0`));
+	await js(win, `document.querySelector('[data-color="function"] [data-style="bold"]').click(); 0`);
+	await waitFor(win, `window.__ide.app.services.get('themes').current().styles?.function === 'bold'`, 5000);
+	await js(win, `document.querySelector('[data-color="comment"] [data-style="italic"]').click(); 0`);
+	await waitFor(win, `window.__ide.app.services.get('themes').current().styles?.comment === 'italic'`, 5000);
+	// Vorschau: "Move" ist eine eigene Funktion (semantisches Token), der Kommentar Zeile 1
+	const previewStyled = `(() => {
+		const spans = [...document.querySelectorAll('.settings-preview .view-line span span')];
+		const move = spans.find((s) => s.textContent === 'Move');
+		const comment = spans.find((s) => s.textContent.startsWith(';'));
+		return Boolean(move && comment && getComputedStyle(move).fontWeight >= 600 && getComputedStyle(comment).fontStyle === 'italic' &&
+			getComputedStyle(spans.find((s) => s.textContent === 'Function')).fontWeight < 600);
+	})()`;
+	check('Schriftschnitt: Vorschau zeigt eigene Funktionen fett, Kommentare kursiv, den Rest normal',
+		await waitFor(win, previewStyled, 5000),
+		await js(win, `(() => { const spans = [...document.querySelectorAll('.settings-preview .view-line span span')];
+			return ['Move', 'Function'].map((w) => spans.filter((s) => s.textContent === w).map((s) => w + ':' + getComputedStyle(s).fontWeight).join(',')).join(' | ')
+				+ ' | ' + spans.filter((s) => s.textContent.startsWith(';')).map((s) => getComputedStyle(s).fontStyle).join(','); })()`));
+	check('Schriftschnitt: Schalter gedrückt, Beschriftung zeigt den Schnitt',
+		await js(win, `document.querySelector('[data-color="function"] [data-style="bold"]').getAttribute('aria-pressed') === 'true' &&
+			document.querySelector('[data-color="function"] [data-style="italic"]').getAttribute('aria-pressed') === 'false' &&
+			document.querySelector('[data-color="function"] .settings-color-label').classList.contains('is-bold')`));
+	await sleep(800);
+	check('Schriftschnitt: steht in der Theme-Datei',
+		JSON.stringify(JSON.parse(fs.readFileSync(copyFile, 'utf8')).styles) === JSON.stringify({ comment: 'italic', function: 'bold' }),
+		fs.readFileSync(copyFile, 'utf8'));
+	await js(win, `document.querySelector('[data-color="comment"] [data-style="italic"]').click(); 0`);
+	await waitFor(win, `!window.__ide.app.services.get('themes').current().styles?.comment`, 5000);
+	check('Schriftschnitt: zweiter Klick schaltet aus, Kommentar wieder normal',
+		await waitFor(win, `(() => { const c = [...document.querySelectorAll('.settings-preview .view-line span span')].find((s) => s.textContent.startsWith(';')); return c && getComputedStyle(c).fontStyle === 'normal'; })()`, 5000));
+
 	// Eine von Hand angelegte Datei erscheint, ohne die IDE neu zu starten
 	fs.writeFileSync(path.join(themesDir, 'handarbeit.json'), JSON.stringify({ label: 'Handarbeit', dark: false, editor: { ...classic, default: '#000000', background: '#ffffee' } }));
 	check('Einstellungen: neue Theme-Datei im Ordner erscheint von selbst',

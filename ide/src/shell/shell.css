@@ -926,6 +926,46 @@ select.settings-input {
 	visibility: hidden;
 }
 
+/* Schriftschnitt je Textklasse (P16): F / K / U, gedrückt = an */
+.settings-styles {
+	display: inline-flex;
+	flex: none;
+	gap: 2px;
+	width: 76px;
+}
+
+.settings-style {
+	width: 24px;
+	height: 22px;
+	padding: 0;
+	background: none;
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	color: var(--fg-dim);
+	font-family: Georgia, 'Times New Roman', serif;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.settings-style:hover {
+	color: var(--fg);
+	background: var(--bg-hover);
+}
+
+.settings-style[aria-pressed='true'] {
+	color: var(--accent-fg);
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+.settings-style-bold { font-weight: bold; }
+.settings-style-italic { font-style: italic; }
+.settings-style-underline { text-decoration: underline; }
+
+.settings-color-label.is-bold { font-weight: bold; }
+.settings-color-label.is-italic { font-style: italic; }
+.settings-color-label.is-underline { text-decoration: underline; }
+
 .settings-setting {
 	justify-content: space-between;
 	padding: 6px 0;
