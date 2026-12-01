@@ -1,6 +1,6 @@
 // Preload: die einzige Brücke zwischen Renderer und Betriebssystem.
 //
-// Der Renderer bekommt genau zwei Funktionen (Aufruf und Ereignis) — kein require, kein
+// Der Renderer bekommt genau drei Funktionen (Aufruf, Ereignis, Pfad einer gezogenen Datei) — kein require, kein
 // child_process, kein fs. Welche Dienste dahinter stehen, entscheidet
 // electron/bridge.js; hier ändert sich nichts, wenn ein Dienst dazukommt.
 // Das hält die Angriffsfläche klein und macht einen späteren Wechsel des
@@ -9,7 +9,7 @@
 
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('bltznxt', {
 	invoke: (service, method, ...args) => ipcRenderer.invoke('bltznxt:invoke', service, method, args),
@@ -20,5 +20,7 @@ contextBridge.exposeInMainWorld('bltznxt', {
 		};
 		ipcRenderer.on('bltznxt:event', handler);
 		return () => ipcRenderer.removeListener('bltznxt:event', handler);
-	}
+	},
+	// Pfad einer ins Fenster gezogenen Datei (File.path gibt es seit Electron 32 nicht mehr)
+	pathForFile: (file) => webUtils.getPathForFile(file)
 });

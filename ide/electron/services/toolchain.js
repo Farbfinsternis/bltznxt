@@ -142,7 +142,12 @@ async function getInfo({ compilerPath } = {}) {
 	// -v gibt "BlitzNext vX.Y.Z" aus.
 	const res = await runCompiler(found.path, ['-v'], path.dirname(found.path));
 	const m = /v?(\d+\.\d+\.\d+)/.exec(res.stdout);
-	return { ...found, version: m ? m[1] : null };
+	// Welche Schalter kennt dieser Compiler? Die Hilfe (-h) listet sie
+	// eingerückt auf. Die IDE fragt so Fähigkeiten ab, statt eine Version
+	// anzunehmen (PLAN.md, Toolchain-Adapter); ein Original-blitzcc nennt keine.
+	const help = await runCompiler(found.path, ['-h'], path.dirname(found.path));
+	const switches = [...new Set([...String(help.stdout).matchAll(/^\s{2,}([-+][A-Za-z][\w-]*)/gm)].map((x) => x[1]))];
+	return { ...found, version: m ? m[1] : null, switches };
 }
 
 // Die Kommandoliste wird bewusst zur Laufzeit beim Compiler erfragt und nicht
@@ -193,7 +198,7 @@ function blitzParams(sig) {
  * korrigiert (Original: Editor::addKeyword).
  *
  * @param {string} stdout
- * @returns {{ commands: Array<{name: string, signature: string, params: string[]}>, keywords: string[] }}
+ * @returns {{ commands: Array<{name: string, signature: string, params: string[], call: boolean, ret: string}>, keywords: string[] }}
  */
 function parseSymbols(stdout) {
 	const commands = [];
@@ -210,7 +215,10 @@ function parseSymbols(stdout) {
 			continue;
 		}
 		const sig = (m[2] || '').trim();
-		commands.push({ name: m[1], signature: sig, params: blitzParams(sig) });
+		// call: liefert einen Wert und wird mit Klammern aufgerufen ("LoadImage ( file$ )"),
+		// sonst ein Befehl als Anweisung ("Text x,y,s$"); ret: Typkennzeichen des Werts
+		const ret = fn ? (/^[A-Za-z_][A-Za-z0-9_]*([#$%])/.exec(line) || [])[1] || '' : '';
+		commands.push({ name: m[1], signature: sig, params: blitzParams(sig), call: Boolean(fn), ret });
 	}
 	return { commands, keywords };
 }

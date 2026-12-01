@@ -9,57 +9,59 @@
 //   * meldet eine unlesbare Einstellungsdatei
 
 import pkg from '../../../package.json';
-import { resolveTheme } from '../../core/themes.js';
+import { resolveTheme, validateTheme, completeUi } from '../../core/themes.js';
+import { pickLanguage } from '../../core/i18n.js';
+import messages from './messages.js';
+
+/**
+ * Auswahl für workbench.language: "auto" (folgt dem System) und jede Sprache,
+ * für die es eine Tabelle gibt — eingebaut oder aus einem Paket. Angezeigt
+ * wird der Name aus der Tabelle der Sprache selbst ("language.name").
+ */
+function languageChoices(i18n, current) {
+	const codes = i18n.languages().sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
+	// Eine gewählte Sprache, deren Paket fehlt, bleibt sichtbar statt still zu verschwinden
+	if (current && current !== 'auto' && !codes.includes(current)) codes.push(current);
+	return [
+		{ value: 'auto', label: i18n.t('setting.workbench.language.auto') },
+		...codes.map((code) => ({ value: code, label: i18n.table(code)['language.name'] || code }))
+	];
+}
 
 export default {
 	id: 'workbench',
 
-	messages: {
-		en: {
-			'menu.file': 'File',
-			'menu.edit': 'Edit',
-			'menu.program': 'Program',
-			'menu.help': 'Help',
-
-			'workbench.toggleToolbars': 'Show Toolbars',
-			'workbench.toggleSidebar': 'Show Sidebar',
-			'help.about': 'About BLTZNXT',
-			'help.about.title': 'About BLTZNXT IDE',
-			'help.about.text': 'BLTZNXT IDE {version}\nCompiler: {compiler}',
-			'help.about.noCompiler': 'not found',
-
-			'error.title': 'Error',
-			'error.command': 'The command "{id}" failed:\n{message}',
-			'tab.close': 'Close',
-
-			'settings.corrupt.title': 'Settings file unreadable',
-			'settings.corrupt.text':
-				'The settings file could not be read ({error}).\nA copy was saved as {backup}; the IDE starts with default settings.',
-			'button.ok': 'OK'
-		}
-	},
+	messages,
 
 	contributes: (ctx) => ({
 		settings: {
 			'workbench.showSidebar': {
 				type: 'boolean',
 				default: true,
-				description: 'Show the sidebar (file tree).'
+				description: 'setting.workbench.showSidebar'
+			},
+			'workbench.showRightSidebar': {
+				type: 'boolean',
+				default: true,
+				description: 'setting.workbench.showRightSidebar'
 			},
 			'workbench.showToolbars': {
 				type: 'boolean',
 				default: true,
-				description: 'Show the toolbar and the status bar.'
+				description: 'setting.workbench.showToolbars'
 			},
 			'workbench.theme': {
 				type: 'string',
 				default: 'blitz-classic',
-				description: 'Color theme (id of a theme contributed by an extension).'
+				description: 'setting.workbench.theme'
 			},
 			'workbench.language': {
 				type: 'string',
-				default: 'en',
-				description: 'Language of the user interface.'
+				// keine feste Liste (enum): Sprachen kommen auch aus Paketen, und eine
+				// gespeicherte Sprache darf vor ihrem Paket geladen werden
+				choices: () => languageChoices(ctx.i18n, ctx.settings.get('workbench.language')),
+				default: 'auto',
+				description: 'setting.workbench.language'
 			}
 		},
 
@@ -68,6 +70,11 @@ export default {
 				id: 'workbench.toggleSidebar',
 				title: 'workbench.toggleSidebar',
 				run: () => ctx.settings.set('workbench.showSidebar', !ctx.settings.get('workbench.showSidebar'))
+			},
+			{
+				id: 'workbench.toggleRightSidebar',
+				title: 'workbench.toggleRightSidebar',
+				run: () => ctx.settings.set('workbench.showRightSidebar', !ctx.settings.get('workbench.showRightSidebar'))
 			},
 			{
 				id: 'workbench.toggleToolbars',
@@ -105,12 +112,14 @@ export default {
 		menus: [
 			{ menu: 'edit', command: 'workbench.toggleToolbars', group: '9_view', order: 1, checkedWhen: 'workbench.toolbarsVisible' },
 			{ menu: 'edit', command: 'workbench.toggleSidebar', group: '9_view', order: 2, checkedWhen: 'workbench.sidebarVisible' },
+			{ menu: 'edit', command: 'workbench.toggleRightSidebar', group: '9_view', order: 3, checkedWhen: 'workbench.rightSidebarVisible' },
 			{ menu: 'help', command: 'help.about', group: '9_about' }
 		],
 
 		keybindings: [
 			{ command: 'workbench.toggleToolbars', key: 'Shift+Escape' },
-			{ command: 'workbench.toggleSidebar', key: 'Ctrl+B' }
+			{ command: 'workbench.toggleSidebar', key: 'Ctrl+B' },
+			{ command: 'workbench.toggleRightSidebar', key: 'Ctrl+Alt+B' }
 		]
 	}),
 
@@ -118,7 +127,7 @@ export default {
 		const { settings, context, i18n } = ctx;
 
 		// Farben der Oberfläche aus dem gewählten Theme (CSS-Variablen; siehe shell.css).
-		// Ein Theme ohne `ui` lässt die Vorgabe stehen.
+		// Was ein Theme nicht setzt, kommt aus der hellen oder dunklen Vorgabe.
 		let applied = [];
 		const clearUiTheme = () => {
 			for (const name of applied) document.documentElement.style.removeProperty(name);
@@ -126,9 +135,10 @@ export default {
 		};
 		const applyUiTheme = () => {
 			clearUiTheme();
-			const theme = resolveTheme(ctx.contributions.get('themes'), settings.get('workbench.theme'));
+			const valid = ctx.contributions.get('themes').filter((t) => validateTheme(t).length === 0);
+			const theme = resolveTheme(valid, settings.get('workbench.theme'));
 			if (!theme) return;
-			for (const [name, value] of Object.entries(theme.ui || {})) {
+			for (const [name, value] of Object.entries(completeUi(theme))) {
 				document.documentElement.style.setProperty(name, value);
 				applied.push(name);
 			}
@@ -137,30 +147,52 @@ export default {
 
 		const syncToolbars = () => context.set('workbench.toolbarsVisible', settings.get('workbench.showToolbars'));
 		const syncSidebar = () => context.set('workbench.sidebarVisible', settings.get('workbench.showSidebar'));
+		const syncRight = () => context.set('workbench.rightSidebarVisible', settings.get('workbench.showRightSidebar'));
 		syncToolbars();
 		syncSidebar();
+		syncRight();
 		ctx.subscriptions.add(
 			settings.onDidChange((e) => {
 				if (e.key === 'workbench.showToolbars') syncToolbars();
 				if (e.key === 'workbench.showSidebar') syncSidebar();
-				if (e.key === 'workbench.language') i18n.setLanguage(e.value);
+				if (e.key === 'workbench.showRightSidebar') syncRight();
+				if (e.key === 'workbench.language') applyLanguage();
 				if (e.key === 'workbench.theme') applyUiTheme();
 			})
 		);
 		ctx.subscriptions.add(ctx.contributions.onDidChange('themes', applyUiTheme));
 		ctx.subscriptions.add(() => clearUiTheme());
 		applyUiTheme();
-		i18n.setLanguage(settings.get('workbench.language'));
+
+		// "auto": die Systemsprache, sofern es für sie Texte gibt — sonst Englisch
+		function applyLanguage() {
+			const value = settings.get('workbench.language');
+			const system = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : [];
+			const lang = value === 'auto' || !value ? pickLanguage(system, i18n.languages()) : value;
+			i18n.setLanguage(lang);
+			document.documentElement.lang = lang;
+		}
+		applyLanguage();
+		// Eine Sprachtabelle kann nach dieser Erweiterung kommen (etwa "locale-de"):
+		// bei "auto" dann noch einmal wählen. setLanguage meldet nur echte Wechsel.
+		ctx.subscriptions.add(i18n.onDidChange(() => {
+			const value = settings.get('workbench.language');
+			if (value === 'auto' || !value) applyLanguage();
+		}));
 
 		// Fenstertitel: Pfad der aktiven Datei, wie im Original ("Blitz3D - <Datei>")
 		const syncTitle = () => {
 			const doc = ctx.documents.active;
-			document.title = doc ? `${doc.dirty ? '* ' : ''}${doc.uri || doc.title} - BLTZNXT IDE` : 'BLTZNXT IDE';
+			const name = doc && doc.kind === 'page' ? i18n.t(doc.title) : doc && (doc.uri || doc.title);
+			const project = context.get('project.name');
+			const app = project ? `${project} - BLTZNXT IDE` : 'BLTZNXT IDE';
+			document.title = doc ? `${doc.dirty ? '* ' : ''}${name} - ${app}` : app;
 		};
 		syncTitle();
 		for (const name of ['activated', 'saved', 'renamed', 'closed', 'changed']) {
 			ctx.subscriptions.add(ctx.documents.on(name, syncTitle));
 		}
+		ctx.subscriptions.add(ctx.events.on('project:changed', syncTitle));
 
 		ctx.subscriptions.add(
 			ctx.events.on('settings:corrupt', async ({ error, backup }) => {

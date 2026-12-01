@@ -22,6 +22,13 @@ const store = require('../electron/services/store');
 const dialogService = require('../electron/services/dialog');
 const hostService = require('../electron/services/host');
 const windowService = require('../electron/services/window');
+const filesService = require('../electron/services/files');
+const shellService = require('../electron/services/shell');
+
+// Die Prüfungen erwarten die englische Oberfläche; die Vorgabe "auto" folgt
+// der Systemsprache — die legt der Test fest, damit er auf einem deutschen
+// Windows dasselbe sieht.
+app.commandLine.appendSwitch('lang', 'en-US');
 
 // Die Datei-Dialoge des Systems würden blockieren: der Test beantwortet sie selbst.
 const dialogStub = { openAnswers: [], saveAnswers: [], folderAnswers: [] };
@@ -56,7 +63,8 @@ async function waitFor(win, expr, timeout = 15000) {
 
 const js = (win, expr) => win.webContents.executeJavaScript(expr);
 
-async function openWindow(userData) {
+// offscreen: zeichnet ohne sichtbares Fenster weiter — für Bildschirmfotos (UI_SHOT=Ordner)
+async function openWindow(userData, { offscreen = false } = {}) {
 	store.setBaseDir(userData);
 	const errors = [];
 	const win = new BrowserWindow({
@@ -69,7 +77,8 @@ async function openWindow(userData) {
 			preload: path.join(__dirname, '..', 'electron', 'preload.js'),
 			webSecurity: false,
 			// Ein verstecktes Fenster würde sonst nicht mehr neu zeichnen (requestAnimationFrame ruht)
-			backgroundThrottling: false
+			backgroundThrottling: false,
+			offscreen
 		}
 	});
 	// wie electron-main.js: Schließen nur mit Zustimmung des Renderers
@@ -115,7 +124,7 @@ async function scenarioNormal() {
 	const fileMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : ''))`);
 	check('Datei-Menü wie im Original angeordnet, gesperrt was nichts tun kann',
-		fileMenu.join('|') === 'New [Ctrl+N]|Open... [Ctrl+O]|Open Folder...|-|Close [Ctrl+F4] (aus)|Close All (aus)|-|Save [Ctrl+S] (aus)|Save As... (aus)|Save All (aus)|-|Next File [Ctrl+Tab] (aus)|Previous File [Ctrl+Shift+Tab] (aus)|-|Exit',
+		fileMenu.join('|') === 'New [Ctrl+N]|Open... [Ctrl+O]|Open Folder...|-|Close [Ctrl+F4] (aus)|Close All (aus)|-|Save [Ctrl+S] (aus)|Save As... (aus)|Save All (aus)|-|Next File [Ctrl+Tab] (aus)|Previous File [Ctrl+Shift+Tab] (aus)|-|New Project...|Open Project...|Project from Current File... (aus)|Project Settings... (aus)|Close Project (aus)|-|Settings... [Ctrl+,]|-|Exit',
 		fileMenu.join('|'));
 	await js(win, `document.body.click()`);
 
@@ -284,7 +293,7 @@ async function scenarioNormal() {
 	check('Fenster schließen ohne Änderungen: schließt', closedInTime);
 
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 async function scenarioLaunchFilesAndAbschalten() {
@@ -320,7 +329,7 @@ async function scenarioLaunchFilesAndAbschalten() {
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 const edApi = `window.__ide.app.services.get('editor').monaco`;
@@ -386,6 +395,75 @@ async function scenarioEditor() {
 	check('Theme zurück: Oberflächenfarben wieder die Vorgabe',
 		await js(win, `getComputedStyle(document.documentElement).getPropertyValue('--bg-alt').trim()`) === '#252526');
 
+	// --- Einstellungsseite (P8): Reiter, Kopie beim Ändern, Theme-Dateien ----------------------
+	// Der Testordner ist zugleich der Benutzerordner: Themes liegen in dir/themes
+	const themesDir = path.join(dir, 'themes');
+	await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+	await waitFor(win, `window.__ide.app.documents.active && window.__ide.app.documents.active.kind === 'page' && document.querySelectorAll('.settings-color').length > 20`, 5000);
+	check('Einstellungen: eigener Reiter, Speichern und Starten gesperrt',
+		await js(win, `document.querySelector('.tab.active .tab-title').textContent === 'Settings' && !window.__ide.app.commands.isEnabled('file.save') && !window.__ide.app.commands.isEnabled('program.run')`));
+	await waitFor(win, `document.querySelectorAll('.settings-preview .view-line').length > 5`, 5000);
+	check('Einstellungen: Vorschau zeigt das Beispielprogramm im Theme',
+		await js(win, `getComputedStyle(document.querySelector('.settings-preview .monaco-editor-background')).backgroundColor`) === cssColor(classic.background));
+	await js(win, `(() => { const s = document.querySelector('[data-color="function"] .settings-swatch'); s.value = '#ff8800'; s.dispatchEvent(new Event('input')); return 0; })()`);
+	const copyFile = path.join(themesDir, 'blitz3d-classic-copy.json');
+	await waitFor(win, `window.__ide.app.services.get('themes').isUser('blitz3d-classic-copy') && window.__ide.app.services.get('themes').current().editor.function === '#ff8800'`, 5000);
+	await sleep(800); // Speichern ist um 400 ms verzögert
+	check('Einstellungen: erste Änderung am mitgelieferten Theme legt eine eigene Kopie an',
+		await js(win, `window.__ide.app.settings.get('workbench.theme')`) === 'blitz3d-classic-copy' &&
+		fs.existsSync(copyFile) && JSON.parse(fs.readFileSync(copyFile, 'utf8')).editor.function === '#ff8800',
+		fs.existsSync(themesDir) ? fs.readdirSync(themesDir).join() : 'kein Ordner');
+	// Schriftschnitt (P16): Schalter F/K/U je Textklasse, Vorschau und Datei folgen
+	check('Schriftschnitt: Schalter nur bei Textklassen (Funktionen ja, Hintergrund/Oberfläche nein)',
+		await js(win, `document.querySelectorAll('[data-color="function"] .settings-style').length === 3 &&
+			document.querySelectorAll('[data-color="background"] .settings-style, [data-color="--bg"] .settings-style').length === 0`));
+	await js(win, `document.querySelector('[data-color="function"] [data-style="bold"]').click(); 0`);
+	await waitFor(win, `window.__ide.app.services.get('themes').current().styles?.function === 'bold'`, 5000);
+	await js(win, `document.querySelector('[data-color="comment"] [data-style="italic"]').click(); 0`);
+	await waitFor(win, `window.__ide.app.services.get('themes').current().styles?.comment === 'italic'`, 5000);
+	// Vorschau: "Move" ist eine eigene Funktion (semantisches Token), der Kommentar Zeile 1
+	const previewStyled = `(() => {
+		const spans = [...document.querySelectorAll('.settings-preview .view-line span span')];
+		const move = spans.find((s) => s.textContent === 'Move');
+		const comment = spans.find((s) => s.textContent.startsWith(';'));
+		return Boolean(move && comment && getComputedStyle(move).fontWeight >= 600 && getComputedStyle(comment).fontStyle === 'italic' &&
+			getComputedStyle(spans.find((s) => s.textContent === 'Function')).fontWeight < 600);
+	})()`;
+	check('Schriftschnitt: Vorschau zeigt eigene Funktionen fett, Kommentare kursiv, den Rest normal',
+		await waitFor(win, previewStyled, 5000),
+		await js(win, `(() => { const spans = [...document.querySelectorAll('.settings-preview .view-line span span')];
+			return ['Move', 'Function'].map((w) => spans.filter((s) => s.textContent === w).map((s) => w + ':' + getComputedStyle(s).fontWeight).join(',')).join(' | ')
+				+ ' | ' + spans.filter((s) => s.textContent.startsWith(';')).map((s) => getComputedStyle(s).fontStyle).join(','); })()`));
+	check('Schriftschnitt: Schalter gedrückt, Beschriftung zeigt den Schnitt',
+		await js(win, `document.querySelector('[data-color="function"] [data-style="bold"]').getAttribute('aria-pressed') === 'true' &&
+			document.querySelector('[data-color="function"] [data-style="italic"]').getAttribute('aria-pressed') === 'false' &&
+			document.querySelector('[data-color="function"] .settings-color-label').classList.contains('is-bold')`));
+	await sleep(800);
+	check('Schriftschnitt: steht in der Theme-Datei',
+		JSON.stringify(JSON.parse(fs.readFileSync(copyFile, 'utf8')).styles) === JSON.stringify({ comment: 'italic', function: 'bold' }),
+		fs.readFileSync(copyFile, 'utf8'));
+	await js(win, `document.querySelector('[data-color="comment"] [data-style="italic"]').click(); 0`);
+	await waitFor(win, `!window.__ide.app.services.get('themes').current().styles?.comment`, 5000);
+	check('Schriftschnitt: zweiter Klick schaltet aus, Kommentar wieder normal',
+		await waitFor(win, `(() => { const c = [...document.querySelectorAll('.settings-preview .view-line span span')].find((s) => s.textContent.startsWith(';')); return c && getComputedStyle(c).fontStyle === 'normal'; })()`, 5000));
+
+	// Eine von Hand angelegte Datei erscheint, ohne die IDE neu zu starten
+	fs.writeFileSync(path.join(themesDir, 'handarbeit.json'), JSON.stringify({ label: 'Handarbeit', dark: false, editor: { ...classic, default: '#000000', background: '#ffffee' } }));
+	check('Einstellungen: neue Theme-Datei im Ordner erscheint von selbst',
+		await waitFor(win, `window.__ide.app.services.get('themes').all().some((t) => t.id === 'handarbeit') && [...document.querySelectorAll('.settings-theme-row option')].some((o) => o.textContent === 'Handarbeit')`, 5000));
+	fs.writeFileSync(path.join(themesDir, 'kaputt.json'), '{ nicht json');
+	check('Einstellungen: kaputte Theme-Datei wird gemeldet, nicht geladen',
+		await waitFor(win, `window.__ide.app.services.get('themes').problems.some((p) => p.startsWith('kaputt.json')) && !document.querySelector('.settings-problems').hidden`, 5000));
+	await js(win, `window.__ide.app.settings.set('workbench.theme', 'handarbeit')`);
+	await sleep(300);
+	check('Einstellungen: eigenes helles Theme färbt Editor und Oberfläche',
+		await js(win, `getComputedStyle(document.querySelector('.settings-preview .monaco-editor-background')).backgroundColor`) === 'rgb(255, 255, 238)' &&
+		await js(win, `getComputedStyle(document.documentElement).getPropertyValue('--bg-alt').trim()`) === '#f3f3f3');
+	await scenarioThemeFiles(win, dir, themesDir);
+	await js(win, `window.__ide.app.settings.set('workbench.theme', 'blitz-classic'); window.__ide.app.run('file.close'); 0`);
+	await waitFor(win, `!window.__ide.app.documents.list().some((d) => d.kind === 'page')`, 3000);
+	fs.rmSync(themesDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
 	// --- Geöffnete Datei bleibt, wie sie ist ------------------------------------------------------
 	await js(win, `window.__ide.app.documents.close(window.__ide.app.documents.active.id)`);
 	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(lower)}); 0`);
@@ -449,7 +527,7 @@ async function scenarioEditor() {
 	const editMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : ''))`);
 	check('Bearbeiten-Menü: Anordnung des Originals (Zwischenablage, Auswahl, Suchen, Leisten)',
-		editMenu.join('|') === 'Undo [Ctrl+Z]|Redo [Ctrl+Y]|-|Cut [Ctrl+X] (aus)|Copy [Ctrl+C] (aus)|Paste [Ctrl+V]|-|Select All [Ctrl+A]|-|Find... [Ctrl+F]|Find Next [F3]|Replace... [Ctrl+R]|Find Previous [Shift+F3]|-|Show Toolbars [Shift+Escape]|Show Sidebar [Ctrl+B]',
+		editMenu.join('|') === 'Undo [Ctrl+Z]|Redo [Ctrl+Y]|-|Cut [Ctrl+X] (aus)|Copy [Ctrl+C] (aus)|Paste [Ctrl+V]|-|Select All [Ctrl+A]|-|Find... [Ctrl+F]|Find Next [F3]|Replace... [Ctrl+R]|Find Previous [Shift+F3]|-|Go to Function/Type/Label... [Ctrl+Shift+O]|-|Fold All|Unfold All|-|Show Toolbars [Shift+Escape]|Show Sidebar [Ctrl+B]|Show Jump List [Ctrl+Alt+B]',
 		editMenu.join('|'));
 	await js(win, `document.body.click()`);
 
@@ -496,29 +574,146 @@ async function scenarioEditor() {
 	check('Rechtsklick im Editor zeigt das Bearbeiten-Menü', /Cut,Copy,Paste,Select All,Find/.test(ctxItems), ctxItems);
 	await js(win, `document.body.click()`);
 
-	// --- Gliederung ------------------------------------------------------------------------------------------------------------------
+	// --- Sprungliste (rechte Seitenleiste; ausführlich im Szenario JumpList) ---------------------------------------
 	const source = ['Type Player', '\tField x', 'End Type', '', '.start', 'Function Main()', 'End Function', 'Function Helper()', 'End Function', ''].join('\n');
 	await js(win, `${edApi}.editor.getModel().setValue(${JSON.stringify(source)})`);
 	await sleep(500);
-	const tabsText = await js(win, `[...document.querySelectorAll('.outline-tab')].map((b) => b.textContent).join()`);
-	check('Gliederung: drei Reiter mit Anzahl (funcs, types, labels)', tabsText === 'funcs (2),types (1),labels (1)', tabsText);
-	check('Gliederung: unten im Panel sichtbar', await js(win, `!document.querySelector('.panel').hidden && document.querySelector('.panel-tab.active').textContent === 'Outline'`));
-	const funcs = await js(win, `[...document.querySelectorAll('.outline-item')].map((e) => e.textContent + ':' + e.dataset.line).join()`);
-	check('Gliederung: Funktionen mit Zeile', funcs === 'Main:6,Helper:8', funcs);
-	await js(win, `document.querySelectorAll('.outline-item')[1].click()`);
+	const sections = await js(win, `[...document.querySelectorAll('.sidebar-right .outline-section')].map((b) => b.dataset.section + ':' + b.textContent.replace(/^\\S+ /, '')).join()`);
+	check('Sprungliste: Abschnitte mit Anzahl', sections === 'functions:Functions (2),types:Types (1),labels:Labels (1)', sections);
+	const funcs = await js(win, `[...document.querySelectorAll('.outline-item[data-section="functions"]')].map((e) => e.querySelector('.outline-name').textContent + ':' + e.dataset.line).join()`);
+	check('Sprungliste: Functions mit Zeile', funcs === 'Main:6,Helper:8', funcs);
+	await js(win, `document.querySelectorAll('.outline-item[data-section="functions"]')[1].click()`);
 	await sleep(150);
 	check('Klick auf einen Eintrag setzt den Cursor auf die Zeile', await js(win, `${edApi}.editor.getPosition().lineNumber === 8`));
-	await js(win, `document.querySelector('.outline-tab[data-tab="types"]').click()`);
-	check('Reiter "types" zeigt die Typen', await js(win, `document.querySelector('.outline-item').textContent === 'Player'`));
-	// die Gliederung folgt Änderungen
+	// die Sprungliste folgt Änderungen
 	await js(win, `${edApi}.editor.getModel().setValue('Function Neu()\\nEnd Function\\n')`);
 	await sleep(500);
-	check('Gliederung folgt dem Text', await js(win, `[...document.querySelectorAll('.outline-tab')].map((b) => b.textContent).join()`) === 'funcs (1),types (0),labels (0)');
+	check('Sprungliste folgt dem Text', await js(win, `[...document.querySelectorAll('.sidebar-right .outline-section')].map((b) => b.dataset.section).join()`) === 'functions');
 
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+// Theme-Import/-Export und blitzide.prefs über die Knöpfe der Einstellungsseite
+// (P8). Die System-Dialoge beantwortet der Stub; geprüft wird auch, was die IDE
+// ihnen mitgibt (Titel, Filter, vorgeschlagener Name). Erwartet die offene
+// Einstellungsseite mit dem Theme "handarbeit".
+async function scenarioThemeFiles(win, dir, themesDir) {
+	const asked = [];
+	dialogService.setImpl({
+		open: async (o) => { asked.push(o); return dialogStub.openAnswers.shift() ?? null; },
+		save: async (o) => { asked.push(o); return dialogStub.saveAnswers.shift() ?? null; },
+		folder: async () => dialogStub.folderAnswers.shift() ?? null
+	});
+	const click = (action) => js(win, `document.querySelector('[data-action="${action}"]').click()`);
+	const until = async (fn, timeout = 5000) => {
+		const end = Date.now() + timeout;
+		while (Date.now() < end) { if (fn()) return true; await sleep(50); }
+		return false;
+	};
+	const themeNow = () => js(win, `window.__ide.app.settings.get('workbench.theme')`);
+	const dialogOpen = () => waitFor(win, `document.querySelector('.dialog') !== null`, 3000);
+	const filterOf = (o) => (o && o.filters ? o.filters.map((f) => f.extensions.join('+')).join() : '');
+	const outDir = path.join(dir, 'weitergeben');
+	fs.mkdirSync(outDir, { recursive: true });
+
+	// Export des eigenen Themes
+	const exported = path.join(outDir, 'handarbeit.json');
+	dialogStub.saveAnswers.push(exported);
+	await click('themes.export');
+	const exportOk = await until(() => fs.existsSync(exported));
+	const ex = exportOk ? JSON.parse(fs.readFileSync(exported, 'utf8')) : {};
+	const exOpts = asked.at(-1) || {};
+	check('Theme-Export: Dialog mit Titel, JSON-Filter und Vorschlag "handarbeit.json", Datei geschrieben',
+		exOpts.title === 'Export theme' && exOpts.defaultPath === 'handarbeit.json' && filterOf(exOpts) === 'json' &&
+		ex.label === 'Handarbeit' && ex.editor && ex.editor.background === '#ffffee',
+		`${exOpts.title} | ${exOpts.defaultPath} | ${filterOf(exOpts)} | ${ex.label}`);
+
+	// Export eines mitgelieferten Themes: Name ausgeschrieben, nicht der Textschlüssel
+	const exportedBuiltin = path.join(outDir, 'classic.json');
+	dialogStub.saveAnswers.push(exportedBuiltin);
+	await js(win, `void window.__ide.app.commands.execute('themes.export', 'blitz-classic'); 0`);
+	await until(() => fs.existsSync(exportedBuiltin));
+	const exB = fs.existsSync(exportedBuiltin) ? JSON.parse(fs.readFileSync(exportedBuiltin, 'utf8')) : {};
+	check('Theme-Export: mitgeliefertes Theme trägt seinen Namen, nicht den Textschlüssel',
+		asked.at(-1).defaultPath === 'blitz-classic.json' && exB.label === 'Blitz3D Classic', `${asked.at(-1).defaultPath} | ${exB.label}`);
+
+	// Import einer weitergegebenen Datei
+	const shared = path.join(outDir, 'geteilt.json');
+	fs.writeFileSync(shared, JSON.stringify({ ...ex, id: 'geteilt', label: 'Geteilt', editor: { ...ex.editor, background: '#eeffee' } }));
+	dialogStub.openAnswers.push([shared]);
+	await click('themes.import');
+	const imported = await waitFor(win, `window.__ide.app.services.get('themes').isUser('geteilt') && window.__ide.app.settings.get('workbench.theme') === 'geteilt'`, 5000);
+	const imOpts = asked.at(-1) || {};
+	check('Theme-Import: Dialog mit Titel und JSON-Filter; Theme landet im Ordner und wird aktiv',
+		imported && imOpts.title === 'Import theme' && filterOf(imOpts) === 'json' && fs.existsSync(path.join(themesDir, 'geteilt.json')),
+		`${imported} | ${imOpts.title} | ${filterOf(imOpts)} | ${fs.existsSync(themesDir) ? fs.readdirSync(themesDir).join() : ''}`);
+
+	// Gleiche id noch einmal: Rückfrage; Nein lässt alles, Ja ersetzt
+	fs.writeFileSync(shared, JSON.stringify({ ...ex, id: 'geteilt', label: 'Geteilt', editor: { ...ex.editor, background: '#ddffdd' } }));
+	dialogStub.openAnswers.push([shared]);
+	await click('themes.import');
+	const askedReplace = await dialogOpen();
+	await clickDialog(win, 'no');
+	await sleep(300);
+	const afterNo = await js(win, `window.__ide.app.services.get('themes').current().editor.background`);
+	dialogStub.openAnswers.push([shared]);
+	await click('themes.import');
+	await dialogOpen();
+	await clickDialog(win, 'yes');
+	const replaced = await waitFor(win, `window.__ide.app.services.get('themes').current().editor.background === '#ddffdd'`, 5000);
+	check('Theme-Import: vorhandene id fragt nach; Nein behält, Ja ersetzt', askedReplace && afterNo === '#eeffee' && replaced, `${askedReplace} | ${afterNo} | ${replaced}`);
+
+	// Kaputte Datei: Meldung, nichts ändert sich; Abbrechen im Dialog: gar nichts
+	const broken = path.join(outDir, 'kaputt.json');
+	fs.writeFileSync(broken, '{ kein json');
+	dialogStub.openAnswers.push([broken]);
+	await click('themes.import');
+	const brokenMsg = await dialogOpen();
+	await clickDialog(win, 'ok');
+	await click('themes.import'); // Stub ohne Antwort = Abbrechen
+	await sleep(300);
+	check('Theme-Import: kaputte Datei meldet sich, Abbrechen tut nichts; Theme bleibt',
+		brokenMsg && await themeNow() === 'geteilt' && await js(win, `document.querySelector('.dialog') === null`));
+
+	// blitzide.prefs der Original-IDE (Windows-1252, CRLF, Hexfarben ohne führende Nullen)
+	const before = await js(win, `JSON.stringify(['editor.tabSize', 'editor.blockCursor', 'editor.fontFamily', 'editor.fontSize'].map((k) => window.__ide.app.settings.get(k)))`);
+	const prefs = path.join(outDir, 'blitzide.prefs');
+	fs.writeFileSync(prefs, Buffer.from(['prg_debug\t1', 'win_maximized\t1', 'font_editor\tCourier New 11', 'font_tabs\tverdana 8',
+		'rgb_bkgrnd\t225588', 'rgb_string\tff66', 'rgb_ident\tffffff', 'rgb_keyword\taaffff', 'rgb_comment\tffee00',
+		'rgb_digit\t33ffdd', 'rgb_default\teeeeee', 'edit_tabs\t3', 'edit_blkcursor\t1', 'cmd_line\t', 'file_recent\tC:\\Spiele\\Größe.bb', ''].join('\r\n'), 'latin1'));
+	dialogStub.openAnswers.push([prefs]);
+	await click('importPrefs');
+	const prefsOk = await waitFor(win, `window.__ide.app.services.get('themes').current().label === 'Blitz3D (imported)'`, 5000);
+	const prOpts = asked.at(-1) || {};
+	const got = await js(win, `(() => { const s = window.__ide.app.settings, th = window.__ide.app.services.get('themes').current();
+		return [th.editor.background, th.editor.string, s.get('editor.tabSize'), s.get('editor.blockCursor'), s.get('editor.fontFamily'), s.get('editor.fontSize')].join('|'); })()`);
+	check('blitzide.prefs: Dialog mit Titel und .prefs-Filter; Farben, Tabbreite, Blockcursor und Schrift übernommen',
+		prefsOk && prOpts.title === 'Import Blitz3D colours' && filterOf(prOpts) === 'prefs' &&
+		got === `#225588|#00ff66|3|true|'Courier New', Consolas, monospace|15`,
+		`${prOpts.title} | ${filterOf(prOpts)} | ${got}`);
+
+	const partial = path.join(outDir, 'halb.prefs');
+	fs.writeFileSync(partial, 'rgb_bkgrnd\t225588\r\n');
+	const themeBefore = await themeNow();
+	dialogStub.openAnswers.push([partial]);
+	await click('importPrefs');
+	const partialMsg = await dialogOpen();
+	await clickDialog(win, 'ok');
+	await sleep(200);
+	check('blitzide.prefs: unvollständige Datei meldet sich, kein neues Theme',
+		partialMsg && await themeNow() === themeBefore &&
+		await js(win, `window.__ide.app.services.get('themes').all().filter((t) => t.label === 'Blitz3D (imported)').length`) === 1);
+
+	// Editor-Einstellungen zurück, die weiteren Prüfungen erwarten die Vorgaben
+	await js(win, `(() => { const v = ${before}; ['editor.tabSize', 'editor.blockCursor', 'editor.fontFamily', 'editor.fontSize'].forEach((k, i) => window.__ide.app.settings.set(k, v[i])); return 0; })()`);
+	dialogService.setImpl({
+		open: async () => dialogStub.openAnswers.shift() ?? null,
+		save: async () => dialogStub.saveAnswers.shift() ?? null,
+		folder: async () => dialogStub.folderAnswers.shift() ?? null
+	});
 }
 
 async function scenarioBuild() {
@@ -573,7 +768,8 @@ async function scenarioBuild() {
 			const panel = document.querySelector('.panel-body').getBoundingClientRect();
 			return last.bottom <= panel.bottom + 1 && last.top >= panel.top;
 		})()`));
-	check('Neben der Quelle bleibt nichts liegen', !fs.existsSync(path.join(dir, 'hallo.exe')) && fs.readdirSync(dir).filter((n) => !n.endsWith('.json')).sort().join() === 'hallo.bb,kaputt.bb,lang.bb', fs.readdirSync(dir).sort().join());
+	// Der Testordner ist zugleich der Benutzerordner: themes/ und packages/ gehören der IDE
+	check('Neben der Quelle bleibt nichts liegen', !fs.existsSync(path.join(dir, 'hallo.exe')) && fs.readdirSync(dir).filter((n) => !n.endsWith('.json') && n !== 'themes' && n !== 'packages').sort().join() === 'hallo.bb,kaputt.bb,lang.bb', fs.readdirSync(dir).sort().join());
 	check('F6 ist jetzt frei (es gibt etwas Gebautes)', await js(win, `window.__ide.app.commands.isEnabled('program.rerun')`));
 
 	// --- F7 auf einer Datei mit Fehler: Marker, Cursor, Dialog, Ausgabe ----------------------------------
@@ -671,7 +867,7 @@ async function scenarioBuild() {
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 async function scenarioSidebar() {
@@ -771,7 +967,672 @@ async function scenarioSidebar() {
 	check('Keine Fehler auf der Konsole der Seite', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+// --- Projekte (P9): anlegen, Einstellungen, bauen mit Icon und Version, wieder öffnen --------
+async function scenarioProject() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('Projekt: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.services.get('toolchain').info !== null`, 10000);
+	const info = await js(win, `window.__ide.app.services.get('toolchain').info`);
+	const haveCompiler = Boolean(info && info.available);
+	if (haveCompiler) {
+		check('Projekt: der Compiler meldet -icon und -version (blitzcc -h)',
+			info.switches.includes('-icon') && info.switches.includes('-version'), (info.switches || []).join(' '));
+	}
+	const prompt = async (text) => {
+		await waitFor(win, `document.querySelector('.dialog-input') !== null`, 3000);
+		await js(win, `(() => { document.querySelector('.dialog-input').value = ${JSON.stringify(text)}; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return 0; })()`);
+	};
+
+	// Neues Projekt: Name, dann Ordner — es entsteht <Ordner>/<Name>/ mit Projektdatei und Hauptdatei
+	dialogStub.folderAnswers.push(dir);
+	await js(win, `void window.__ide.app.run('project.new'); 0`);
+	await prompt('Mein Spiel');
+	const projDir = path.join(dir, 'Mein Spiel');
+	const projFile = path.join(projDir, 'Mein Spiel.bltzprj');
+	const mainFile = path.join(projDir, 'Mein Spiel.bb');
+	await waitFor(win, `window.__ide.app.context.get('project.open') === true && window.__ide.app.documents.active?.title === 'Mein Spiel.bb'`, 8000);
+	check('Projekt: Neues Projekt legt Ordner, .bltzprj und Hauptdatei an und öffnet sie',
+		fs.existsSync(projFile) && fs.existsSync(mainFile) &&
+		JSON.parse(fs.readFileSync(projFile, 'utf8')).main === 'Mein Spiel.bb' &&
+		await js(win, `window.__ide.app.documents.active?.title`) === 'Mein Spiel.bb');
+	check('Projekt: Fenstertitel und Seitenleiste zeigen das Projekt',
+		await js(win, `document.title`) === `${mainFile} - Mein Spiel - BLTZNXT IDE` &&
+		await waitFor(win, `window.__ide.app.services.get('explorer').root?.toLowerCase() === ${JSON.stringify(projDir.toLowerCase())}`, 3000),
+		await js(win, `document.title + ' | ' + window.__ide.app.services.get('explorer').root`));
+
+	// Eine zweite Datei vorne: F5 baut trotzdem die Hauptdatei
+	const helper = path.join(projDir, 'hilfe.bb');
+	fs.writeFileSync(helper, 'Function Hilfe()\r\nEnd Function\r\n');
+	fs.writeFileSync(mainFile, '; endet sofort\r\nEnd\r\n');
+	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(helper)}); 0`);
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'hilfe.bb'`, 3000);
+
+	// Projekteinstellungen: Icon und Version
+	fs.copyFileSync(path.join(__dirname, '..', '..', 'tests', 'assets', 'app_icon.png'), path.join(projDir, 'icon.png'));
+	await js(win, `void window.__ide.app.run('project.settings'); 0`);
+	await waitFor(win, `document.querySelector('[data-project-field="icon"]') !== null && window.__ide.app.context.get('page.id') === 'project'`, 3000);
+	check('Projekt: Einstellungen als Reiter, Name und Hauptdatei eingetragen',
+		await js(win, `document.querySelector('[data-project-field="name"]').value === 'Mein Spiel' && document.querySelector('[data-project-field="main"]').value === 'Mein Spiel.bb'`));
+	const setField = (key, value) => js(win, `(() => { const i = document.querySelector('[data-project-field="${key}"]'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('change')); return 0; })()`);
+	await setField('icon', 'icon.png');
+	await setField('version.version', '2.1.0');
+	await setField('version.product', 'Mein Spiel');
+	await setField('version.version', 'zwei'); // ungültig: nicht gespeichert, Meldung am Feld
+	await sleep(500);
+	const saved = JSON.parse(fs.readFileSync(projFile, 'utf8'));
+	check('Projekt: Felder werden in die .bltzprj geschrieben, Ungültiges nicht',
+		saved.icon === 'icon.png' && saved.version.version === '2.1.0' && saved.version.product === 'Mein Spiel' &&
+		await js(win, `!document.querySelector('[data-project-field="version.version"]').closest('.settings-setting').querySelector('.settings-problems').hidden`),
+		JSON.stringify(saved));
+	await setField('version.version', '2.1.0');
+
+	if (haveCompiler) {
+		// F5 auf der Einstellungsseite: baut die Hauptdatei des Projekts
+		await key(win, { key: 'F5' });
+		check('Projekt: F5 baut die Hauptdatei, auch wenn eine andere Datei oder Seite vorne ist',
+			await waitFor(win, `[...document.querySelectorAll('.output-line')].some((e) => e.textContent.startsWith('Building Mein Spiel (Mein Spiel.bb)'))`, 5000) &&
+			await waitFor(win, `[...document.querySelectorAll('.output-line')].some((e) => e.textContent === 'Executing...')`, 90000));
+		await waitFor(win, `window.__ide.app.context.get('program.running') === false && window.__ide.app.context.get('build.compiling') === false`, 20000);
+
+		// Programm erstellen: Vorschlag aus dem Projekt, Icon und Version in der EXE
+		const exe = path.join(projDir, 'Mein Spiel.exe');
+		let suggested = null;
+		dialogService.setImpl({
+			open: async () => dialogStub.openAnswers.shift() ?? null,
+			save: async (opts) => { suggested = opts.defaultPath; return exe; },
+			folder: async () => dialogStub.folderAnswers.shift() ?? null
+		});
+		await js(win, `void window.__ide.app.run('program.publish'); 0`);
+		await waitFor(win, `window.__ide.app.context.get('build.compiling') === true`, 5000);
+		await waitFor(win, `window.__ide.app.context.get('build.compiling') === false`, 90000);
+		dialogService.setImpl({
+			open: async () => dialogStub.openAnswers.shift() ?? null,
+			save: async () => dialogStub.saveAnswers.shift() ?? null,
+			folder: async () => dialogStub.folderAnswers.shift() ?? null
+		});
+		let resInfo = '';
+		if (fs.existsSync(exe) && process.platform === 'win32') {
+			resInfo = require('child_process').execFileSync('powershell.exe',
+				['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, '..', '..', 'tests', 'res_info.ps1'), exe],
+				{ encoding: 'utf8' }).trim();
+		}
+		check('Projekt: Programm erstellen schlägt Namen aus dem Projekt vor, die EXE trägt Icon und Version',
+			suggested === exe && fs.existsSync(exe) && (process.platform !== 'win32' || resInfo === '2.1.0|Mein Spiel|||1'),
+			`${suggested} | ${resInfo}`);
+	}
+
+	// Schließen und wieder öffnen: dieselben Reiter
+	await js(win, `void window.__ide.app.run('project.close'); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === false`, 5000);
+	check('Projekt: Schließen schließt seine Reiter, Titel ohne Projekt',
+		await js(win, `window.__ide.app.documents.list().length === 0 && document.title === 'BLTZNXT IDE'`),
+		await js(win, `window.__ide.app.documents.list().map((d) => d.title).join() + ' | ' + document.title`));
+	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(projFile)}); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === true && window.__ide.app.documents.list().length >= 2`, 5000);
+	check('Projekt: Öffnen (auch über eine .bltzprj als Datei) bringt die Reiter von vorher zurück',
+		await js(win, `window.__ide.app.documents.list().filter((d) => d.kind === 'file').map((d) => d.title).sort().join()`) === 'Mein Spiel.bb,hilfe.bb' &&
+		await js(win, `window.__ide.app.documents.active?.title`) === 'hilfe.bb',
+		await js(win, `window.__ide.app.documents.list().map((d) => d.title).join() + ' | ' + window.__ide.app.documents.active?.title`));
+	await js(win, `void window.__ide.app.run('project.close'); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === false`, 5000);
+	check('Projekt: zuletzt geöffnete Projekte merkt sich die IDE',
+		(await js(win, `window.__ide.app.state.get('projects.recent')`))[0].toLowerCase() === projFile.toLowerCase());
+
+	// Projekt aus der aktuellen Datei: die .bltzprj entsteht daneben
+	const loose = path.join(dir, 'altes', 'alt.bb');
+	fs.mkdirSync(path.dirname(loose), { recursive: true });
+	fs.writeFileSync(loose, 'Print 1\r\n');
+	await js(win, `void window.__ide.app.services.get('files').openPath(${JSON.stringify(loose)}); 0`);
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'alt.bb'`, 3000);
+	await js(win, `void window.__ide.app.run('project.fromFile'); 0`);
+	await waitFor(win, `window.__ide.app.context.get('project.open') === true`, 5000);
+	const fromFile = path.join(dir, 'altes', 'alt.bltzprj');
+	check('Projekt: aus aktueller Datei entsteht alt.bltzprj mit alt.bb als Hauptdatei',
+		fs.existsSync(fromFile) && JSON.parse(fs.readFileSync(fromFile, 'utf8')).main === 'alt.bb' &&
+		await js(win, `window.__ide.app.context.get('project.name')`) === 'alt');
+
+	check('Projekt: keine Fehler auf der Konsole', errors.length === 0, errors.join(' | '));
+	win.destroy();
+}
+
+// Zweitsprache: Umschalten in den Einstellungen wirkt sofort auf Menü, Reiter,
+// Statuszeile und die offene Einstellungsseite und bleibt nach dem Neustart.
+async function scenarioLanguage() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const file = path.join(dir, 'sprache.bb');
+	fs.writeFileSync(file, 'Print "hallo"\r\n');
+	hostService.setLaunchArgs(['electron', 'app', file], false, dir);
+	let { win, errors, started } = await openWindow(dir);
+	check('Sprache: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.documents.active !== null && document.querySelector('[data-status="editor.position"]') !== null`, 8000);
+	const menus = () => js(win, `[...document.querySelectorAll('.menu-title')].map((b) => b.textContent).join(',')`);
+	check('Sprache: Vorgabe "auto" bei englischem System = Englisch',
+		await js(win, `window.__ide.app.settings.get('workbench.language') === 'auto' && window.__ide.app.i18n.language === 'en'`) &&
+		await menus() === 'File,Edit,Program,Help');
+
+	await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+	await waitFor(win, `document.querySelector('select[data-setting="workbench.language"]') !== null`, 5000);
+	const options = await js(win, `[...document.querySelectorAll('select[data-setting="workbench.language"] option')].map((o) => o.value + '=' + o.textContent).join('|')`);
+	check('Sprache: Auswahl auf der Einstellungsseite (Sprachnamen in ihrer Sprache)',
+		options === 'auto=System language|en=English|de=Deutsch', options);
+	await js(win, `(() => { const s = document.querySelector('select[data-setting="workbench.language"]'); s.value = 'de'; s.dispatchEvent(new Event('change')); return 0; })()`);
+	await sleep(300);
+	check('Sprache: Deutsch wirkt sofort auf die Menüleiste', await menus() === 'Datei,Bearbeiten,Programm,Hilfe', await menus());
+	check('Sprache: Reiter und Einstellungsseite neu aufgebaut',
+		await js(win, `document.querySelector('.tab.active .tab-title').textContent`) === 'Einstellungen' &&
+		await js(win, `document.querySelector('select[data-setting="workbench.language"]').value`) === 'de' &&
+		await js(win, `document.querySelector('select[data-setting="workbench.language"] option[value="auto"]').textContent`) === 'Systemsprache' &&
+		await js(win, `[...document.querySelectorAll('.settings-label')].some((e) => e.textContent === 'Breite eines Tabulators in Leerzeichen.')`) &&
+		await js(win, `document.querySelectorAll('.settings-color').length > 20 && document.querySelector('[data-color="keyword"] .settings-color-label').textContent === 'Schlüsselwörter'`));
+	check('Sprache: html lang="de"', await js(win, `document.documentElement.lang`) === 'de');
+
+	// Datei-Menü auf Deutsch
+	await js(win, `document.querySelector('.menu-title[data-menu="file"]').click()`);
+	const fileMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item .menu-label')].map((e) => e.textContent).join('|')`);
+	await js(win, `document.body.click()`);
+	check('Sprache: Datei-Menü übersetzt', fileMenu.startsWith('Neu|Öffnen...|Ordner öffnen...|Schließen|') && fileMenu.endsWith('|Einstellungen...|Beenden'), fileMenu);
+
+	// Zurück zur Datei: Statuszeile auf Deutsch
+	await js(win, `window.__ide.app.run('file.close'); 0`);
+	await waitFor(win, `window.__ide.app.documents.active && window.__ide.app.documents.active.kind === 'file'`, 3000);
+	await sleep(200);
+	const pos = await js(win, `document.querySelector('[data-status="editor.position"]')?.textContent ?? null`);
+	check('Sprache: Statuszeile "Zeile:1 Spalte:1"', pos === 'Zeile:1 Spalte:1  ', JSON.stringify(pos));
+
+	await sleep(600); // Einstellungen werden verzögert geschrieben
+	let saved = null;
+	try { saved = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch { /* bleibt null */ }
+	check('Sprache: in settings.json gemerkt', saved && saved.settings && saved.settings['workbench.language'] === 'de', JSON.stringify(saved));
+	check('Sprache: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+
+	// Neustart: gleich auf Deutsch, auch mit englischem System
+	({ win, errors, started } = await openWindow(dir));
+	check('Sprache: nach Neustart gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.host.list().every((e) => e.state !== "pending")`);
+	await sleep(200);
+	check('Sprache: nach Neustart Deutsch', await menus() === 'Datei,Bearbeiten,Programm,Hilfe', await menus());
+	await js(win, `window.__ide.app.settings.set('workbench.language', 'en'); 0`);
+	await sleep(200);
+	check('Sprache: zurück auf Englisch', await menus() === 'File,Edit,Program,Help', await menus());
+	check('Sprache: keine Fehler auf der Konsole (Neustart)', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+// Community-Pakete (P11): Installieren per "Öffnen mit..." und per Ziehen (Befehl
+// file.openPaths), Rückfrage mit Inhalt, Sprache und Theme verwenden, Verwalten,
+// Entfernen, Übersetzungsvorlage und Theme als Paket exportieren.
+async function scenarioPackages() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const downloads = path.join(dir, 'downloads');
+	fs.mkdirSync(downloads);
+	const esFile = path.join(downloads, 'espanol.bltzpkg');
+	fs.writeFileSync(esFile, JSON.stringify({
+		bltzpkg: 1, id: 'es-latam', name: 'Español (LatAm)', version: '1.0.0', author: 'Joao', license: 'CC-BY-4.0',
+		languages: [{ code: 'es', name: 'Español', messages: { 'menu.file': 'Archivo', 'menu.edit': 'Editar', 'file.new': 'Nuevo', 'file.save': '', 'file.error.read': 'Error al leer "{archivo}"' } }]
+	}));
+	const themeFile = path.join(downloads, 'mar.bltzpkg');
+	fs.writeFileSync(themeFile, JSON.stringify({
+		bltzpkg: 1, id: 'theme-mar', name: 'Mar', version: '2.0.0', author: 'Ana',
+		themes: [{ id: 'mar', label: 'Mar', dark: true, editor: { background: '#003366', default: '#eeeeee', identifier: '#ffffff', keyword: '#66ccff', comment: '#88aa88', string: '#ffcc66', number: '#ff99cc' } }]
+	}));
+	hostService.setLaunchArgs(['electron', 'app', esFile], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('Pakete: IDE gestartet', started);
+	if (!started) return win.destroy();
+	const dialogText = () => js(win, `document.querySelector('.dialog-text')?.textContent ?? ''`);
+	const menus = () => js(win, `[...document.querySelectorAll('.menu-title')].map((b) => b.textContent).join(',')`);
+
+	// "Öffnen mit...": die IDE startet mit dem Paket und fragt nach
+	check('Pakete: Paket von der Kommandozeile führt zur Rückfrage', await waitFor(win, `document.querySelector('.dialog-button[data-id="install"]') !== null`, 8000));
+	const confirm = await dialogText();
+	check('Pakete: Rückfrage zeigt Name, Version, Autor, Lizenz, Sprache mit Vollständigkeit und Hinweis',
+		confirm.includes('Español (LatAm) 1.0.0 by Joao') && confirm.includes('Licence: CC-BY-4.0') &&
+		/Language: Español \(\d+ %\)/.test(confirm) && confirm.includes('wrong placeholders'), confirm);
+	await clickDialog(win, 'install');
+	check('Pakete: nach dem Installieren Angebot, die Sprache zu verwenden',
+		await waitFor(win, `document.querySelector('.dialog-button[data-id="language"]') !== null`, 5000));
+	await clickDialog(win, 'language');
+	await sleep(300);
+	check('Pakete: Sprache aus dem Paket wirkt (fehlende Texte englisch)', (await menus()).startsWith('Archivo,Editar,'), await menus());
+	check('Pakete: Datei liegt unverändert im Paketordner', fs.readFileSync(path.join(dir, 'packages', 'es-latam.bltzpkg'), 'utf8') === fs.readFileSync(esFile, 'utf8'));
+	await js(win, `window.__ide.app.settings.set('workbench.language', 'en'); 0`);
+	await sleep(200);
+
+	// Ziehen ins Fenster: dieselbe Route über file.openPaths
+	await js(win, `void window.__ide.app.run('file.openPaths', [${JSON.stringify(themeFile)}]); 0`);
+	check('Pakete: gezogenes Theme-Paket führt zur Rückfrage', await waitFor(win, `document.querySelector('.dialog-button[data-id="install"]') !== null`, 5000));
+	check('Pakete: Rückfrage nennt das Theme', (await dialogText()).includes('Theme: Mar'), await dialogText());
+	await clickDialog(win, 'install');
+	await waitFor(win, `document.querySelector('.dialog-button[data-id="theme"]') !== null`, 5000);
+	await clickDialog(win, 'theme');
+	await sleep(300);
+	check('Pakete: Theme aus dem Paket verwendet',
+		await js(win, `window.__ide.app.settings.get('workbench.theme')`) === 'mar' &&
+		await js(win, `window.__ide.app.services.get('themes').packageOf('mar')`) === 'theme-mar');
+
+	// Verwalten auf der Einstellungsseite
+	await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+	await waitFor(win, `document.querySelectorAll('.settings-package').length === 2`, 5000);
+	const listed = await js(win, `[...document.querySelectorAll('.settings-package')].map((p) => p.dataset.package + ':' + p.querySelector('.settings-package-name').textContent).join('|')`);
+	check('Pakete: Einstellungsseite listet beide Pakete', listed === 'es-latam:Español (LatAm)|theme-mar:Mar', listed);
+	check('Pakete: Sprache mit fehlenden Texten und Warnung angezeigt',
+		await js(win, `(() => { const p = document.querySelector('[data-package="es-latam"]'); return /Español \\(\\d+ %\\)/.test(p.textContent) && p.textContent.includes('texts not translated') && p.querySelector('.settings-problem') !== null; })()`));
+	check('Pakete: kein "null" im Abschnitt', !(await js(win, `document.querySelector('[data-section="packages"]').textContent`)).includes('null'));
+	check('Pakete: Theme-Hinweis nennt das Paket', (await js(win, `document.querySelector('.settings-note').textContent`)).includes('From the package "Mar"'));
+	const choices = await js(win, `[...document.querySelectorAll('select[data-setting="workbench.language"] option')].map((o) => o.value + '=' + o.textContent).join('|')`);
+	check('Pakete: Sprachauswahl enthält die Sprache aus dem Paket', choices === 'auto=System language|en=English|de=Deutsch|es=Español', choices);
+
+	// Entfernen: das gewählte Theme fällt auf die Vorgabe zurück
+	await js(win, `document.querySelector('[data-package="theme-mar"] .settings-package-remove').click()`);
+	await waitFor(win, `document.querySelector('.dialog-button[data-id="yes"]') !== null`, 3000);
+	await clickDialog(win, 'yes');
+	check('Pakete: entfernt, Datei weg, Theme zurück auf die Vorgabe',
+		await waitFor(win, `document.querySelectorAll('.settings-package').length === 1 && window.__ide.app.settings.get('workbench.theme') === 'blitz-classic'`, 5000) &&
+		!fs.existsSync(path.join(dir, 'packages', 'theme-mar.bltzpkg')));
+
+	// Übersetzungsvorlage: vorhandene Übersetzung kommt mit, Englisch steht in "source"
+	const tplFile = path.join(downloads, 'vorlage.bltzpkg');
+	dialogStub.saveAnswers.push(tplFile);
+	await js(win, `document.querySelector('[data-action="packages.exportTemplate"]').click()`);
+	await waitFor(win, `document.querySelector('.dialog-input[data-field="code"]') !== null`, 3000);
+	await js(win, `(() => { const set = (id, v) => { document.querySelector('.dialog-input[data-field="' + id + '"]').value = v; }; set('code', 'es'); set('name', 'Español'); set('author', 'Joao'); return 0; })()`);
+	await clickDialog(win, 'ok');
+	await waitFor(win, `true`, 100);
+	let tpl = null;
+	for (let i = 0; i < 40 && !tpl; i++) {
+		await sleep(100);
+		try { tpl = JSON.parse(fs.readFileSync(tplFile, 'utf8')); } catch { /* noch nicht da */ }
+	}
+	const lang = tpl && tpl.languages && tpl.languages[0];
+	check('Pakete: Vorlage mit allen Schlüsseln, Übersetzung übernommen, Rest leer, Englisch in source',
+		Boolean(lang) && tpl.bltzpkg === 1 && tpl.author === 'Joao' && lang.code === 'es' && lang.messages['menu.file'] === 'Archivo' &&
+		lang.messages['file.save'] === '' && lang.source['file.save'] === 'Save' && Object.keys(lang.source).length > 300,
+		lang ? `${Object.keys(lang.source).length} Schlüssel` : 'keine Datei');
+
+	// Theme als Paket exportieren
+	const outFile = path.join(downloads, 'classic.bltzpkg');
+	dialogStub.saveAnswers.push(outFile);
+	await js(win, `document.querySelector('[data-action="packages.exportTheme"]').click()`);
+	await waitFor(win, `document.querySelector('.dialog-input[data-field="author"]') !== null`, 3000);
+	check('Pakete: Autor aus der Vorlage gemerkt', await js(win, `document.querySelector('.dialog-input[data-field="author"]').value`) === 'Joao');
+	await js(win, `document.querySelector('.dialog-input[data-field="license"]').value = 'CC0-1.0'; 0`);
+	await clickDialog(win, 'ok');
+	let out = null;
+	for (let i = 0; i < 40 && !out; i++) {
+		await sleep(100);
+		try { out = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { /* noch nicht da */ }
+	}
+	check('Pakete: Theme als Paket mit Autor, Version, Lizenz und ausgeschriebenem Namen',
+		Boolean(out) && out.author === 'Joao' && out.version === '1.0.0' && out.license === 'CC0-1.0' &&
+		out.themes.length === 1 && out.themes[0].id === 'blitz-classic' && out.themes[0].label === 'Blitz3D Classic', JSON.stringify(out).slice(0, 200));
+
+	// Deutsch: Kürzel übersetzt
+	await js(win, `window.__ide.app.settings.set('workbench.language', 'de'); 0`);
+	await sleep(200);
+	await js(win, `document.querySelector('.menu-title[data-menu="file"]').click()`);
+	const keyNew = await js(win, `document.querySelector('.menu-item[data-command="file.new"] .menu-key').textContent`);
+	await js(win, `document.body.click()`);
+	check('Pakete: auf Deutsch zeigt das Menü "Strg+N"', keyNew === 'Strg+N', keyNew);
+
+	check('Pakete: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+// P12: Das × am Reiter "Einstellungen" schließt die Seite, nie die IDE — mit
+// echten Mausereignissen (sendInputEvent), nicht mit element.click().
+async function scenarioSettingsClose() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const { win, errors, started } = await openWindow(dir);
+	check('Reiter-×: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, 'window.__ide.app.host.list().every((e) => e.state !== "pending")');
+	let closeEvents = 0;
+	win.on('close', () => closeEvents++);
+	const realClick = async (selector) => {
+		const r = await js(win, `(() => { const b = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return b ? { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) } : null; })()`);
+		if (!r) return false;
+		win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y });
+		win.webContents.sendInputEvent({ type: 'mouseDown', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+		win.webContents.sendInputEvent({ type: 'mouseUp', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+		await sleep(400);
+		return true;
+	};
+	for (const round of ['ohne Änderung', 'nach Theme-Wahl', 'nach Theme-Kopie']) {
+		await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
+		await waitFor(win, `document.querySelector('.settings-theme-row select') !== null`, 5000);
+		if (round === 'nach Theme-Wahl') {
+			await js(win, `(() => { const s = document.querySelector('.settings-theme-row select'); s.value = 'dark'; s.dispatchEvent(new Event('change')); return 0; })()`);
+			await sleep(300);
+		}
+		if (round === 'nach Theme-Kopie') {
+			await realClick('[data-action="settings.theme.copy"]');
+			await waitFor(win, `document.querySelector('.dialog-button[data-id="ok"]') !== null`, 3000);
+			await realClick('.dialog-button[data-id="ok"]');
+			await sleep(600);
+		}
+		const clicked = await realClick('.tab.active .tab-close');
+		await sleep(500);
+		check(`Reiter-× (${round}): Seite zu, IDE offen`,
+			clicked && !win.isDestroyed() && closeEvents === 0 && await js(win, `!window.__ide.app.documents.list().some((d) => d.kind === 'page')`));
+	}
+	const logFile = path.join(dir, 'ide.log');
+	check('Reiter-×: kein Schließen im Sitzungsprotokoll', !fs.existsSync(logFile) || !/window:/.test(fs.readFileSync(logFile, 'utf8')));
+	check('Reiter-×: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	// Gegenprobe: Datei > Beenden steht mit Grund im Protokoll
+	await js(win, `void window.__ide.app.run('file.exit'); 0`);
+	for (let i = 0; i < 40 && !win.isDestroyed(); i++) await sleep(50);
+	check('Beenden: Fenster zu, Grund "menu" im Sitzungsprotokoll',
+		win.isDestroyed() && fs.existsSync(logFile) && /window: closed by the IDE \(menu\)/.test(fs.readFileSync(logFile, 'utf8')),
+		fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim() : 'kein ide.log');
+	if (!win.isDestroyed()) win.destroy();
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+// P13: IntelliSense mit echtem Compiler — Befehle aus `blitzcc +k`, eigene
+// Deklarationen, eine Include-Datei, die nicht offen ist, Felder, Parameterhilfe.
+async function scenarioIntelliSense() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	fs.mkdirSync(path.join(dir, 'lib'));
+	fs.writeFileSync(path.join(dir, 'lib', 'vektor.bb'), 'Type Vec\r\n  Field x#, y#\r\nEnd Type\r\nFunction VecLaenge#(v.Vec)\r\n  Return Sqr(v\\x * v\\x + v\\y * v\\y)\r\nEnd Function\r\n');
+	const main = path.join(dir, 'spiel.bb');
+	fs.writeFileSync(main, 'Include "lib/vektor.bb"\r\nGlobal spieler.Vec = New Vec\r\n');
+	hostService.setLaunchArgs(['electron', 'app', main], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('IntelliSense: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.documents.active !== null && ${edApi} !== null && ${edApi}.editor.getModel() !== null`, 8000);
+	const info = await js(win, `window.__ide.app.services.get('toolchain').info`);
+	const haveCompiler = Boolean(info && info.available);
+	if (haveCompiler) await waitFor(win, `window.__ide.app.services.get('toolchain').symbols().then((s) => s.commands.length > 100)`, 15000);
+	await sleep(1200); // Includes werden gebündelt gelesen
+
+	const suggest = async (text) => {
+		await js(win, `(() => { const ed = ${edApi}.editor; const m = ed.getModel(); m.setValue('Include "lib/vektor.bb"\\nGlobal spieler.Vec = New Vec\\n' + ${JSON.stringify(text)}); ed.focus(); ed.setPosition({ lineNumber: 3, column: ${text.length + 1} }); ed.trigger('t', 'hideSuggestWidget', {}); ed.trigger('t', 'editor.action.triggerSuggest', {}); return 0; })()`);
+		await waitFor(win, `document.querySelectorAll('.suggest-widget.visible .monaco-list-row').length > 0`, 3000);
+		await sleep(200);
+		return js(win, `[...document.querySelectorAll('.suggest-widget .monaco-list-row')].map((r) => r.getAttribute('aria-label'))`);
+	};
+	if (haveCompiler) {
+		const gra = await suggest('Gra');
+		check('IntelliSense: Befehle aus blitzcc +k ("Gra" -> Graphics)', gra.includes('Graphics') && gra.includes('Graphics3D'), gra.slice(0, 6).join(','));
+		// Einfügen: Befehl am Anweisungsanfang ohne Klammern, Funktion mit Klammern
+		await suggest('Graphics3');
+		await js(win, `${edApi}.editor.trigger('t', 'acceptSelectedSuggestion', {}); 0`);
+		await sleep(200);
+		const inserted = await js(win, `${edApi}.editor.getModel().getLineContent(3)`);
+		check('IntelliSense: Befehl als Anweisung eingefügt ("Graphics3D w, h", optionale weggelassen)', inserted === 'Graphics3D w, h', inserted);
+		await suggest('img = LoadIma');
+		await js(win, `${edApi}.editor.trigger('t', 'acceptSelectedSuggestion', {}); 0`);
+		await sleep(200);
+		const call = await js(win, `${edApi}.editor.getModel().getLineContent(3)`);
+		check('IntelliSense: Funktion mit Rückgabe mit Klammern ("LoadImage(file$)")', call === 'img = LoadImage(file$)', call);
+	}
+	const vec = await suggest('l = VecL');
+	check('IntelliSense: Funktion aus einer nicht geöffneten Include-Datei', vec.includes('VecLaenge'), vec.slice(0, 5).join(','));
+	const fields = await suggest('spieler\\');
+	check('IntelliSense: Felder eines Types aus der Include-Datei', fields.join(',') === 'x#,y#', fields.join(','));
+
+	// Parameterhilfe
+	const hint = async (text) => {
+		await js(win, `(() => { const ed = ${edApi}.editor; ed.trigger('t', 'hideSuggestWidget', {}); ed.getModel().setValue('Include "lib/vektor.bb"\\n' + ${JSON.stringify(text)}); ed.setPosition({ lineNumber: 2, column: ${text.length + 1} }); ed.trigger('t', 'editor.action.triggerParameterHints', {}); return 0; })()`);
+		await waitFor(win, `document.querySelector('.parameter-hints-widget.visible .signature') !== null`, 3000);
+		await sleep(150);
+		return js(win, `({ sig: document.querySelector('.parameter-hints-widget .signature')?.textContent ?? null, active: document.querySelector('.parameter-hints-widget .parameter.active')?.textContent ?? null })`);
+	};
+	if (haveCompiler) {
+		const text = await hint('Text 10, ');
+		check('IntelliSense: Parameterhilfe für einen Befehl, zweiter Parameter hervorgehoben', /^Text x, y, s\$/.test(text.sig || '') && text.active === 'y', JSON.stringify(text));
+	}
+	const own = await hint('l# = VecLaenge(');
+	check('IntelliSense: Parameterhilfe für eine eigene Funktion aus der Include', own.sig === 'VecLaenge#(v.Vec)' && own.active === 'v.Vec', JSON.stringify(own));
+
+	check('IntelliSense: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+// P14/P15: Sprungliste rechts (Abschnitte, Filter, Sprung, Hervorhebung, ein-/ausblenden),
+// Einklappen von Blöcken und Kommentarblöcken, Gehe zu Symbol.
+async function scenarioJumpList() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const file = path.join(dir, 'sprung.bb');
+	fs.writeFileSync(file, [
+		'; Kopf', '; zweite Zeile', 'Const SPEED = 2', 'Global score', 'Type Ball', '  Field x', 'End Type',
+		'Function Move(b.Ball)', '  If b\\x > 1 Then', '    b\\x = 0', '  EndIf', 'End Function',
+		'Function Draw()', 'End Function', '.mainloop', 'Goto mainloop'
+	].join('\r\n'));
+	hostService.setLaunchArgs(['electron', 'app', file], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('Sprungliste: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `document.querySelectorAll('.sidebar-right .outline-item').length >= 6`, 8000);
+	const items = await js(win, `[...document.querySelectorAll('.sidebar-right .outline-item')].map((e) => e.dataset.section + ':' + e.querySelector('.outline-name').textContent).join('|')`);
+	check('Sprungliste: rechts, mit Functions, Types, Labels, Konstanten, Globals',
+		items === 'functions:Move|functions:Draw|types:Ball|labels:mainloop|constants:SPEED|globals:score', items);
+	check('Sprungliste: unteres Panel ohne alte "Outline"', await js(win, `![...document.querySelectorAll('.panel-tab')].some((b) => /Outline|Übersicht/.test(b.textContent))`));
+
+	await js(win, `document.querySelector('.outline-item[data-section="labels"]').click(); 0`);
+	await sleep(200);
+	check('Sprungliste: Klick springt zur Zeile', await js(win, `${edApi}.editor.getPosition().lineNumber`) === 15);
+	await js(win, `${edApi}.editor.setPosition({ lineNumber: 10, column: 3 }); 0`);
+	await sleep(200);
+	check('Sprungliste: Function mit dem Cursor hervorgehoben', await js(win, `document.querySelector('.outline-item.active .outline-name')?.textContent`) === 'Move');
+	await js(win, `(() => { const f = document.querySelector('.outline-filter'); f.value = 'dra'; f.dispatchEvent(new Event('input')); return 0; })()`);
+	check('Sprungliste: Filter', await js(win, `[...document.querySelectorAll('.outline-item')].map((e) => e.querySelector('.outline-name').textContent).join()`) === 'Draw');
+	await js(win, `(() => { const f = document.querySelector('.outline-filter'); f.value = ''; f.dispatchEvent(new Event('input')); return 0; })()`);
+	await js(win, `document.querySelector('.outline-section[data-section="types"]').click(); 0`);
+	check('Sprungliste: Abschnitt zuklappen', await js(win, `!document.querySelector('.outline-item[data-section="types"]') && document.querySelector('.outline-section[data-section="types"]').getAttribute('aria-expanded') === 'false'`));
+	await js(win, `document.querySelector('.outline-section[data-section="types"]').click(); 0`);
+
+	await js(win, `window.__ide.app.run('workbench.toggleRightSidebar'); 0`);
+	await sleep(150);
+	check('Sprungliste: über Bearbeiten > Sprungliste anzeigen ausblendbar', await js(win, `document.querySelector('.sidebar-right').hidden && window.__ide.app.settings.get('workbench.showRightSidebar') === false`));
+	await js(win, `window.__ide.app.run('workbench.toggleRightSidebar'); 0`);
+	await sleep(150);
+	check('Sprungliste: wieder da', await js(win, `!document.querySelector('.sidebar-right').hidden`));
+
+	// Einklappen
+	// Über Monacos Modell, nicht das DOM: ein verstecktes Fenster zeichnet Zeilen verzögert
+	const visibleLines = () => js(win, `(() => { const ed = ${edApi}.editor; const m = ed.getModel(); const out = []; for (const r of ed.getVisibleRanges()) for (let n = r.startLineNumber; n <= r.endLineNumber; n++) out.push(m.getLineContent(n).trim()); return out.filter(Boolean); })()`);
+	await waitFor(win, `${edApi}.editor.getContribution('editor.contrib.folding').getFoldingModel().then((fm) => fm && fm.regions.length > 0)`, 3000);
+	const regions = await js(win, `${edApi}.editor.getContribution('editor.contrib.folding').getFoldingModel().then((fm) => { const out = []; for (let i = 0; i < fm.regions.length; i++) out.push(fm.regions.getStartLineNumber(i) + '-' + fm.regions.getEndLineNumber(i)); return out.join(','); })`);
+	check('Einklappen: Bereiche für Kommentarblock, Type, Functions, If', regions === '1-2,5-7,8-12,9-11,13-14', regions);
+	await js(win, `window.__ide.app.run('edit.foldAll'); 0`);
+	await sleep(300);
+	await js(win, `${edApi}.editor.setScrollTop(0); 0`); // nach dem Sprung zum Label steht die Ansicht weiter unten
+	await sleep(200);
+	const folded = await visibleLines();
+	check('Einklappen: Alles einklappen lässt die Kopfzeilen stehen',
+		folded.join('|') === '; Kopf|Const SPEED = 2|Global score|Type Ball|Function Move(b.Ball)|Function Draw()|.mainloop|Goto mainloop', folded.join('|'));
+	await js(win, `window.__ide.app.run('edit.unfoldAll'); 0`);
+	await sleep(300);
+	check('Einklappen: Alles ausklappen', (await visibleLines()).length === 16);
+
+	// Gehe zu Function/Type/Label
+	await js(win, `${edApi}.editor.focus(); window.__ide.app.run('edit.gotoSymbol'); 0`);
+	check('Gehe zu Symbol: Liste öffnet sich mit den Einträgen',
+		await waitFor(win, `[...document.querySelectorAll('.quick-input-widget .monaco-list-row')].some((r) => /Move/.test(r.textContent))`, 3000));
+	await js(win, `document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true })); 0`);
+
+	check('Sprungliste: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+// P17: Rechtsklickmenü der Dateiliste — echte Maus (sendInputEvent), echte Dateien.
+// Papierkorb und Dateimanager sind ersetzt: sonst landeten Testdateien im
+// Papierkorb des Rechners und gingen Explorer-Fenster auf.
+async function scenarioFileContextMenu() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const game = path.join(dir, 'spiel');
+	fs.mkdirSync(path.join(game, 'daten'), { recursive: true });
+	fs.writeFileSync(path.join(game, 'haupt.bb'), 'Print 1\r\n');
+	fs.writeFileSync(path.join(game, 'karte.bb'), 'Print 2\r\n');
+	fs.writeFileSync(path.join(game, 'daten', 'level.bb'), 'Print 3\r\n');
+	const trashed = [];
+	filesService.setTrashImpl(async (p) => {
+		trashed.push(p);
+		fs.rmSync(p, { recursive: true, force: true });
+	});
+	const shown = [];
+	const copied = [];
+	shellService.setImpl({ openPath: async () => '', showItemInFolder: (p) => shown.push(p), writeText: (t) => copied.push(t) });
+	hostService.setLaunchArgs(['electron', 'app', path.join(game, 'haupt.bb')], false, dir);
+	const { win, errors, started } = await openWindow(dir, { offscreen: Boolean(process.env.UI_SHOT) });
+	check('Dateiliste-Menü: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `document.querySelector('.explorer-row') !== null`, 8000);
+
+	const center = (selector) => js(win, `(() => { const b = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return b ? { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) } : null; })()`);
+	const rowSel = (name) => `.explorer-row[data-path$=${JSON.stringify('\\' + name)}]`;
+	const mouse = async (r, button) => {
+		win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y });
+		win.webContents.sendInputEvent({ type: 'mouseDown', x: r.x, y: r.y, button, clickCount: 1 });
+		win.webContents.sendInputEvent({ type: 'mouseUp', x: r.x, y: r.y, button, clickCount: 1 });
+		await sleep(250);
+	};
+	const rightClick = async (selector) => {
+		const r = await center(selector);
+		if (!r) return false;
+		await mouse(r, 'right');
+		return waitFor(win, `document.querySelector('.menu-dropdown') !== null`, 2000);
+	};
+	const menuItems = () => js(win, `[...document.querySelectorAll('.menu-dropdown .menu-item')].map((e) => e.querySelector('.menu-label').textContent + (e.querySelector('.menu-key').textContent ? ' [' + e.querySelector('.menu-key').textContent + ']' : ''))`);
+	const pick = async (command) => {
+		const r = await center(`.menu-dropdown .menu-item[data-command="${command}"]`);
+		if (r) await mouse(r, 'left');
+		return Boolean(r);
+	};
+	const answer = async (value) => {
+		if (!await waitFor(win, `document.querySelector('.dialog-input') !== null`, 3000)) return null;
+		const before = await js(win, `document.querySelector('.dialog-input').value`);
+		await js(win, `(() => { document.querySelector('.dialog-input').value = ${JSON.stringify(value)}; return 0; })()`);
+		await clickDialog(win, 'ok');
+		await sleep(400);
+		return before;
+	};
+	const rows = () => js(win, `[...document.querySelectorAll('.explorer-row')].map((r) => (r.classList.contains('dir') ? '/' : '') + r.querySelector('.explorer-name').textContent)`);
+
+	// Geöffnete, geänderte Datei, die gleich umbenannt wird
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('karte.bb'))}).click()`);
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'karte.bb'`, 3000);
+	await setEditorText(win, 'Print 22');
+
+	// Rechtsklick auf eine Datei
+	check('Rechtsklick auf eine Datei öffnet das Menü', await rightClick(rowSel('karte.bb')));
+	const items = await menuItems();
+	check('Menü: Neue Datei, Neuer Ordner, Umbenennen (F2), Löschen (Entf), Im Dateimanager zeigen, Pfad kopieren',
+		items.join('|') === 'New File...|New Folder...|Rename... [F2]|Delete [Delete]|Show in File Manager|Copy Path', items.join('|'));
+	if (process.env.UI_SHOT) {
+		fs.writeFileSync(path.join(process.env.UI_SHOT, 'p17-menu.png'), (await win.webContents.capturePage()).toPNG());
+	}
+	await pick('explorer.rename');
+	const offered = await answer('welt.bb');
+	check('Umbenennen: Vorschlag ist der alte Name; Datei heißt danach welt.bb',
+		offered === 'karte.bb' && fs.existsSync(path.join(game, 'welt.bb')) && !fs.existsSync(path.join(game, 'karte.bb')), `${offered} | ${fs.readdirSync(game).join()}`);
+	check('Umbenennen: der offene Reiter folgt und bleibt ungespeichert',
+		await waitFor(win, `window.__ide.app.documents.active?.title === 'welt.bb' && window.__ide.app.documents.active.dirty && document.querySelector('.tab.active .tab-title').textContent.includes('welt.bb')`, 3000));
+
+	// Rechtsklick auf die leere Fläche: der Ordner selbst, ohne Umbenennen/Löschen
+	const tree = await js(win, `(() => { const t = document.querySelector('.explorer-tree').getBoundingClientRect(); return { x: Math.round(t.left + t.width / 2), y: Math.round(t.bottom - 20) }; })()`);
+	await mouse(tree, 'right');
+	await waitFor(win, `document.querySelector('.menu-dropdown') !== null`, 2000);
+	const emptyItems = await menuItems();
+	check('Leere Fläche: Menü ohne Umbenennen und Löschen', emptyItems.join('|') === 'New File...|New Folder...|Show in File Manager|Copy Path', emptyItems.join('|'));
+	await pick('explorer.newFolder');
+	await answer('grafik');
+	check('Neuer Ordner: angelegt und in der Liste',
+		fs.statSync(path.join(game, 'grafik'), { throwIfNoEntry: false })?.isDirectory() === true && (await rows()).includes('/grafik'), (await rows()).join());
+
+	// Rechtsklick auf einen Ordner: neue Datei darin
+	await rightClick(rowSel('daten'));
+	await pick('explorer.newFile');
+	await answer('boss.bb');
+	check('Neue Datei im Ordner: angelegt, Ordner aufgeklappt, Datei im Editor offen',
+		fs.existsSync(path.join(game, 'daten', 'boss.bb')) && (await rows()).includes('boss.bb') &&
+		await waitFor(win, `window.__ide.app.documents.active?.title === 'boss.bb'`, 3000), (await rows()).join());
+
+	// Ungültiger Name: Meldung, dann neue Frage
+	await rightClick(rowSel('grafik'));
+	await pick('explorer.newFolder');
+	await answer('..');
+	const badName = await waitFor(win, `/must not be/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
+	await clickDialog(win, 'ok');
+	await sleep(200);
+	check('Ungültiger Name: Meldung, danach wird noch einmal gefragt', badName && await waitFor(win, `document.querySelector('.dialog-input') !== null`, 2000));
+	await clickDialog(win, 'cancel');
+	await sleep(200);
+
+	// Tastatur: F2 und Entf auf der Zeile mit dem Fokus
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('haupt.bb'))}).focus()`);
+	await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }))`);
+	const f2 = await waitFor(win, `document.querySelector('.dialog-input')?.value === 'haupt.bb'`, 2000);
+	await clickDialog(win, 'cancel');
+	await sleep(200);
+	check('F2 auf einer Zeile fragt nach dem neuen Namen', f2);
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('haupt.bb'))}).focus()`);
+	await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))`);
+	const asked = await waitFor(win, `/Move "haupt.bb" to the Recycle Bin\\?/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
+	await clickDialog(win, 'no');
+	await sleep(300);
+	check('Entf fragt nach; Abbrechen lässt die Datei', asked && fs.existsSync(path.join(game, 'haupt.bb')) && trashed.length === 0);
+	await js(win, `document.querySelector(${JSON.stringify(rowSel('haupt.bb'))}).focus()`);
+	await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))`);
+	await waitFor(win, `document.querySelector('.dialog-button[data-id="yes"]') !== null`, 2000);
+	const yesLabel = await js(win, `document.querySelector('.dialog-button[data-id="yes"]').textContent`);
+	await clickDialog(win, 'yes');
+	await sleep(500);
+	check('Löschen: in den Papierkorb, Reiter ohne Änderungen geht mit, Zeile weg',
+		yesLabel === 'Move to Recycle Bin' && trashed.length === 1 && trashed[0] === path.join(game, 'haupt.bb') &&
+		await js(win, `!window.__ide.app.documents.list().some((d) => d.title === 'haupt.bb')`) && !(await rows()).includes('haupt.bb'),
+		`${yesLabel} | ${trashed.join()} | ${(await rows()).join()}`);
+
+	// Geänderte Datei: die Rückfrage sagt es, der Reiter bleibt
+	await rightClick(rowSel('welt.bb'));
+	await pick('explorer.delete');
+	const warned = await waitFor(win, `/Unsaved changes in welt\\.bb/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
+	if (process.env.UI_SHOT) fs.writeFileSync(path.join(process.env.UI_SHOT, 'p17-delete.png'), (await win.webContents.capturePage()).toPNG());
+	await clickDialog(win, 'yes');
+	await sleep(500);
+	check('Geänderte Datei löschen: Rückfrage nennt die Änderungen, Reiter bleibt offen und geändert',
+		warned && !fs.existsSync(path.join(game, 'welt.bb')) && await js(win, `window.__ide.app.documents.list().some((d) => d.title === 'welt.bb' && d.dirty)`));
+
+	// Im Dateimanager zeigen, Pfad kopieren
+	await rightClick(rowSel('daten'));
+	await pick('explorer.reveal');
+	await rightClick(rowSel('daten'));
+	await pick('explorer.copyPath');
+	await sleep(200);
+	check('Im Dateimanager zeigen und Pfad kopieren treffen den Ordner',
+		shown.join() === path.join(game, 'daten') && copied.join() === path.join(game, 'daten'), `${shown.join()} | ${copied.join()}`);
+
+	// Entf im Editor bleibt Entf
+	await js(win, `${edApi}.editor.focus()`);
+	await key(win, { key: 'Delete' });
+	await sleep(300);
+	check('Entf mit Fokus im Editor löscht keine Datei', !(await dialogOpen(win)) && trashed.length === 2);
+
+	check('Dateiliste-Menü: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	filesService.setTrashImpl(null);
+	shellService.setImpl(null);
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 async function scenarioCorruptSettings() {
@@ -789,7 +1650,7 @@ async function scenarioCorruptSettings() {
 	check('Kaputte Einstellungen: es gelten die Vorgaben', await js(win, `window.__ide.app.settings.get('editor.tabSize') === 4`));
 	check('Kaputte Einstellungen: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
-	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 // Ohne diesen Hörer beendet Electron die App, sobald das erste Testfenster zugeht.
@@ -802,13 +1663,28 @@ app.whenReady().then(async () => {
 		return;
 	}
 	bridge.register(ipcMain);
+	// UI_ONLY=Language,Editor: nur diese Szenarien (Namen ohne "scenario")
+	const only = (process.env.UI_ONLY || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+	const scenarios = {
+		Normal: scenarioNormal,
+		LaunchFilesAndAbschalten: scenarioLaunchFilesAndAbschalten,
+		Editor: scenarioEditor,
+		Build: scenarioBuild,
+		Sidebar: scenarioSidebar,
+		Project: scenarioProject,
+		Language: scenarioLanguage,
+		Packages: scenarioPackages,
+		SettingsClose: scenarioSettingsClose,
+		IntelliSense: scenarioIntelliSense,
+		JumpList: scenarioJumpList,
+		FileContextMenu: scenarioFileContextMenu,
+		CorruptSettings: scenarioCorruptSettings
+	};
 	try {
-		await scenarioNormal();
-		await scenarioLaunchFilesAndAbschalten();
-		await scenarioEditor();
-		await scenarioBuild();
-		await scenarioSidebar();
-		await scenarioCorruptSettings();
+		for (const [name, run] of Object.entries(scenarios)) {
+			if (only.length && !only.includes(name.toLowerCase())) continue;
+			await run();
+		}
 	} catch (err) {
 		console.log('FAIL  Testlauf abgebrochen:', err && err.stack ? err.stack : err);
 		failures++;

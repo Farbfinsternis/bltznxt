@@ -13,7 +13,7 @@
 //   Kontext  'dialog.open'
 
 import { h, iconNode, batch } from './dom.js';
-import { keyFromEvent } from '../core/keybindings.js';
+import { keyFromEvent, formatKey } from '../core/keybindings.js';
 import { createMenubar } from './menubar.js';
 import { createDialogs } from './dialogs.js';
 
@@ -41,7 +41,10 @@ export function createShell({ root, app }) {
 	const panelBodyEl = h('div', { class: 'panel-body' });
 	const panelEl = h('div', { class: 'panel', hidden: true }, panelTabsEl, panelBodyEl);
 	const mainEl = h('div', { class: 'main' }, tabsEl, editorArea, panelEl);
-	const bodyEl = h('div', { class: 'body' }, sidebarEl, sashEl, mainEl);
+	// Rechte Seitenleiste (P14): etwa die Sprungliste, wie die Listen rechts in der Blitz3D-IDE
+	const sidebarRightEl = h('div', { class: 'sidebar sidebar-right', hidden: true });
+	const sashRightEl = h('div', { class: 'sash sash-right', role: 'separator', 'aria-orientation': 'vertical', hidden: true });
+	const bodyEl = h('div', { class: 'body' }, sidebarEl, sashEl, mainEl, sashRightEl, sidebarRightEl);
 	const statusLeft = h('div', { class: 'status-left' });
 	const statusRight = h('div', { class: 'status-right' });
 	const statusbarEl = h('div', { class: 'statusbar' }, statusLeft, statusRight);
@@ -59,6 +62,27 @@ export function createShell({ root, app }) {
 		ide.style.setProperty('--sidebar-width', `${clampWidth(w)}px`);
 	}
 	setSidebarWidth(app.state.get('workbench.sidebarWidth', 240));
+	function setRightSidebarWidth(w) {
+		ide.style.setProperty('--sidebar-right-width', `${clampWidth(w)}px`);
+	}
+	setRightSidebarWidth(app.state.get('workbench.rightSidebarWidth', 220));
+
+	// Rechts wächst die Leiste, wenn man nach links zieht
+	sashRightEl.addEventListener('mousedown', (down) => {
+		down.preventDefault();
+		const startX = down.clientX;
+		const startWidth = sidebarRightEl.getBoundingClientRect().width;
+		const onMove = (move) => setRightSidebarWidth(startWidth - (move.clientX - startX));
+		const onUp = (up) => {
+			document.removeEventListener('mousemove', onMove);
+			document.removeEventListener('mouseup', onUp);
+			document.body.classList.remove('resizing');
+			app.state.set('workbench.rightSidebarWidth', clampWidth(startWidth - (up.clientX - startX)));
+		};
+		document.body.classList.add('resizing');
+		document.addEventListener('mousemove', onMove);
+		document.addEventListener('mouseup', onUp);
+	});
 
 	sashEl.addEventListener('mousedown', (down) => {
 		down.preventDefault();
@@ -126,7 +150,7 @@ export function createShell({ root, app }) {
 				h('button', {
 					class: 'toolbar-button',
 					type: 'button',
-					title: t.key ? `${title} (${t.key})` : title,
+					title: t.key ? `${title} (${formatKey(t.key, i18n.t)})` : title,
 					'aria-label': title,
 					'data-command': t.command,
 					disabled: !commands.isEnabled(t.command),
@@ -154,13 +178,13 @@ export function createShell({ root, app }) {
 					role: 'tab',
 					'aria-selected': active && active.id === doc.id ? 'true' : 'false',
 					'data-doc': doc.id,
-					title: doc.uri || doc.title,
+					title: doc.kind === 'page' ? i18n.t(doc.title) : doc.uri || doc.title,
 					onclick: () => documents.activate(doc.id),
 					onauxclick: (ev) => {
 						if (ev.button === 1 && closable) app.run('file.close', doc.id);
 					}
 				},
-					h('span', { class: 'tab-title', text: doc.title }),
+					h('span', { class: 'tab-title', text: doc.kind === 'page' ? i18n.t(doc.title) : doc.title }),
 					h('span', { class: 'tab-dirty', text: doc.dirty ? '●' : '' }),
 					closable && h('button', {
 						class: 'tab-close',
@@ -200,6 +224,27 @@ export function createShell({ root, app }) {
 		return entry;
 	}
 
+	/**
+	 * Ansichten mit `remountOnLanguage` (etwa die Einstellungsseite) bauen
+	 * ihre Texte einmal beim Einhängen: bei einem Sprachwechsel werden sie
+	 * abgebaut und neu eingehängt, an derselben Stelle.
+	 */
+	function remountForLanguage() {
+		for (const entry of mounted.values()) {
+			if (!entry.view.remountOnLanguage) continue;
+			try { if (typeof entry.dispose === 'function') entry.dispose(); } catch (err) { console.error(err); }
+			entry.el.replaceChildren();
+			entry.el.className = 'view';
+			try {
+				entry.dispose = typeof entry.view.mount === 'function' ? entry.view.mount(entry.el) : undefined;
+			} catch (err) {
+				console.error(`[shell] Ansicht "${entry.view.id}" konnte nicht neu eingehängt werden:`, err);
+				entry.dispose = undefined;
+			}
+		}
+	}
+
+	let shownLanguage = i18n.language;
 	let activePanelView = null;
 
 	function renderViews() {
@@ -235,6 +280,20 @@ export function createShell({ root, app }) {
 		sidebarEl.hidden = !showSidebar;
 		sashEl.hidden = !showSidebar;
 		ide.dataset.sidebar = showSidebar ? 'on' : 'off';
+
+		// Rechte Seitenleiste: dieselben Regeln, Einstellung `workbench.showRightSidebar`
+		const rightViews = views.filter((v) => v.location === 'sidebar-right').sort(byOrder);
+		let anyRightView = false;
+		for (const view of rightViews) {
+			const entry = mountView(view, sidebarRightEl);
+			const show = context.evaluate(view.when);
+			entry.el.hidden = !show;
+			if (show) anyRightView = true;
+		}
+		const showRight = anyRightView && settings.get('workbench.showRightSidebar', true);
+		sidebarRightEl.hidden = !showRight;
+		sashRightEl.hidden = !showRight;
+		ide.dataset.sidebarRight = showRight ? 'on' : 'off';
 
 		const panelViews = views.filter((v) => v.location === 'panel').sort(byOrder);
 		const visible = panelViews.filter((v) => context.evaluate(v.when));
@@ -300,7 +359,15 @@ export function createShell({ root, app }) {
 		commands.onDidChange(() => { renderAll(); renderMenubar(); }),
 		context.onDidChange(renderAll),
 		settings.onDidChange(renderAll),
-		i18n.onDidChange(() => { renderAll(); renderMenubar(); })
+		i18n.onDidChange(() => {
+			// Auch neue Tabellen melden sich hier; neu eingehängt wird nur bei einer anderen Sprache
+			if (i18n.language !== shownLanguage) {
+				shownLanguage = i18n.language;
+				remountForLanguage();
+			}
+			renderAll();
+			renderMenubar();
+		})
 	];
 	for (const name of ['opened', 'closed', 'activated', 'changed', 'saved', 'renamed']) {
 		offs.push(documents.on(name, renderAll));
@@ -322,6 +389,23 @@ export function createShell({ root, app }) {
 	}
 	window.addEventListener('keydown', onKeyDown, true);
 
+	// ---- Dateien ins Fenster ziehen ----------------------------------------------------------
+	// Was damit geschieht (Datei öffnen, Projekt öffnen, Paket installieren), entscheidet der
+	// Befehl "file.openPaths" einer Erweiterung; ohne ihn nimmt das Fenster nichts an.
+	function onDragOver(ev) {
+		if (!commands.has('file.openPaths') || !ev.dataTransfer || ![...ev.dataTransfer.types].includes('Files')) return;
+		ev.preventDefault();
+		ev.dataTransfer.dropEffect = 'copy';
+	}
+	function onDrop(ev) {
+		if (!commands.has('file.openPaths') || !ev.dataTransfer || !ev.dataTransfer.files.length) return;
+		ev.preventDefault();
+		const paths = [...ev.dataTransfer.files].map((f) => app.platform.pathForFile(f)).filter(Boolean);
+		if (paths.length) app.run('file.openPaths', paths);
+	}
+	window.addEventListener('dragover', onDragOver);
+	window.addEventListener('drop', onDrop);
+
 	// Ein Reiter des unteren Panels nach vorn holen (etwa "Output" bei einem Fehler)
 	app.services.provide('panel', {
 		show(id) {
@@ -336,13 +420,15 @@ export function createShell({ root, app }) {
 	return {
 		dialogs,
 		/** Für Tests und Diagnose. */
-		elements: { ide, menubar: menubarEl, toolbar: toolbarEl, sidebar: sidebarEl, tabs: tabsEl, editorArea, panel: panelEl, statusbar: statusbarEl },
+		elements: { ide, menubar: menubarEl, toolbar: toolbarEl, sidebar: sidebarEl, sidebarRight: sidebarRightEl, tabs: tabsEl, editorArea, panel: panelEl, statusbar: statusbarEl },
 		render() {
 			renderAll();
 			menubar.render();
 		},
 		destroy() {
 			window.removeEventListener('keydown', onKeyDown, true);
+			window.removeEventListener('dragover', onDragOver);
+			window.removeEventListener('drop', onDrop);
 			for (const off of offs) off();
 			for (const entry of mounted.values()) {
 				try { if (typeof entry.dispose === 'function') entry.dispose(); } catch (err) { console.error(err); }

@@ -132,13 +132,24 @@ export function createExtensionHost(deps) {
 				set: settings.set,
 				reset: settings.reset,
 				onDidChange: settings.onDidChange,
-				registerSchema: (entries) => track(settings.registerSchema(entries))
+				registerSchema: (entries) => track(settings.registerSchema(entries)),
+				// Für die Einstellungsseite: welche Schlüssel es gibt und wie sie beschrieben sind
+				keys: settings.keys,
+				describe: settings.describe,
+				onDidChangeSchema: settings.onDidChangeSchema
 			},
 			i18n: {
 				t: i18n.t,
-				add: (messages) => track(i18n.add(messages)),
+				// Abmeldefunktion zurück; beim Abschalten der Erweiterung meldet sie sich ohnehin ab
+				add: (messages) => {
+					const dispose = i18n.add(messages);
+					track(dispose);
+					return dispose;
+				},
 				setLanguage: i18n.setLanguage,
 				get language() { return i18n.language; },
+				languages: i18n.languages,
+				table: i18n.table,
 				onDidChange: i18n.onDidChange
 			},
 			events,

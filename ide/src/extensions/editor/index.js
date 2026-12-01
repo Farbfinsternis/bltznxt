@@ -23,9 +23,12 @@
 
 import * as monaco from 'monaco-editor';
 import './workers.js';
-import { LANGUAGE_ID } from '../language-blitz/blitz3d.js';
+import { LANGUAGE_ID, PREVIEW_SCHEME } from '../language-blitz/blitz3d.js';
+
+let previewCount = 0;
 import { resolveTheme, themeToMonaco, validateTheme } from '../../core/themes.js';
 import { icons } from './icons.js';
+import messages from './messages.js';
 
 const LF = () => monaco.editor.EndOfLinePreference.LF;
 const eolOf = (doc) => (doc.eol === '\r\n' ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
@@ -54,20 +57,7 @@ const controllers = new WeakMap();
 export default {
 	id: 'editor',
 
-	messages: {
-		en: {
-			'edit.undo': 'Undo',
-			'edit.redo': 'Redo',
-			'edit.cut': 'Cut',
-			'edit.copy': 'Copy',
-			'edit.paste': 'Paste',
-			'edit.selectAll': 'Select All',
-			'edit.find': 'Find...',
-			'edit.findNext': 'Find Next',
-			'edit.findPrevious': 'Find Previous',
-			'edit.replace': 'Replace...'
-		}
-	},
+	messages,
 
 	contributes: (ctx) => {
 		const controller = createController(ctx);
@@ -77,16 +67,21 @@ export default {
 
 		return {
 			settings: {
-				'editor.fontSize': { type: 'number', default: 14, description: 'Editor font size in pixels.' },
+				'editor.fontSize': { type: 'number', default: 14, description: 'setting.editor.fontSize' },
 				'editor.fontFamily': {
 					type: 'string',
 					default: "Consolas, 'Courier New', monospace",
-					description: 'Editor font.'
+					description: 'setting.editor.fontFamily'
+				},
+				'editor.lineHeight': {
+					type: 'number',
+					default: 0,
+					description: 'setting.editor.lineHeight'
 				},
 				// Original: edit_tabs 4
-				'editor.tabSize': { type: 'number', default: 4, description: 'Width of a tab in spaces.' },
+				'editor.tabSize': { type: 'number', default: 4, description: 'setting.editor.tabSize' },
 				// Original: edit_blkcursor
-				'editor.blockCursor': { type: 'boolean', default: false, description: 'Use a block cursor.' }
+				'editor.blockCursor': { type: 'boolean', default: false, description: 'setting.editor.blockCursor' }
 			},
 
 			commands: [
@@ -99,7 +94,11 @@ export default {
 				{ id: 'edit.find', title: 'edit.find', enabledWhen: inDoc, run: action('actions.find') },
 				{ id: 'edit.findNext', title: 'edit.findNext', enabledWhen: inDoc, run: action('editor.action.nextMatchFindAction') },
 				{ id: 'edit.findPrevious', title: 'edit.findPrevious', enabledWhen: inDoc, run: action('editor.action.previousMatchFindAction') },
-				{ id: 'edit.replace', title: 'edit.replace', enabledWhen: inDoc, run: action('editor.action.startFindReplace') }
+				{ id: 'edit.replace', title: 'edit.replace', enabledWhen: inDoc, run: action('editor.action.startFindReplace') },
+				// Einklappen (P15) und Sprung zu Function/Type/Label (P14)
+				{ id: 'edit.foldAll', title: 'edit.foldAll', enabledWhen: inDoc, run: action('editor.foldAll') },
+				{ id: 'edit.unfoldAll', title: 'edit.unfoldAll', enabledWhen: inDoc, run: action('editor.unfoldAll') },
+				{ id: 'edit.gotoSymbol', title: 'edit.gotoSymbol', enabledWhen: inDoc, run: action('editor.action.quickOutline') }
 			],
 
 			// Anordnung wie das Bearbeiten-Menü des Originals; Rückgängig/Wiederholen
@@ -114,7 +113,10 @@ export default {
 				{ menu: 'edit', command: 'edit.find', group: '3_find', order: 1 },
 				{ menu: 'edit', command: 'edit.findNext', group: '3_find', order: 2 },
 				{ menu: 'edit', command: 'edit.replace', group: '3_find', order: 3 },
-				{ menu: 'edit', command: 'edit.findPrevious', group: '3_find', order: 4 }
+				{ menu: 'edit', command: 'edit.findPrevious', group: '3_find', order: 4 },
+				{ menu: 'edit', command: 'edit.gotoSymbol', group: '4_navigate', order: 1 },
+				{ menu: 'edit', command: 'edit.foldAll', group: '5_fold', order: 1 },
+				{ menu: 'edit', command: 'edit.unfoldAll', group: '5_fold', order: 2 }
 			],
 
 			keybindings: [
@@ -128,7 +130,9 @@ export default {
 				{ command: 'edit.find', key: 'Ctrl+F' },
 				{ command: 'edit.findNext', key: 'F3' },
 				{ command: 'edit.findPrevious', key: 'Shift+F3' },
-				{ command: 'edit.replace', key: 'Ctrl+R' }
+				{ command: 'edit.replace', key: 'Ctrl+R' },
+				{ command: 'edit.gotoSymbol', key: 'Ctrl+Shift+O' }
+				// Einklappen an der Cursorstelle: Monacos eigene Kürzel (Strg+Umschalt+[ / ]); alles: Menü
 			],
 
 			// Symbolleiste des Originals: Ausschneiden, Kopieren, Einfügen | Suchen
@@ -196,6 +200,10 @@ function createController(ctx) {
 		if (model) return model;
 		model = monaco.editor.createModel(doc.text, LANGUAGE_ID);
 		model.setEOL(eolOf(doc));
+		// Bunte Klammerpaare sind eine Eigenschaft des Modells, nicht nur des Editors:
+		// ohne das hier färbt Monaco Klammern trotz `bracketPairColorization: false`
+		// gelb statt in der Theme-Farbe für Operatoren.
+		model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
 		model.onDidChangeContent(() => {
 			if (applying) return;
 			documents.setText(doc.id, model.getValue(LF()));
@@ -206,7 +214,7 @@ function createController(ctx) {
 
 	function show(doc) {
 		if (!editor) return;
-		editor.setModel(doc ? modelFor(doc) : null);
+		editor.setModel(doc && doc.kind !== 'page' ? modelFor(doc) : null);
 		updateStatus();
 	}
 
@@ -215,19 +223,20 @@ function createController(ctx) {
 		const statusbar = ctx.services.tryGet('statusbar');
 		if (!statusbar) return;
 		const doc = documents.active;
-		if (!editor || !doc || !editor.getModel()) {
+		if (!editor || !doc || doc.kind === 'page' || !editor.getModel()) {
 			statusbar.clear('editor.position');
 			return;
 		}
 		const p = editor.getPosition();
 		if (!p) return;
-		statusbar.setText('editor.position', `Row:${p.lineNumber} Col:${p.column} ${doc.dirty ? '*' : ' '}`);
+		statusbar.setText('editor.position', ctx.i18n.t('editor.position', { row: p.lineNumber, col: p.column, dirty: doc.dirty ? '*' : ' ' }));
 	}
 
 	function options() {
 		return {
 			fontSize: settings.get('editor.fontSize'),
 			fontFamily: settings.get('editor.fontFamily'),
+			lineHeight: Math.max(0, settings.get('editor.lineHeight')),
 			tabSize: settings.get('editor.tabSize'),
 			cursorStyle: settings.get('editor.blockCursor') ? 'block' : 'line'
 		};
@@ -249,8 +258,15 @@ function createController(ctx) {
 			autoSurround: 'never',
 			// Das Original kennt nur die sieben Farben des Themes, keine bunten Klammerpaare
 			bracketPairColorization: { enabled: false },
+			// Eigene Funktionen, Types und Konstanten (language-blitz/semantic.js)
+			'semanticHighlighting.enabled': true,
 			// Das Rechtsklickmenü ist das Bearbeiten-Menü der IDE (siehe unten)
-			contextmenu: false
+			contextmenu: false,
+			// Einklappen (P15): Pfeile immer sichtbar, Bereiche aus language-blitz/structure.js
+			folding: true,
+			foldingStrategy: 'auto',
+			showFoldingControls: 'always',
+			foldingHighlight: true
 		});
 
 		editor.onDidChangeCursorPosition(updateStatus);
@@ -276,6 +292,7 @@ function createController(ctx) {
 				updateStatus();
 			}),
 			documents.on('saved', updateStatus),
+			ctx.i18n.onDidChange(updateStatus),
 			documents.on('closed', (doc) => {
 				const model = models.get(doc.id);
 				if (model) {
@@ -338,11 +355,42 @@ function createController(ctx) {
 			/** Diagnosen eines Absenders (etwa 'blitzcc') als Marker am Dokument anzeigen. */
 			setDiagnostics(docId, owner, diagnostics) {
 				const doc = documents.get(docId);
-				const model = models.get(docId) || (doc ? modelFor(doc) : null);
+				const model = models.get(docId) || (doc && doc.kind !== 'page' ? modelFor(doc) : null);
 				if (model) monaco.editor.setModelMarkers(model, owner, toMonacoMarkers(diagnostics));
 			},
 			clearDiagnostics(owner) {
 				for (const model of models.values()) monaco.editor.setModelMarkers(model, owner, []);
+			},
+			/**
+			 * Ein kleiner, schreibgeschützter Editor mit einem festen Text — etwa als
+			 * Vorschau auf der Einstellungsseite. Er folgt Theme und Schrift wie der
+			 * große. Gibt eine Funktion zum Abbauen zurück.
+			 */
+			createPreview(el, text) {
+				// Eigenes Schema: die Deklarationen der Vorschau sollen keine echte Datei färben
+				const model = monaco.editor.createModel(String(text), LANGUAGE_ID, monaco.Uri.parse(`${PREVIEW_SCHEME}:/preview-${++previewCount}.bb`));
+				model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } });
+				const preview = monaco.editor.create(el, {
+					model,
+					readOnly: true,
+					domReadOnly: true,
+					automaticLayout: true,
+					minimap: { enabled: false },
+					scrollBeyondLastLine: false,
+					contextmenu: false,
+					renderLineHighlight: 'all',
+					bracketPairColorization: { enabled: false },
+					'semanticHighlighting.enabled': true,
+					...options()
+				});
+				const off = settings.onDidChange((e) => {
+					if (e.key.startsWith('editor.')) preview.updateOptions(options());
+				});
+				return () => {
+					off();
+					preview.dispose();
+					model.dispose();
+				};
 			},
 			/** Der rohe Monaco-Editor — nur für Erweiterungen, die wirklich an Monaco hängen. */
 			get monaco() {

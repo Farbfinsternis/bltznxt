@@ -16,11 +16,12 @@
 
 import { decodeFile, encodeFile } from '../../core/encoding.js';
 import { icons } from './icons.js';
+import { formatKey } from '../../core/keybindings.js';
 
 const RECENT_MAX = 10; // wie im Original
-const BLITZ_FILTERS = [
-	{ name: 'Blitz Basic files (*.bb)', extensions: ['bb'] },
-	{ name: 'All files', extensions: ['*'] }
+const blitzFilters = (t) => [
+	{ name: t('file.filter.bb'), extensions: ['bb'] },
+	{ name: t('file.filter.all'), extensions: ['*'] }
 ];
 
 const basename = (p) => String(p).split(/[\\/]/).pop();
@@ -70,7 +71,15 @@ export default {
 			'button.open': 'Open',
 
 			'file.welcome.title': 'No file open',
-			'file.welcome.hint': 'New: {new}    Open: {open}'
+			'file.welcome.hint': 'New: {new}    Open: {open}',
+			'file.filter.bb': 'Blitz Basic files (*.bb)',
+			'file.filter.all': 'All files',
+
+			'setting.files.backups': 'How many backup copies (file.bb_bak1, _bak2, ...) to keep when saving. 0 turns backups off.',
+			'setting.files.defaultEncoding': 'Encoding of new files. Existing files keep theirs.',
+			'setting.files.defaultEol': 'Line ending of new files. Existing files keep theirs.',
+			'setting.files.defaultEol.crlf': 'CRLF (Windows)',
+			'setting.files.defaultEol.lf': 'LF (Linux)'
 		}
 	},
 
@@ -79,19 +88,19 @@ export default {
 			'files.backups': {
 				type: 'number',
 				default: 2, // Original: edit_backup 2
-				description: 'How many backup copies (file.bb_bak1, _bak2, ...) to keep when saving. 0 turns backups off.'
+				description: 'setting.files.backups'
 			},
 			'files.defaultEncoding': {
 				type: 'string',
 				enum: ['windows-1252', 'utf-8'],
 				default: 'windows-1252',
-				description: 'Encoding of new files. Existing files keep theirs.'
+				description: 'setting.files.defaultEncoding'
 			},
 			'files.defaultEol': {
 				type: 'string',
 				enum: ['crlf', 'lf'],
 				default: 'crlf',
-				description: 'Line ending of new files. Existing files keep theirs.'
+				description: 'setting.files.defaultEol'
 			}
 		},
 
@@ -129,7 +138,7 @@ export default {
 			{ command: 'file.close', icon: icons.close, group: '1_file', order: 4 }
 		],
 
-		views: [{ id: 'files.welcome', location: 'editor', when: '!document.active', mount: (el, c) => mountWelcome(el, c) }]
+		views: [{ id: 'files.welcome', location: 'editor', when: '!tab.active', mount: (el, c) => mountWelcome(el, c) }]
 	}),
 
 	activate(ctx) {
@@ -147,7 +156,7 @@ export default {
 		ctx.subscriptions.add(ctx.state.onDidChange((e) => e.key === 'files.recent' && showRecent()));
 
 		// Fenster schließen: erst fragen (siehe electron/services/window.js)
-		ctx.subscriptions.add(ctx.platform.on('window:close-requested', () => api.exit()));
+		ctx.subscriptions.add(ctx.platform.on('window:close-requested', () => api.exit('window')));
 
 		// `blitzide datei.bb` — die Dateien von der Kommandozeile
 		if (ctx.platform.hasBackend) {
@@ -173,7 +182,7 @@ function commandsOf(ctx) {
 	return [
 		{ id: 'file.new', title: 'file.new', run: () => ops().newFile() },
 		{ id: 'file.open', title: 'file.open', enabledWhen: 'files.available', run: () => ops().open() },
-		{ id: 'file.close', title: 'file.close', enabledWhen: anyDoc, run: (id) => ops().close(id) },
+		{ id: 'file.close', title: 'file.close', enabledWhen: 'tab.active', run: (id) => ops().close(id) },
 		{ id: 'file.closeAll', title: 'file.closeAll', enabledWhen: 'documents.count', run: () => ops().closeAll() },
 		{ id: 'file.save', title: 'file.save', enabledWhen: `${anyDoc} && files.available`, run: () => ops().save() },
 		{ id: 'file.saveAs', title: 'file.saveAs', enabledWhen: `${anyDoc} && files.available`, run: () => ops().save({ as: true }) },
@@ -181,7 +190,16 @@ function commandsOf(ctx) {
 		{ id: 'file.nextTab', title: 'file.nextTab', enabledWhen: 'documents.multiple', run: () => ops().cycle(1) },
 		{ id: 'file.prevTab', title: 'file.prevTab', enabledWhen: 'documents.multiple', run: () => ops().cycle(-1) },
 		{ id: 'file.openRecent', title: 'file.openRecent', enabledWhen: 'files.available', run: (path) => ops().openPath(path) },
-		{ id: 'file.exit', title: 'file.exit', run: () => ops().exit() }
+		// Ins Fenster gezogene Dateien (Shell); je nach Endung Datei, Projekt oder Paket
+		{
+			id: 'file.openPaths',
+			title: 'file.open',
+			enabledWhen: 'files.available',
+			run: async (paths) => {
+				for (const p of paths || []) await ops().openPath(p);
+			}
+		},
+		{ id: 'file.exit', title: 'file.exit', run: () => ops().exit('menu') }
 	];
 }
 
@@ -224,6 +242,16 @@ export function createFileOps(ctx) {
 
 	// ---- öffnen -------------------------------------------------------------
 	async function openPath(p) {
+		// Eine Projektdatei öffnet das Projekt (Erweiterung "projects"), nicht einen Texteditor
+		if (/.bltzprj$/i.test(String(p)) && ctx.commands && ctx.commands.has('project.openPath')) {
+			await ctx.commands.execute('project.openPath', p);
+			return null;
+		}
+		// Ein Community-Paket wird installiert (Erweiterung "packages"), nicht als Text geöffnet
+		if (/\.bltzpkg$/i.test(String(p)) && ctx.commands && ctx.commands.has('packages.installPath')) {
+			await ctx.commands.execute('packages.installPath', p);
+			return null;
+		}
 		let path;
 		try {
 			path = await invoke('files', 'resolve', p);
@@ -269,7 +297,7 @@ export function createFileOps(ctx) {
 		const paths = await invoke('dialog', 'open', {
 			title: t('file.dialog.open'),
 			defaultPath: state.get('files.lastDir', '') || undefined,
-			filters: BLITZ_FILTERS,
+			filters: blitzFilters(t),
 			multi: true
 		});
 		if (!paths) return [];
@@ -287,7 +315,8 @@ export function createFileOps(ctx) {
 	 * @returns {Promise<boolean>} `false`: abgebrochen oder gescheitert (dann wurde es gemeldet)
 	 */
 	async function save({ as = false, doc = documents.active } = {}) {
-		if (!doc) return true;
+		// Eine Seite (Einstellungen, Hilfe) hat nichts zu speichern
+		if (!doc || doc.kind === 'page') return true;
 		let target = doc.uri;
 
 		if (!target || as) {
@@ -296,7 +325,7 @@ export function createFileOps(ctx) {
 			const chosen = await invoke('dialog', 'save', {
 				title: t('file.dialog.save'),
 				defaultPath: suggested,
-				filters: BLITZ_FILTERS
+				filters: blitzFilters(t)
 			});
 			if (!chosen) return false;
 			target = await invoke('files', 'resolve', hasExtension(chosen) ? chosen : `${chosen}.bb`);
@@ -404,9 +433,10 @@ export function createFileOps(ctx) {
 		return true;
 	}
 
-	async function exit() {
+	/** @param {'menu' | 'window'} [reason]  fürs Sitzungsprotokoll (ide.log) */
+	async function exit(reason = 'menu') {
 		if (!(await closeAll())) return false;
-		if (platform.hasBackend) await invoke('window', 'close');
+		if (platform.hasBackend) await invoke('window', 'close', reason);
 		else if (typeof window !== 'undefined') window.close();
 		return true;
 	}
@@ -427,7 +457,7 @@ export function createFileOps(ctx) {
 // ---------------------------------------------------------------------------
 
 function mountWelcome(el, ctx) {
-	const keyOf = (id) => ctx.keybindings.keyFor(id) || '';
+	const keyOf = (id) => formatKey(ctx.keybindings.keyFor(id) || '', ctx.i18n.t);
 	el.className += ' welcome';
 	const title = document.createElement('div');
 	title.className = 'welcome-title';

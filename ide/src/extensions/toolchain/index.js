@@ -29,7 +29,7 @@ export default {
 			'toolchain.compilerPath': {
 				type: 'string',
 				default: '',
-				description: 'Path to blitzcc. Empty: search BLITZPATH, PATH and the development folder.'
+				description: 'setting.toolchain.compilerPath'
 			}
 		},
 		statusItems: [{ id: 'toolchain', align: 'right', priority: 10, tooltip: 'toolchain.tooltip' }]
@@ -40,7 +40,8 @@ export default {
 			'toolchain.tooltip': 'Compiler',
 			'toolchain.found': 'blitzcc {version}',
 			'toolchain.foundNoVersion': 'blitzcc',
-			'toolchain.missing': 'blitzcc not found'
+			'toolchain.missing': 'blitzcc not found',
+			'setting.toolchain.compilerPath': 'Path to blitzcc. Empty: search BLITZPATH, PATH and the development folder.'
 		}
 	},
 
@@ -63,8 +64,14 @@ export default {
 				info = NO_COMPILER;
 			}
 			context.set('toolchain.available', info.available);
+			showStatus();
+			ctx.events.emit('toolchain:changed', info);
+			return info;
+		}
+
+		function showStatus() {
 			const statusbar = ctx.services.tryGet('statusbar');
-			if (statusbar) {
+			if (statusbar && info) {
 				statusbar.setText(
 					'toolchain',
 					info.available
@@ -73,9 +80,8 @@ export default {
 					info.path || ''
 				);
 			}
-			ctx.events.emit('toolchain:changed', info);
-			return info;
 		}
+		ctx.subscriptions.add(ctx.i18n.onDidChange(showStatus));
 
 		ctx.services.provide('toolchain', {
 			get info() { return info; },

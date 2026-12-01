@@ -130,6 +130,82 @@ else
     echo "FAIL (net runner): $net_result"; ((FAIL++))
 fi
 
+# ---- Programm-Icon und Versionsangaben (blitzcc -icon/-version, ide/PLAN.md P9) ----
+# Das Programm muss bauen und laufen (die Laufzeit setzt das Icon aus dem PNG);
+# unter Windows muessen Versionsangaben und Icon in der EXE stehen.
+res_out=bin/res_icon_app
+if "$BLITZCC" -q -icon tests/assets/app_icon.png -version 1.2.3 -product 'Res Test' \
+        -company 'BLTZNXT "Tests"' -copyright '(c) 2026' tests/res_icon_app.bb -o "$res_out" \
+    && "./$res_out$EXE"; then
+    if [ -n "$EXE" ]; then
+        res_info=$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/res_info.ps1 "$res_out.exe" | tr -d '\r')
+        if [ "$res_info" = '1.2.3|Res Test|BLTZNXT "Tests"|(c) 2026|1' ]; then
+            echo "PASS (icon + version info): tests/res_icon_app.bb"; ((PASS++))
+        else
+            echo "FAIL (icon + version info): tests/res_icon_app.bb -> $res_info"; ((FAIL++))
+        fi
+    else
+        echo "PASS (icon, window): tests/res_icon_app.bb"; ((PASS++))
+    fi
+else
+    echo "FAIL (build/run with -icon): tests/res_icon_app.bb"; ((FAIL++))
+fi
+# ICO mit BMP-Eintraegen: Windows baut sie als Icon der EXE ein, die anderen
+# Systeme nehmen den groessten Eintrag als Fenster-Icon
+if "$BLITZCC" -q -icon tests/assets/app_icon_bmp.ico tests/res_icon_app.bb -o bin/res_icon_ico \
+    && ./bin/res_icon_ico$EXE; then
+    echo "PASS (icon from .ico): tests/res_icon_app.bb"; ((PASS++))
+else
+    echo "FAIL (build/run with -icon .ico): tests/res_icon_app.bb"; ((FAIL++))
+fi
+# Falsche Angaben brechen mit Meldung ab
+if "$BLITZCC" -q -icon tests/res_icon_app.bb tests/res_icon_app.bb -o bin/tmp_res 2>/dev/null ||
+   "$BLITZCC" -q -version 1.x tests/res_icon_app.bb -o bin/tmp_res 2>/dev/null; then
+    echo "FAIL (bad -icon/-version accepted)"; ((FAIL++))
+else
+    echo "PASS (bad -icon/-version rejected)"; ((PASS++))
+fi
+
+# ---- Programmstart ueber blitzcc (IDE-Modus, nur Windows) ----
+# blitzcc legt das Programm in ein Job-Objekt (host.h): endet blitzcc - auch
+# durch "Stop" der IDE -, endet das Programm mit. Was das Programm selbst per
+# ExecFile startet, gehoert nicht dazu und laeuft weiter.
+if [ -n "$EXE" ]; then
+    win() { MSYS2_ARG_CONV_EXCL='*' "$@"; }
+    running() { win tasklist /FI "IMAGENAME eq $1" /NH 2>/dev/null | grep -qi "$1"; }
+    blitzide=1 "$BLITZCC" -q tests/res_job_child.bb >/dev/null 2>&1 &
+    cc_pid=$!
+    for _ in $(seq 1 300); do running res_job_child.exe && break; sleep 0.3; done
+    if running res_job_child.exe; then
+        win taskkill /PID "$(cat /proc/$cc_pid/winpid)" /F >/dev/null 2>&1   # nur blitzcc, ohne /T
+        wait $cc_pid 2>/dev/null
+        sleep 1
+        if running res_job_child.exe; then
+            echo "FAIL (program outlives blitzcc): tests/res_job_child.bb"; ((FAIL++))
+            win taskkill /IM res_job_child.exe /F >/dev/null 2>&1
+        else
+            echo "PASS (program ends with blitzcc): tests/res_job_child.bb"; ((PASS++))
+        fi
+    else
+        echo "FAIL (program did not start): tests/res_job_child.bb"; ((FAIL++))
+        kill $cc_pid 2>/dev/null; wait $cc_pid 2>/dev/null
+    fi
+
+    rm -f tests/res_exec_out.txt
+    blitzide=1 "$BLITZCC" -q tests/res_execfile_survives.bb >/dev/null 2>&1
+    for _ in $(seq 1 40); do
+        [ -f tests/res_exec_out.txt ] && [ "$(stat -c %s tests/res_exec_out.txt)" -gt 100 ] && break
+        sleep 0.25
+    done
+    if [ -f tests/res_exec_out.txt ] && [ "$(stat -c %s tests/res_exec_out.txt)" -gt 100 ]; then
+        echo "PASS (ExecFile outlives program and blitzcc): tests/res_execfile_survives.bb"; ((PASS++))
+    else
+        echo "FAIL (ExecFile ended with the program): tests/res_execfile_survives.bb"; ((FAIL++))
+    fi
+    # ping schreibt noch etwa 2 s: aufraeumen, sobald die Datei frei ist
+    for _ in $(seq 1 40); do rm -f tests/res_exec_out.txt 2>/dev/null && break; sleep 0.25; done
+fi
+
 echo ""
 echo "Result: $PASS passed, $FAIL failed, $SKIP skipped"
 [ $FAIL -eq 0 ]

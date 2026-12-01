@@ -38,6 +38,7 @@ async function start(opts) {
 			mode: opts.mode,
 			debug: Boolean(opts.debug),
 			output: opts.output,
+			switches: Array.isArray(opts.switches) ? opts.switches.map(String) : [],
 			args: splitCommandLine(opts.commandLine),
 			compilerPath: opts.compilerPath
 		},

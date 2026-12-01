@@ -8,8 +8,52 @@
 // Das ist heute die einzige Sprache; eine weitere (etwa für Blitz-Includes
 // oder Shader) wäre eine weitere Erweiterung dieser Form.
 
-import { install, setCommands } from './blitz3d.js';
+import { install, setCommands, setIncludeSources } from './blitz3d.js';
 import { buildCaseMap, casingEdits } from './casing.js';
+import { scanProgram } from './intel.js';
+import { decodeFile } from '../../core/encoding.js';
+
+const INCLUDE_DEPTH = 5;
+const dirOf = (p) => {
+	const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
+	return i > 0 ? p.slice(0, i) : '';
+};
+const isAbsolute = (p) => /^([A-Za-z]:[\\/]|[\\/])/.test(p);
+const keyOf = (p) => p.replace(/\\/g, '/').toLowerCase();
+
+/**
+ * Liest die Include-Dateien aller offenen Blitz-Dateien (auch verschachtelt)
+ * und gibt ihre Texte an IntelliSense. Pfade gelten wie bei Blitz relativ zum
+ * Ordner der Hauptdatei.
+ */
+async function loadIncludes(ctx) {
+	if (!ctx.platform.hasBackend) return;
+	const docs = ctx.documents.list().filter((d) => d.kind === 'file' && d.uri && /\.bb$/i.test(d.uri));
+	const open = new Set(docs.map((d) => keyOf(d.uri)));
+	/** @type {Map<string, string>} */
+	const texts = new Map();
+	const queue = docs.map((d) => ({ base: dirOf(d.uri), text: d.text, depth: 0 }));
+	while (queue.length) {
+		const { base, text, depth } = queue.shift();
+		if (depth >= INCLUDE_DEPTH) continue;
+		for (const inc of scanProgram(text).includes) {
+			const path = isAbsolute(inc) ? inc : `${base}/${inc}`;
+			const key = keyOf(path);
+			if (open.has(key) || texts.has(key)) continue;
+			texts.set(key, '');
+			try {
+				const { bytes } = await ctx.platform.invoke('files', 'read', path);
+				const decoded = decodeFile(new Uint8Array(bytes));
+				if (decoded.binary) continue;
+				texts.set(key, decoded.text);
+				queue.push({ base, text: decoded.text, depth: depth + 1 });
+			} catch {
+				/* fehlende Include-Datei: meldet der Compiler */
+			}
+		}
+	}
+	setIncludeSources([...texts.values()].filter(Boolean));
+}
 
 export default {
 	id: 'language-blitz',
@@ -35,6 +79,18 @@ export default {
 		// Nicht abwarten: die Aktivierung soll nicht am Compiler hängen.
 		refresh();
 		ctx.subscriptions.add(ctx.events.on('toolchain:changed', refresh));
+
+		// Include-Dateien für IntelliSense lesen, auch wenn sie nicht offen sind
+		// (offene kennt der Editor ohnehin). Neu gelesen beim Öffnen, Speichern und
+		// Wechseln — gebündelt, nicht je Tastendruck.
+		let includeTimer = null;
+		const scheduleIncludes = () => {
+			clearTimeout(includeTimer);
+			includeTimer = setTimeout(() => loadIncludes(ctx).catch((err) => console.warn('[language-blitz] Includes nicht lesbar:', err.message)), 300);
+		};
+		for (const name of ['opened', 'saved', 'activated', 'closed', 'renamed']) ctx.subscriptions.add(ctx.documents.on(name, scheduleIncludes));
+		ctx.subscriptions.add(() => clearTimeout(includeTimer));
+		scheduleIncludes();
 
 		// Schreibweise korrigieren, sobald der Editor da ist
 		ctx.services.waitFor('editor').then((editorService) => {

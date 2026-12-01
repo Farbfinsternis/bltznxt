@@ -59,9 +59,16 @@ export function createApp({ platform, extensions = [], schedule = setTimeout, ca
 		context.set('documents.count', list.length);
 		context.set('documents.multiple', list.length > 1);
 		context.set('documents.anyDirty', list.some((d) => d.dirty));
-		context.set('document.active', documents.active !== null);
-		context.set('document.dirty', Boolean(documents.active && documents.active.dirty));
-		context.set('document.kind', documents.active ? documents.active.kind : '');
+		const active = documents.active;
+		const isPage = Boolean(active && active.kind === 'page');
+		// "document.active" heißt: ein Text ist vorne (Datei oder namenlos). Eine Seite
+		// (Einstellungen, Hilfe) ist ein Reiter, aber kein Dokument zum Bearbeiten,
+		// Speichern oder Bauen — dafür gibt es "tab.active" und "page.id".
+		context.set('tab.active', active !== null);
+		context.set('document.active', active !== null && !isPage);
+		context.set('document.dirty', Boolean(active && active.dirty));
+		context.set('document.kind', active ? active.kind : '');
+		context.set('page.id', isPage ? active.page : '');
 	}
 	for (const name of ['opened', 'closed', 'activated', 'changed', 'saved', 'renamed']) {
 		documents.on(name, syncDocumentContext);

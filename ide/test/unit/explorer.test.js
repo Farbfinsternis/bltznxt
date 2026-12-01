@@ -3,7 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { basename, dirname, joinPath, isInside, isHidden, sortEntries, visibleEntries, isMedia, decideRoot } from '../../src/extensions/explorer/tree.js';
+import {
+	basename, dirname, joinPath, isInside, isHidden, sortEntries, visibleEntries, isMedia, decideRoot, checkName, movedPath
+} from '../../src/extensions/explorer/tree.js';
+import { buildMenus } from '../../src/core/menus.js';
+import { createDocuments } from '../../src/core/documents.js';
 import { createApp } from '../../src/app.js';
 import files from '../../src/extensions/files/index.js';
 import explorer from '../../src/extensions/explorer/index.js';
@@ -248,4 +252,177 @@ test('explorer: geänderte Ausblende-Einstellung wirkt sofort', async () => {
 	w.app.settings.set('explorer.hide', []);
 	assert.ok(names(w).includes('game.exe'));
 	assert.ok(names(w).includes('main.bb_bak1'));
+});
+
+// ------------------------------------------------ Rechtsklickmenü (P17)
+
+test('explorer: Namen für neue und umbenannte Einträge', () => {
+	assert.equal(checkName('karte.bb'), null);
+	assert.equal(checkName('Level 2'), null);
+	assert.equal(checkName(''), 'empty');
+	assert.equal(checkName('   '), 'empty');
+	assert.equal(checkName('a/b'), 'chars');
+	assert.equal(checkName('a\\b'), 'chars');
+	assert.equal(checkName('was?'), 'chars');
+	assert.equal(checkName('..'), 'dots');
+	assert.equal(checkName('ende.'), 'end');
+	assert.equal(checkName('ende '), 'end');
+	assert.equal(checkName('CON'), 'reserved');
+	assert.equal(checkName('nul.bb'), 'reserved');
+	assert.equal(checkName('console.bb'), null);
+});
+
+test('explorer: movedPath führt die Datei selbst und alles darin nach', () => {
+	assert.equal(movedPath('C:\\game\\a.bb', 'C:\\game\\b.bb', 'C:\\game\\a.bb'), 'C:\\game\\b.bb');
+	assert.equal(movedPath('C:\\game\\data', 'C:\\game\\daten', 'C:\\game\\data\\level.bb'), 'C:\\game\\daten\\level.bb');
+	assert.equal(movedPath('C:\\game\\data', 'C:\\game\\daten', 'C:\\GAME\\DATA\\x.bb'), 'C:\\game\\daten\\x.bb');
+	assert.equal(movedPath('C:\\game\\data', 'C:\\game\\daten', 'C:\\game\\data2\\x.bb'), null);
+	assert.equal(movedPath('C:\\game\\a.bb', 'C:\\game\\b.bb', 'C:\\game\\main.bb'), null);
+});
+
+/** Eine Welt, deren Plattform anlegen, umbenennen und löschen kann und deren Dialoge antworten. */
+async function editWorld({ prompts = [], answers = [] } = {}) {
+	const tree = JSON.parse(JSON.stringify(GAME));
+	const w = await world({ tree });
+	const shown = [];
+	const asked = [];
+	// world() hat schon einen Dialogdienst: dessen Antworten hier ersetzen
+	Object.assign(w.app.services.get('dialogs'), {
+		message: async (o) => { shown.push(o); return answers.shift() ?? 'ok'; },
+		prompt: async (o) => { asked.push(o); return prompts.length ? prompts.shift() : null; }
+	});
+	const inner = w.platform.invoke;
+	const split = (p) => [p.slice(0, p.lastIndexOf('\\')), p.slice(p.lastIndexOf('\\') + 1)];
+	const has = (p) => { const [d, n] = split(p); return (tree[d] || []).some((e) => e.name.toLowerCase() === n.toLowerCase()); };
+	w.platform.invoke = async (service, method, ...args) => {
+		if (service === 'files' && (method === 'createFile' || method === 'createDir')) {
+			w.platform.calls.push([service, method, ...args]);
+			if (has(args[0])) throw new Error("Error invoking remote method 'bltznxt:invoke': Error: EEXIST: file already exists");
+			const [d, n] = split(args[0]);
+			tree[d].push({ name: n, dir: method === 'createDir' });
+			if (method === 'createDir') tree[args[0]] = [];
+			return args[0];
+		}
+		if (service === 'files' && method === 'rename') {
+			w.platform.calls.push([service, method, ...args]);
+			const [d, n] = split(args[0]);
+			tree[d].find((x) => x.name === n).name = split(args[1])[1];
+			for (const k of Object.keys(tree)) {
+				if (isInside(args[0], k)) {
+					tree[movedPath(args[0], args[1], k)] = tree[k];
+					delete tree[k];
+				}
+			}
+			return args[1];
+		}
+		if (service === 'files' && method === 'trash') {
+			w.platform.calls.push([service, method, ...args]);
+			const [d, n] = split(args[0]);
+			tree[d] = tree[d].filter((x) => x.name !== n);
+			return args[0];
+		}
+		if (service === 'shell') {
+			w.platform.calls.push([service, method, ...args]);
+			return undefined;
+		}
+		return inner(service, method, ...args);
+	};
+	w.docs.open({ uri: 'C:\\game\\main.bb', text: 'x' });
+	await settle();
+	return { ...w, shown, asked, tree };
+}
+
+test('explorer: Menübefehle ohne Ordner gesperrt, Umbenennen/Löschen nur auf einer Zeile, F2/Entf nur mit Fokus', async () => {
+	const w = await world({ tree: GAME });
+	assert.equal(w.app.commands.isEnabled('explorer.newFile'), false);
+	w.docs.open({ uri: 'C:\\game\\main.bb', text: 'x' });
+	await settle();
+	assert.equal(w.app.commands.isEnabled('explorer.newFile'), true);
+	assert.equal(w.app.commands.isEnabled('explorer.reveal'), true);
+	// Das Menü auf der leeren Fläche: ohne Umbenennen/Löschen
+	const items = buildMenus(w.app, 'explorer.context')[0].items;
+	assert.deepEqual(items.filter((i) => i.type === 'item').map((i) => i.command), ['explorer.newFile', 'explorer.newFolder', 'explorer.reveal', 'explorer.copyPath']);
+	// F2 und Entf behandelt die Liste selbst (nur mit Fokus auf einer Zeile); im Menü stehen sie trotzdem
+	assert.ok(!w.app.keybindings.resolve('F2') && !w.app.keybindings.resolve('Delete'), 'kein globales Kürzel: Entf im Editor bleibt Entf');
+	assert.equal(w.app.keybindings.keyFor('explorer.rename'), 'F2');
+	assert.equal(w.app.keybindings.keyFor('explorer.delete'), 'Delete');
+});
+
+test('explorer: neue Datei im Unterordner — Ordner klappt auf, Datei öffnet; vorhandener Name fragt neu', async () => {
+	const w = await editWorld({ prompts: ['level.bb', 'boss.bb'] });
+	await w.app.commands.execute('explorer.newFile', 'C:\\game\\data');
+	assert.match(w.asked[0].label, /data/);
+	assert.match(w.shown[0].text, /"level.bb" already exists/);
+	const created = w.platform.calls.filter((c) => c[1] === 'createFile');
+	assert.deepEqual(created.map((c) => c.slice(2)), [['C:\\game\\data\\level.bb', 'C:\\game'], ['C:\\game\\data\\boss.bb', 'C:\\game']]);
+	assert.ok(names(w).includes(' boss.bb'), names(w).join('|'));
+	assert.equal(w.docs.active.uri, 'C:\\game\\data\\boss.bb');
+});
+
+test('explorer: ungültiger Name meldet sich, Abbrechen tut nichts; neuer Ordner neben einer Datei', async () => {
+	const w = await editWorld({ prompts: ['a:b', 'tools'] });
+	await w.app.commands.execute('explorer.newFolder', 'C:\\game\\main.bb');
+	assert.match(w.shown[0].text, /must not contain/);
+	assert.deepEqual(w.platform.calls.filter((c) => c[1] === 'createDir').map((c) => c[2]), ['C:\\game\\tools']);
+	const before = w.platform.calls.length;
+	await w.app.commands.execute('explorer.newFile'); // Eingabe ohne Antwort = Abbrechen
+	assert.equal(w.platform.calls.filter((c, i) => i >= before && c[1] === 'createFile').length, 0);
+});
+
+test('explorer: Umbenennen — offene Reiter folgen, Ungespeichertes bleibt ungespeichert', async () => {
+	const w = await editWorld({ prompts: ['haupt.bb', 'levels'] });
+	const level = w.docs.open({ uri: 'C:\\game\\data\\level.bb', text: 'alt' });
+	w.docs.setText(level.id, 'neu');
+	const main = w.docs.find('C:\\game\\main.bb');
+	await w.app.commands.execute('explorer.rename', 'C:\\game\\main.bb');
+	assert.equal(w.asked[0].value, 'main.bb');
+	assert.equal(main.uri, 'C:\\game\\haupt.bb');
+	assert.equal(main.dirty, false);
+	await w.app.commands.execute('explorer.rename', 'C:\\game\\data');
+	assert.equal(level.uri, 'C:\\game\\levels\\level.bb');
+	assert.equal(level.dirty, true);
+	assert.equal(level.text, 'neu');
+	assert.ok(names(w).includes('levels'), names(w).join('|'));
+});
+
+test('explorer: Löschen fragt; Nein lässt alles, Ja in den Papierkorb; geänderter Reiter bleibt offen', async () => {
+	const w = await editWorld({ answers: ['no', 'yes', 'yes'] });
+	const level = w.docs.open({ uri: 'C:\\game\\data\\level.bb', text: 'alt' });
+	w.docs.setText(level.id, 'neu');
+	const a2 = w.docs.open({ uri: 'C:\\game\\a2.bb', text: 'x' });
+	await w.app.commands.execute('explorer.delete', 'C:\\game\\a2.bb');
+	assert.match(w.shown[0].text, /Move "a2.bb" to the Recycle Bin\?/);
+	assert.equal(w.platform.calls.filter((c) => c[1] === 'trash').length, 0);
+	await w.app.commands.execute('explorer.delete', 'C:\\game\\a2.bb');
+	assert.deepEqual(w.platform.calls.filter((c) => c[1] === 'trash').map((c) => c.slice(2)), [['C:\\game\\a2.bb', 'C:\\game']]);
+	assert.equal(w.docs.get(a2.id), undefined, 'Reiter ohne Änderungen geht mit');
+	await w.app.commands.execute('explorer.delete', 'C:\\game\\data');
+	assert.match(w.shown[2].text, /folder "data".*\n\nUnsaved changes in level\.bb/s);
+	assert.equal(w.docs.get(level.id), level, 'geänderter Reiter bleibt');
+	assert.ok(!names(w).includes('data'));
+});
+
+test('explorer: Im Dateimanager zeigen und Pfad kopieren — ohne Zeile der gezeigte Ordner', async () => {
+	const w = await editWorld();
+	await w.app.commands.execute('explorer.reveal');
+	await w.app.commands.execute('explorer.copyPath', 'C:\\game\\main.bb');
+	assert.deepEqual(w.platform.calls.filter((c) => c[0] === 'shell'), [['shell', 'showInFolder', 'C:\\game'], ['shell', 'copyText', 'C:\\game\\main.bb']]);
+});
+
+test('documents: move ändert den Ort, nicht den Stand des Textes', () => {
+	const docs = createDocuments();
+	const d = docs.open({ uri: 'C:\\a.bb', text: 'x' });
+	docs.setText(d.id, 'y');
+	const seen = [];
+	docs.on('renamed', (doc) => seen.push(doc.uri));
+	docs.move(d.id, 'C:\\b.bb');
+	assert.equal(d.uri, 'C:\\b.bb');
+	assert.equal(d.title, 'b.bb');
+	assert.equal(d.dirty, true);
+	assert.deepEqual(seen, ['C:\\b.bb']);
+	docs.move(d.id, 'C:\\b.bb'); // gleich: kein Ereignis
+	assert.equal(seen.length, 1);
+	const scratch = docs.open({ text: '' });
+	docs.move(scratch.id, 'C:\\c.bb'); // namenlos: bleibt namenlos
+	assert.equal(scratch.uri, null);
 });
