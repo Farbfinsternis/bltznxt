@@ -79,7 +79,8 @@ What is in the package
   bin/             blitzcc, the compiler
   ide/              the IDE (an Electron application)
   src/, libs/       the runtime headers and the SDL3 libraries the programs are built with
-  samples/          Friendly Fire, a small Quake III style arena shooter written in Blitz3D
+  samples/          Friendly Fire, a small Quake III style arena shooter written in Blitz3D,
+                    and Netchat, a chat that shows the network commands
   examples/         more small programs
   LICENSES/         license texts of the bundled software
 

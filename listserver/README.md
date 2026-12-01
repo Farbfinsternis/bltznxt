@@ -93,8 +93,8 @@ Limits against abuse: names and IDs up to 64 characters, at most 8 games per IP 
 most 60 requests per IP address and minute. A knock makes a host send three small packets to
 the given address, so knocks only take global IPv6 or public IPv4 addresses.
 
-Reports (`a=report`, sent by `NetGameReport`) are for public tests such as Netchat
-([samples/netchat/](../samples/netchat/)): a program sends an anonymous text, and the server
+Reports (`a=report`, sent by `NetGameReport`) are for public tests such as the
+Netchat test of the network update: a program sends an anonymous text, and the server
 appends it to its report file with a separator line that names the day (no time), the `app` and
 the protocol. It stores neither the sender's IP address nor the time; the address is only kept
 for a while for the request limit, as with every request. Control characters other than line

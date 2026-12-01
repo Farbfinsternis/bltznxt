@@ -28,6 +28,11 @@ Wend
 StopNetGame
 ```
 
+A complete program to read: [samples/netchat/netchat.bb](samples/netchat/netchat.bb), a chat
+with one room that finds others in the LAN or through a list server, merges rooms, survives
+host migrations and tells the user when their network blocks UDP. Set `SERVER_URL` in it to your
+own list server for internet play.
+
 ## Differences from Blitz3D
 
 | Topic | Blitz3D (DirectPlay) | BlitzNext |
@@ -67,7 +72,7 @@ game already started" (hosting or joining twice).
 | `NetGameForwarded()` | While hosting: 1 if the router forwards the game port, 0 if not, -1 while the answer is still pending (a few seconds after hosting) |
 | `NetGameServerStatus()` | HTTP status of the last list request to the list server: 200 if it worked, the error otherwise (404: the list server is gone), 0 without an answer, -1 if none was made yet |
 | `NetGameLog file$` | Writes a diagnostic log of the network code to `file$` (see below); `""` stops it |
-| `NetGameReport(text$)` | Sends `text$` (at most 16 KB) as a report to the list server (`a=report`) and waits for the answer, at most 10 s; returns 1 if it was stored, 0 if not (the reason goes to stderr). Meant for public tests that collect diagnostic logs, see [samples/netchat/](samples/netchat/); the program decides what goes into the text |
+| `NetGameReport(text$)` | Sends `text$` (at most 16 KB) as a report to the list server (`a=report`) and waits for the answer, at most 10 s; returns 1 if it was stored, 0 if not (the reason goes to stderr). Meant for public tests that collect diagnostic logs, as in the Netchat test of this update; the program decides what goes into the text |
 
 A join dialog in a few lines:
 

@@ -1,0 +1,4 @@
+server 0 28803 --reports bin/net_report/reports.log
+start r 500
+start z 4500
+timeout 20

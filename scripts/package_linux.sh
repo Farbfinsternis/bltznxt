@@ -22,6 +22,7 @@
 #     src/thirdparty/        stb, dr_mp3, ...
 #     libs/linux/            SDL3, SDL3_ttf (headers and shared libraries)
 #     samples/friendlyfire/  the sample game
+#     samples/netchat/       chat sample for the net commands
 #     examples/              more examples
 #
 # Unlike the Windows package there is no C++ compiler inside: blitzcc uses the
@@ -102,6 +103,8 @@ log "... samples"
 mkdir -p "$OUT/samples"
 rsync -a --exclude '*.exe' --exclude '*.dll' --exclude 'kenney' --exclude 'roh' --exclude 'astra' \
       --exclude '__pycache__' --exclude '*.pyc' "$ROOT/samples/friendlyfire" "$OUT/samples/"
+rsync -a --exclude '*.exe' --exclude '*.dll' --exclude '*.cpp' --exclude '*.log' --exclude '*.txt' \
+      --exclude '*.net' "$ROOT/samples/netchat" "$OUT/samples/"
 if [ -d "$ROOT/examples" ]; then
     rsync -a --exclude '*.exe' --exclude '*.dll' --exclude '*.cpp' --exclude '__pycache__' "$ROOT/examples" "$OUT/"
 fi

@@ -70,7 +70,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === '--quiet') opt.quiet = true;
   else if (a === '--allow-local-ip6') opt.localIp6 = true;   // nur Tests: ip6= auch ::1 und LAN
   else if (a === '--allow-local-ip4') opt.localIp4 = true;   // nur Tests: map4= und ip4= auch 127.0.0.1 und LAN
-  else if (a === '--gone') opt.gone = true;                  // nur Tests: Netchat erkennt das Testende
+  else if (a === '--gone') opt.gone = true;                  // nur Tests: merkt ein Programm, dass der Listen-Server weg ist?
   else if (a === '--reports') opt.reports = process.argv[++i]; // Datei fuer a=report
   else { console.error('unknown option ' + a); process.exit(2); }
 }
@@ -199,7 +199,7 @@ function handle(ip, p) {
       return ['ok', ...lines].join('\n') + '\n';
     }
     case 'report': {
-      // Ein anonymer Bericht (Netchat, samples/netchat/KONZEPT.md): an die Datei
+      // Ein anonymer Bericht (Netchat-Test, KONZEPT.md bis 2f3cf2b in der Git-Historie): an die Datei
       // anhaengen, ohne IP-Adresse und ohne Uhrzeit, nur mit dem Tag
       if (!opt.reports) return 'err off';
       if (p.get('_toolong')) return 'err too large';

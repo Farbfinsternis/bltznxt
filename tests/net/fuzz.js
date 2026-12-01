@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Beschiesst die Net-Befehle mit kaputten Paketen (samples/netchat/KONZEPT.md, C2).
+// Beschiesst die Net-Befehle mit kaputten Paketen (Netchat-Test, Paket C2; KONZEPT.md in der Git-Historie).
 //
 //   node fuzz.js --host 127.0.0.1 --target 28780 --fake 28781 [--time 6000] [--seed 1]
 //

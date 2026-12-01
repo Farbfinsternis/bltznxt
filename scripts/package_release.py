@@ -24,6 +24,7 @@ Aufbau des Pakets:
       libs/                   SDL3, SDL3_ttf
       tools/mingw64/          g++ - auf das Noetige verkleinert
       samples/friendlyfire/     das Beispielspiel (Quelltexte und Daten)
+      samples/netchat/          Chat-Beispiel fuer die Net-Befehle
       examples/               weitere Beispiele
 
 blitzcc findet Toolchain, Header und Bibliotheken relativ zu seinem eigenen Ort
@@ -178,6 +179,8 @@ def add_samples(out):
     lt = ROOT / "samples" / "friendlyfire"
     copy_tree(lt, out / "samples" / "friendlyfire",
               ignore=ignore_patterns("*.exe", "*.dll", "kenney", "roh", "astra", "__pycache__", "*.pyc"))
+    copy_tree(ROOT / "samples" / "netchat", out / "samples" / "netchat",
+              ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "*.log", "*.txt", "*.net"))
     if (ROOT / "examples").exists():
         copy_tree(ROOT / "examples", out / "examples",
                   ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "__pycache__"))
