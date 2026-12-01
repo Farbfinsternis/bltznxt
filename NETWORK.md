@@ -454,7 +454,7 @@ verrät wie eine IPv4-Adresse den Anschluss, aber nicht dauerhaft den Rechner. I
 | 6.4 ✅ | Klopfen (`a=knock`, Abfrage durch den Host, Pakete an den Klopfer) | Test: Host, dessen Pakete von Fremden die Testumgebung verwirft, bis er geklopft hat – **erledigt 2026-11-17**, siehe unten |
 | 6.5 ⊘ | UPnP-Lücke (`AddPinhole`/`DeletePinhole`), nur wenn Entscheidung 3 so fällt | Test gegen nachgebauten Router; Versuch am echten Router – **entfällt 2026-11-17**: der Router des Entwicklers bietet den Dienst nicht an, siehe unten |
 | 6.6 ✅ | Doku: NETWORKING.md (IPv6, Schreibweise, Firewall, Datenschutz), README des Listen-Servers | Unterschiede an allen Stellen gleich beschrieben – **erledigt 2026-11-17**: NETWORKING.md (Abschnitt IPv6, Privacy, Tabellen, Beispiele), listserver/README.md (mit 6.3/6.4), KNOWN_ISSUES.md, README.md, roadmap.md |
-| 6.7 | Echter Versuch über zwei Anschlüsse | Ein Rechner hinter Carrier-NAT hostet, ein anderer Anschluss tritt über IPv6 bei – ◇ als öffentlicher Test-Chat, Konzept in [samples/netchat/KONZEPT.md](samples/netchat/KONZEPT.md) (2026-11-17) |
+| 6.7 | Echter Versuch über zwei Anschlüsse | Ein Rechner hinter Carrier-NAT hostet, ein anderer Anschluss tritt über IPv6 bei – ◇ als öffentlicher Test-Chat, Konzept in [samples/netchat/KONZEPT.md](samples/netchat/KONZEPT.md) (2026-11-17) – Beitritt über zwei Anschlüsse belegt 2026-12-01, aber über IPv4 (STUN-Abbildung), weil das Büro kein IPv6 hat |
 
 **Stand 6.1 (2026-11-17).** `bb_NetAddr_` (Familie, 16 Byte, Port, Zone) ersetzt
 `sockaddr_in` in Peers, Angeboten, Beitritt und Rechnerliste; Vergleich, Text, Umwandlung und
@@ -738,7 +738,7 @@ Nutzer nach der Auswertung der ersten.
 | S3 ✅ | Beitritt mit Hole Punching: STUN beim Client, Klopfen mit Abbildung, KNOCK vom IPv4-Spielport, JOIN an `map4` | Fall `punch4` grün, alle bisherigen `tests/net`-Fälle grün – **erledigt 2026-11-24**, siehe unten |
 | S4 ✅ | Host-Migration mit Abbildungen und KNOCK des neuen Hosts | Fall `migrate_punch` grün – **erledigt 2026-11-24**, siehe unten |
 | S5 ✅ | Doku: NETWORKING.md (Hole Punching, STUN, Datenschutz, `stun = 0`), listserver/README.md, Netchat-Bericht (Klasse, Beitritte über Hole Punching) | Unterschiede an allen Stellen gleich beschrieben – **erledigt 2026-11-24**, siehe unten |
-| S6 | Echter Versuch: Host hinter Carrier-NAT, Client nur IPv4 über Handy-Hotspot | Beitritt gelingt; Log zeigt `hole punched` |
+| S6 | Echter Versuch: Host hinter Carrier-NAT, Client nur IPv4 über Handy-Hotspot | Beitritt gelingt; Log zeigt `hole punched` – Beitritt belegt 2026-12-01 (Büro → Heim, siehe „Echter Versuch 2026-12-01“), `hole punched` nicht nötig, weil das Carrier-NAT nicht filtert |
 
 **Stand S1 (2026-11-24).** `bb_net.h`, Abschnitt „STUN“: Binding Request mit zufälliger
 Kennung, Antwort mit `XOR-MAPPED-ADDRESS`, ersatzweise `MAPPED-ADDRESS`. Ein Host mit
@@ -953,3 +953,26 @@ STUN mapping` bzw. `via the listed address` (Fall `join_via`). Ein zweiter Teste
 einem Netz ohne STUN-Antwort und ohne globales IPv6 (UDP nach außen offenbar gesperrt) und war
 51 min allein. Damit ist der Kern von S6 belegt; ein Bericht mit `via the host's STUN mapping` oder `hole
 punched` aus der neuen Fassung soll es noch im Log bestätigen.
+
+**Echter Versuch 2026-12-01 (Entwickler, zwei Anschlüsse).** Host am Heimanschluss hinter
+Carrier-NAT (Fassung `netchat-round-2b`, Start 07:07), Client im Büro rund 40 km entfernt an einem
+anderen Anschluss (Start 10:31). Beide Berichte kamen über `games.php` an und passen über die
+Zeiten zusammen (Host: Beitritt bei Sekunde 12260, Gast geht bei 18643, also 6383 s; Client:
+106 min 24 s).
+
+- Host: `STUN: 2 of 2 server(s) answered; IPv4 public, mapping stable`, `list server: public IPv4
+  mapping reported`, dann `a program joined over IPv4 (IPv4 public), it reports 1 address (IPv4)`.
+  Kein `answered knock(s)` vor dem Beitritt.
+- Client: `IPv4 private, IPv6 none`, `join: trying 2 addresses (IPv4, IPv6), game from the list
+  server`, `join: also trying the host's STUN mapping (IPv4)`, **`join: joined over IPv4 via the
+  host's STUN mapping after 0.1 s`**.
+- Je eine Nachricht hin und zurück, 1 h 46 min ohne Verbindungsverlust, beide Seiten regulär
+  beendet (`closed by the user`, Host kurz nach dem Client).
+
+Damit ist das im Log bestätigt, was der Bericht vom 30.11. nur erschließen ließ: Ein Client nur über
+IPv4 erreicht einen Host hinter Carrier-NAT über dessen STUN-Abbildung, ohne Einstellung und
+ohne UPnP. Nach 0,1 s kann noch kein Klopfen gewirkt haben (der Host fragt alle 3 s), das
+Carrier-NAT dieses Anbieters filtert also endpunktunabhängig. Deshalb hat dieser Versuch das Hole
+Punching selbst (S3) nicht gebraucht und nicht geprüft. Das zeigt erst ein Host hinter einem NAT,
+das fremde Absender verwirft. Offen dafür: der Rollentausch (Büro hostet, Heim tritt bei) und
+Berichte von Testern hinter solchen Routern.
