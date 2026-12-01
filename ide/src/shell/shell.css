@@ -159,7 +159,7 @@ button {
 
 /* ---- Symbolleiste ---------------------------------------------------------- */
 
-.toolbar {
+.ide > .toolbar {
 	display: flex;
 	align-items: center;
 	flex: none;
@@ -195,7 +195,7 @@ button {
 	background: var(--border);
 }
 
-.icon svg {
+.ide .icon svg {
 	width: 16px;
 	height: 16px;
 	fill: currentColor;
@@ -204,7 +204,7 @@ button {
 
 /* ---- Tabs ------------------------------------------------------------------ */
 
-.tabs {
+.main > .tabs {
 	display: flex;
 	flex: none;
 	overflow-x: auto;
@@ -213,7 +213,7 @@ button {
 	user-select: none;
 }
 
-.tab {
+.tabs > .tab {
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -224,11 +224,11 @@ button {
 	white-space: nowrap;
 }
 
-.tab:hover {
+.tabs > .tab:hover {
 	background: var(--bg-hover);
 }
 
-.tab.active {
+.tabs > .tab.active {
 	background: var(--bg);
 	color: var(--fg);
 	box-shadow: inset 0 1px 0 var(--accent);
@@ -258,13 +258,13 @@ button {
 
 /* ---- Rumpf: Seitenleiste | Hauptbereich ------------------------------------------ */
 
-.body {
+.ide > .body {
 	display: flex;
 	flex: 1;
 	min-height: 0;
 }
 
-.main {
+.body > .main {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
@@ -282,7 +282,7 @@ button {
 	overflow: hidden;
 }
 
-.sidebar .view {
+.sidebar > .view {
 	position: relative;
 	inset: auto;
 	flex: 1;
@@ -321,7 +321,8 @@ body.resizing {
 	min-height: 0;
 }
 
-.view {
+.editor-area > .view,
+.panel-body > .view {
 	position: absolute;
 	inset: 0;
 }
@@ -406,7 +407,7 @@ body.resizing {
 	background: rgba(0, 0, 0, 0.45);
 }
 
-.dialog {
+.dialog-layer .dialog {
 	min-width: 320px;
 	max-width: 520px;
 	background: var(--bg-raised);
@@ -642,7 +643,7 @@ body.resizing {
 
 /* ---- Gliederung (Erweiterung "outline")-------------------------------------------- */
 
-.outline {
+.sidebar .outline {
 	display: flex;
 	flex-direction: column;
 }

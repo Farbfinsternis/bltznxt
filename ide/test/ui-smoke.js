@@ -1350,7 +1350,7 @@ async function scenarioIntelliSense() {
 	const main = path.join(dir, 'spiel.bb');
 	fs.writeFileSync(main, 'Include "lib/vektor.bb"\r\nGlobal spieler.Vec = New Vec\r\n');
 	hostService.setLaunchArgs(['electron', 'app', main], false, dir);
-	const { win, errors, started } = await openWindow(dir);
+	const { win, errors, started } = await openWindow(dir, { offscreen: Boolean(process.env.UI_SHOT) });
 	check('IntelliSense: IDE gestartet', started);
 	if (!started) return win.destroy();
 	await waitFor(win, `window.__ide.app.documents.active !== null && ${edApi} !== null && ${edApi}.editor.getModel() !== null`, 8000);
@@ -1384,6 +1384,20 @@ async function scenarioIntelliSense() {
 	check('IntelliSense: Funktion aus einer nicht geöffneten Include-Datei', vec.includes('VecLaenge'), vec.slice(0, 5).join(','));
 	const fields = await suggest('spieler\\');
 	check('IntelliSense: Felder eines Types aus der Include-Datei', fields.join(',') === 'x#,y#', fields.join(','));
+	// Der Text steht sichtbar neben dem Symbol: die Klassen der Shell (.main,
+	// .body, ...) dürfen nicht in Monacos Widgets hineinwirken (0.8.0-Paket)
+	const row = await js(win, `(() => {
+		const r = document.querySelector('.suggest-widget .monaco-list-row');
+		const box = (s) => { const b = r.querySelector(s).getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; };
+		const rb = r.getBoundingClientRect();
+		return { row: { t: Math.round(rb.top), h: Math.round(rb.height) }, icon: box('.suggest-icon'), label: box('.label-name') };
+	})()`);
+	check('IntelliSense: Vorschlagstext neben dem Symbol sichtbar',
+		row.icon.w <= 24 && row.label.w > 0 && row.label.l > row.icon.l && row.label.t >= row.row.t && row.label.t + row.label.h <= row.row.t + row.row.h + 1,
+		JSON.stringify(row));
+	if (process.env.UI_SHOT) {
+		fs.writeFileSync(path.join(process.env.UI_SHOT, 'intellisense.png'), (await win.webContents.capturePage()).toPNG());
+	}
 
 	// Parameterhilfe
 	const hint = async (text) => {
