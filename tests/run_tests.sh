@@ -130,6 +130,14 @@ else
     echo "FAIL (net runner): $net_result"; ((FAIL++))
 fi
 
+# ---- Plugin-System (tests/plugins/, PLUGINS.md) ----
+plug_result=$(bash tests/plugins/run_plugin_tests.sh | tee /dev/stderr | tail -1)
+if [[ "$plug_result" =~ $net_re ]]; then
+    ((PASS += BASH_REMATCH[1])); ((FAIL += BASH_REMATCH[2])); ((SKIP += BASH_REMATCH[3]))
+else
+    echo "FAIL (plugin runner): $plug_result"; ((FAIL++))
+fi
+
 # ---- Programm-Icon und Versionsangaben (blitzcc -icon/-version, ide/PLAN.md P9) ----
 # Das Programm muss bauen und laufen (die Laufzeit setzt das Icon aus dem PNG);
 # unter Windows muessen Versionsangaben und Icon in der EXE stehen.

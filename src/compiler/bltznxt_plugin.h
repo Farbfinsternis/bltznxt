@@ -1,0 +1,187 @@
+/*
+ * bltznxt_plugin.h - the BLTZNXT plugin interface
+ *
+ * ABI 0 ("preview"): this interface may still change. ABI 1 will be frozen;
+ * from then on a plugin built against it keeps working with every later
+ * BLTZNXT version. Concept and rules: PLUGINS.md in the BLTZNXT repository.
+ *
+ * Copyright (c) 2026 the BLTZNXT authors
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty. In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ */
+
+/*
+ * The rules (they never change, see PLUGINS.md):
+ *
+ *  1. Plain C at the boundary: no C++ classes, no exceptions, no std:: types.
+ *  2. One exported entry point, bltz_plugin_entry(). Everything else is
+ *     exchanged through tables.
+ *  3. Every struct starts with its own size and only ever grows at the end.
+ *     Fill in `size` with sizeof() of the struct you compiled against.
+ *  4. Host services come in versioned interfaces, fetched by name and
+ *     version with get_interface(). A published interface never changes.
+ *  5. Whoever allocates memory frees it. Strings you return are copied by
+ *     the host at once; pointers the host gives you are valid only until
+ *     your command returns.
+ *  6. Only the main thread calls commands, hooks and host functions.
+ *  7. Ask for what you need. An unknown interface is NULL, never a crash.
+ *
+ * Strings at the boundary are UTF-8 and NUL-terminated. Every command name
+ * starts with the plugin's prefix.
+ */
+
+#ifndef BLTZNXT_PLUGIN_H
+#define BLTZNXT_PLUGIN_H
+
+#include <stdint.h>
+
+#define BLTZ_PLUGIN_ABI 0
+
+#if defined(_WIN32)
+#  define BLTZ_EXPORT __declspec(dllexport)
+#else
+#  define BLTZ_EXPORT __attribute__((visibility("default")))
+#endif
+
+#ifdef __cplusplus
+#  define BLTZ_EXTERN_C extern "C"
+extern "C" {
+#else
+#  define BLTZ_EXTERN_C
+#endif
+
+/* What the host is doing when it calls bltz_plugin_entry(). */
+enum {
+  /* The compiler or the IDE only wants the description. The plugin must not
+     start anything: no network, no files, no windows, no threads. */
+  BLTZ_DESCRIBE = 1,
+  /* A program is running. The plugin starts its work in hooks->load. */
+  BLTZ_RUN = 2
+};
+
+/* One call of a command. Opaque: read it with the bltz.core interface. */
+typedef struct bltz_call bltz_call;
+
+typedef void (*bltz_fn)(bltz_call *call);
+
+typedef struct bltz_host {
+  uint32_t size;
+  uint32_t abi;    /* BLTZ_PLUGIN_ABI of the host */
+  uint32_t mode;   /* BLTZ_DESCRIBE or BLTZ_RUN */
+  /* Returns the interface, or NULL if this host does not have it. */
+  const void *(*get_interface)(const char *name, uint32_t version);
+} bltz_host;
+
+/*
+ * A command, written like the built-in ones:
+ *
+ *   name    "SteamAchievement" - must start with the plugin's prefix
+ *   ret     "%" int, "#" float, "$" string, "" none
+ *   params  comma list of name + type, e.g. "name$,unlock%=1,scale#?"
+ *           "=value" or "?" makes a parameter optional ("?" = 0, 0.0, "");
+ *           optional parameters come last
+ *   help    one line for the IDE, e.g. "SteamAchievement(name$[,unlock%])"
+ */
+typedef struct bltz_command {
+  uint32_t size;
+  const char *name;
+  const char *ret;
+  const char *params;
+  const char *help;
+  bltz_fn fn;
+} bltz_command;
+
+/* All hooks are optional (NULL). */
+typedef struct bltz_hooks {
+  uint32_t size;
+  /* Before the program's first line, only if the program uses the plugin.
+     May fail quietly: the program still starts, the plugin's commands
+     report that the service is not available. */
+  void (*load)(void);
+  /* Once per frame (Flip) and while the program waits (Delay, WaitKey ...).
+     The place to pump a service's callbacks. */
+  void (*frame)(void);
+  /* At program end, after End, after a runtime error. */
+  void (*unload)(void);
+} bltz_hooks;
+
+typedef struct bltz_plugin {
+  uint32_t size;
+  uint32_t abi;               /* BLTZ_PLUGIN_ABI the plugin was built with */
+  const char *name;           /* folder and file name: "steam" */
+  const char *version;        /* "1.2.0", for display only */
+  const char *prefix;         /* "Steam" */
+  uint32_t command_size;      /* sizeof(bltz_command) */
+  uint32_t command_count;
+  const bltz_command *commands;
+  const bltz_hooks *hooks;    /* may be NULL */
+  /* Files that must sit next to the program, NULL-terminated, e.g.
+     { "steam_api64.dll", NULL }. May be NULL. */
+  const char *const *ship_files;
+} bltz_plugin;
+
+/*
+ * The only export. Called once with mode BLTZ_DESCRIBE by the compiler and
+ * the IDE, once with BLTZ_RUN by a program. Keep `host`, it stays valid for
+ * as long as the plugin is loaded. Return NULL to refuse loading.
+ *
+ *   BLTZ_PLUGIN_ENTRY { ...; return &my_plugin; }
+ */
+#define BLTZ_PLUGIN_ENTRY \
+  BLTZ_EXTERN_C BLTZ_EXPORT const bltz_plugin *bltz_plugin_entry(const bltz_host *host)
+
+typedef const bltz_plugin *(*bltz_entry_fn)(const bltz_host *host);
+
+/* ---- Interface "bltz.core", version 1 ------------------------------------ */
+
+#define BLTZ_CORE "bltz.core"
+
+typedef struct bltz_core_v1 {
+  uint32_t size;
+
+  /* Arguments, index from 0. Optional parameters arrive with their default
+     already filled in, and every argument already has the declared type. */
+  int32_t     (*arg_int)(bltz_call *call, int32_t index);
+  float       (*arg_float)(bltz_call *call, int32_t index);
+  /* UTF-8, NUL-terminated, valid until the command returns. `len` may be
+     NULL; it receives the length in bytes. */
+  const char *(*arg_string)(bltz_call *call, int32_t index, int32_t *len);
+
+  /* Result. Use the one matching the declared return type. The string is
+     copied at once; len < 0 means "up to the NUL". */
+  void (*return_int)(bltz_call *call, int32_t value);
+  void (*return_float)(bltz_call *call, float value);
+  void (*return_string)(bltz_call *call, const char *utf8, int32_t len);
+
+  /* A runtime error, reported like the errors of built-in commands. The
+     function returns: clean up and return from the command; the host then
+     reports the error. Any result set is ignored. */
+  void (*error)(bltz_call *call, const char *utf8);
+
+  /* A line for the debug log (like DebugLog). Any time, also in hooks. */
+  void (*log)(const char *utf8);
+
+  /* "0.8.0" and "windows" / "linux" / "macos" */
+  const char *(*version)(void);
+  const char *(*platform)(void);
+} bltz_core_v1;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* BLTZNXT_PLUGIN_H */

@@ -696,6 +696,16 @@ Cloud-Speicher, Overlay, Ranglisten, Lobbys/Relais), Laden von `steam_api` erst 
 Entwickelt und getestet mit Valves Test-App-ID 480. Anteil der IDE: Abschnitt `steam` in der
 Projektdatei (App-ID), beim Bauen `steam_appid.txt` und die Laufzeit-DLL neben die EXE.
 
+**Umfang und Reihenfolge (Nutzer 2026-12-02):** Das Steam-Update hat zwei Ziele:
+1. Nutzer können in **ihren eigenen Spielen** das Steam-Framework (Steamworks) verwenden.
+2. Es **hilft beim Veröffentlichen** auf Steam (z. B. Release-Build ohne Debug, `steam_appid.txt`
+   und DLL nur für Tests, Depot-/Build-Skripte für SteamPipe, Prüfliste für die Store-Seite —
+   Einzelheiten im Konzept).
+
+Voraussetzung sind der **Debugger** und der **Debugger in der IDE**; Reihenfolge damit:
+Debugger-Update → Debugger in der IDE → Steam-Update. Das Plugin-System wird vorgezogen und
+jetzt geplant und gebaut (Nutzer 2026-12-02); Konzept in [PLUGINS.md](../PLUGINS.md).
+
 ---
 
 ## 4. Entschiedene Fragen (2026-09-29)

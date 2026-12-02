@@ -97,6 +97,8 @@ Der Ersatz im NEXT hat andere Anforderungen:
 - Das Plugin meldet sich selbst an, mit Versionskennung, statt in einer Textdatei daneben deklariert
   zu werden — eine veraltete Erweiterung wird erkannt, statt abzustürzen.
 
+Ausgearbeitet in [PLUGINS.md](PLUGINS.md) (Konzept 2026-12-02).
+
 ## Netzwerk: Mehrspieler ohne eigenen Server (Entwurf, 2026-09-26)
 
 Ziel: Online-Spiele, für die der Entwickler keinen Spielserver betreibt. „Ganz ohne Server" geht
@@ -206,7 +208,7 @@ Die Liste GLTF/PBR/Shader ist richtig, aber in dieser Reihenfolge falsch sortier
 | 2 | Materialmodell und IBL | Das eigentliche PBR. Mit vorhandenen Meshes testbar, ohne neues Dateiformat |
 | 3 | glTF, vollständig | Der Behälter, der genau diese Materialien transportiert. Im alten Pfad liest der Lader glTF schon vorher, für Friendly Fire — hier kommen die Materialien dazu |
 | 4 | Eigene Shader | Permanente API-Festlegung — zuletzt, mit Bedacht |
-| 5 | Neues Userlib-System | Plattformübergreifend statt Windows-only. Nach den Shadern, weil eine Erweiterung dieselben Materialien ansprechen können soll wie die Engine |
+| 5 | Neues Userlib-System | Plattformübergreifend statt Windows-only. Nach den Shadern, weil eine Erweiterung dieselben Materialien ansprechen können soll wie die Engine. **Überholt 2026-12-02:** das Plugin-System wird vorgezogen ([PLUGINS.md](PLUGINS.md)); Grafik kommt dort als späterer, versionierter Schnittstellen-Teil, sodass der Kern nicht auf die Shader warten muss |
 | — | Netzwerk über WebRTC (Entwurf) | Unabhängig von der Grafik-Reihe; setzt den DirectPlay-Nachbau aus Phase 1 voraus. Steam/EOS erst nach Schritt 5 |
 
 GLSL als API freizugeben legt BLTZNXT auf OpenGL fest, solange es das Projekt gibt: kein Vulkan,

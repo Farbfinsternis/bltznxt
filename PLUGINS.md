@@ -1,0 +1,373 @@
+# BLTZNXT — Plugin-System (Konzept)
+
+Stand: 2026-12-02 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
+Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 fertig 2026-12-02** (Abschnitt „Stand PL1“).
+
+## Stand PL1 (2026-12-02)
+
+| Datei | Inhalt |
+|---|---|
+| [src/compiler/bltznxt_plugin.h](src/compiler/bltznxt_plugin.h) | Schnittstelle ABI 0 (zlib), Teil `bltz.core` 1 |
+| [src/compiler/plugin_loader.h](src/compiler/plugin_loader.h) | Lader und Prüfung ohne Laufzeit-Abhängigkeit, für Programm und später `blitzcc` (PL2) |
+| [src/compiler/bb_plugin.h](src/compiler/bb_plugin.h) | Laufzeit: Anmelden (`bb_plugin_slot_`), Start, Aufruf, `bltz.core` 1, UTF-8 ↔ 1252, `unload` per `atexit` |
+| [tests/plugins/](tests/plugins/) | Test-Plugin `bltztest` (reines C) mit kaputten Varianten, Prüfstand `harness.cpp`, `run_plugin_tests.sh` (in `tests/run_tests.sh` eingebunden) |
+
+12/12 Fälle unter Windows (MinGW) und Linux (WSL, GCC): Typen hin und zurück, Vorgaben, Umlaute
+(UTF-8 im Plugin, 1252 im Programm, `€` ↔ 0x80), Fehler aus dem Plugin mit `unload`, fehlendes
+Plugin, fehlender und geänderter Befehl, falsches Präfix, zu neue ABI, Plugin lehnt ab, falscher
+Name, Bibliothek ohne Einstieg, Ordner mit Umlaut, `BLTZNXT_PLUGIN_DIR`.
+
+Festgelegt beim Bauen:
+
+- Bibliotheken heißen `<name>.dll` / `<name>.so` / `<name>.dylib`, ohne `lib`-Vorsilbe.
+- Gesucht wird nur im Ordner des Programms (kein Arbeitsverzeichnis, kein PATH: kein
+  DLL-Unterschieben). `BLTZNXT_PLUGIN_DIR` ersetzt den Ordner, für Tests und für `blitzcc` beim
+  Ausführen ohne `-o`. Abhängigkeiten eines Plugins werden unter Windows in dessen Ordner gesucht
+  (`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`), unter Linux über den rpath des Plugins (`$ORIGIN`).
+- `core->error` kehrt zurück; der Host meldet den Fehler, nachdem der Befehl zurückgekehrt ist.
+  So kann das Plugin aufräumen, und der Debugger kann später dort anhalten.
+- `core->log` geht denselben Weg wie `DebugLog`.
+- Bibliotheken werden nie entladen; `unload` läuft beim Programmende, auch nach einem
+  Laufzeitfehler.
+- Noch offen für PL2: `blitzcc` muss `BB_VERSION` setzen (heute steht in `bb_plugin.h` eine
+  feste Vorgabe), und `bb_plugin.h` nur einbinden, wenn das Programm Plugins benutzt.
+- Noch nicht geprüft: Plugin mit MSVC gebaut (kein MSVC auf dem Rechner).
+
+## Entscheidungen (vom Nutzer übernommen 2026-12-02)
+
+| # | Entscheidung |
+|---|---|
+| 1 | Plugins werden **automatisch** in `plugins/` gefunden; in die EXE kommt nur, was das Programm benutzt |
+| 2 | **Pflicht-Präfix** je Plugin; BLTZNXT legt keine eingebauten Befehle mit vergebenem Präfix an |
+| 3 | Strings an der Grenze in **UTF-8**; der Host wandelt aus und nach Windows-1252 |
+| 4 | **Nur fertige Bibliotheken** (`.dll`/`.so`), keine Quelltext-Plugins für ABI 1 |
+| 5 | **Eigenes „Plugin Update“ mit ABI 1**, sobald der Steam-Versuch (PL5) bestanden ist; Reihenfolge Plugins → Debugger → Debugger in der IDE → Steam |
+| 6 | **Keine Grafik** im ersten Schritt; kommt als späterer Teil nach Materialien/Shadern |
+| 7 | `bltznxt_plugin.h` und Vorlage unter **zlib** |
+| 8 | Name nach außen **„Plugins“**, Ordner `plugins/`; `userlibs/` bleibt nur für die `.decls`-Meldung |
+
+Das Plugin-System ersetzt die Userlibs von Blitz3D (`userlibs/*.decls`), die BLTZNXT bewusst nicht
+nachbaut ([VISION.md](VISION.md), Abschnitt „Userlibs“; [KNOWN_ISSUES.md](KNOWN_ISSUES.md)). Es
+ist die Grundlage für das Steam-Update ([ide/PLAN.md](ide/PLAN.md), P10) und später für weitere
+Plattform-Dienste (EOS, Discord …), die nicht in den Kern gehören.
+
+Der Nutzer hat am 2026-12-02 entschieden: **jetzt planen und bauen.** Es ist ein dickes Brett,
+und es muss gut geplant sein, weil man es nicht ständig umstoßen und dabei bestehende Plugins
+brechen darf. Dieses Papier ist deshalb zuerst eine Festlegung von **Regeln, die sich nie ändern**,
+und erst danach ein Bauplan.
+
+## Ziele
+
+1. **Ein Plugin, das einmal läuft, läuft mit jeder späteren BLTZNXT-Version weiter**, ohne neu
+   gebaut zu werden. Das ist das oberste Ziel; alles andere ordnet sich unter.
+2. Ein BLTZNXT-Programm benutzt Plugin-Befehle **wie eingebaute Befehle**: gleiche Schreibweise,
+   gleiche Typkürzel, optionale Parameter, Fehlermeldungen im selben Stil, Färbung und F1-Hilfe in
+   der IDE.
+3. **Windows und Linux** von Anfang an, macOS über denselben Lader, sobald es macOS gibt.
+4. **Jede Sprache mit C-Schnittstelle** kann Plugins bauen (C, C++, Rust, Zig, FreePascal …), mit
+   jedem Compiler (MinGW, MSVC, Clang, GCC). Auch Plugins ohne offenen Quelltext sind möglich.
+5. **Fehler werden erkannt, statt abzustürzen**: veraltetes Plugin, fehlendes Plugin, falscher
+   Handle, Bank zu klein — immer mit einer klaren Meldung.
+6. Das Programm **läuft weiter ohne den Dienst dahinter**, wenn das Plugin das will (Steam nicht
+   gestartet → Befehle melden „nicht verfügbar“, das Spiel startet trotzdem).
+
+Nicht Ziel:
+
+- `.decls` und alte Userlib-DLLs. Die bleiben draußen (32-Bit, `_stdcall`, rohe Zeiger).
+- Zugriff auf Blitz-`Type`-Objekte oder Zeiger in den Speicher des Programms.
+- Grafik im ersten Schritt. Kommt als eigener Schnittstellen-Teil, wenn Materialien und Shader
+  feststehen (siehe „Versionierte Teile“).
+- Plugins in BLTZNXT-Code selbst (Module aus `.bb`). Dafür gibt es `Include`; ein Modulsystem wäre
+  ein eigenes Thema.
+
+## Ausgangslage im Code
+
+Was das Konzept berücksichtigen muss:
+
+| Punkt | Heute | Folge für Plugins |
+|---|---|---|
+| Übersetzung | `blitzcc` erzeugt C++ und ruft `g++` (MinGW mitgeliefert, unter Linux aus dem PATH) | Plugin-Aufrufe werden als C++ im erzeugten Code ausgegeben |
+| Laufzeit | nur Header (`src/compiler/bb_*.h`), steckt in jedem Programm | der Plugin-Lader ist ebenfalls ein Header und kostet Programme ohne Plugins nichts |
+| Befehlstabelle | `commands.h`, erzeugt von `scripts/gen_commands.py` aus den Runtime-Headern | Plugin-Befehle kommen **zusätzlich zur Übersetzungszeit** dazu; die erzeugte Tabelle bleibt unberührt |
+| Programme unter Windows | `-static` gelinkt | ein Plugin hat **seine eigene C-Laufzeit und seinen eigenen Heap**: Speicher darf nie über die Grenze hinweg freigegeben werden |
+| Strings | `bbString` = `std::string`, Inhalt Windows-1252 | über die Grenze geht kein `std::string`; Kodierung muss festgelegt werden (Frage 3) |
+| Banks | Handle → `std::vector<uint8_t>`, Grenzen geprüft | ein Plugin bekommt Zeiger **und Länge**, nur für die Dauer des Aufrufs |
+| Laufzeitfehler | `bb_RuntimeError`: Meldung auf stderr, Ende; Zeile kommt mit dem Debugger-Update | Plugin-Fehler laufen durch dieselbe Funktion |
+| IDE | holt die Befehlsliste vom Compiler (`toolchain.symbols()`), keine Kopie | Plugin-Befehle erscheinen in der IDE automatisch, wenn der Compiler sie meldet |
+| `userlibs/` | wird nur gelesen, um bei einem `.decls`-Befehl eine hilfreiche Meldung zu geben | bleibt so; Plugins bekommen einen eigenen Ordner |
+
+## Die Regeln, die sich nie ändern
+
+Diese Regeln sind der eigentliche Vertrag. Sie stehen in der Plugin-Doku für Autoren ganz oben
+und werden ab ABI 1.0 nicht mehr angefasst.
+
+1. **Reines C an der Grenze.** Keine C++-Klassen, keine Exceptions, keine `std::`-Typen. Eine
+   Aufrufkonvention je Plattform (die Standard-Konvention von 64-Bit-Windows bzw. System V).
+2. **Ein einziger exportierter Einstiegspunkt**: `bltz_plugin_entry`. Alles Weitere tauschen Host
+   und Plugin über Tabellen aus, die sie sich gegenseitig geben.
+3. **Jede Struktur beginnt mit ihrer Größe** (`uint32_t size`). Strukturen werden nur **hinten**
+   erweitert. Wer eine kleinere Struktur bekommt, als er kennt, liest nur bis `size`; neue Felder
+   haben eine Vorgabe, die dem alten Verhalten entspricht.
+4. **Versionierte Teile statt einer großen Schnittstelle.** Ein Plugin fragt den Host nach Teilen
+   mit Namen und Version (`"bltz.core", 1`). Ein veröffentlichter Teil wird nie verändert; eine
+   Änderung ist ein neuer Teil mit höherer Version, der alte bleibt erhalten.
+5. **Wer Speicher anlegt, gibt ihn frei.** Gibt das Plugin einen String zurück, kopiert der Host
+   ihn sofort. Gibt der Host dem Plugin einen Zeiger, gilt er nur bis zum Ende des Aufrufs.
+6. **Nur der Hauptthread** ruft Plugin-Befehle und Host-Funktionen. Ein Plugin darf eigene Threads
+   haben, ruft den Host aber nur aus dem Hauptthread (Ereignisse sammelt es selbst und liefert sie
+   beim nächsten Befehl oder Takt ab).
+7. **Ein Plugin fragt, was es braucht, und bekommt eine klare Antwort.** Kennt der Host einen Teil
+   nicht, bekommt das Plugin `NULL` und kann ohne ihn weitermachen oder sich mit einer Meldung
+   abmelden. Ein Plugin, das eine neuere ABI verlangt als der Host bietet, wird mit Meldung
+   abgelehnt — nie geladen und dann abgestürzt.
+
+## Entwurf
+
+### Einstieg und Selbstbeschreibung
+
+```c
+/* bltznxt_plugin.h, Auszug (Entwurf) */
+typedef struct bltz_host   bltz_host;     /* vom Host, für das Plugin */
+typedef struct bltz_plugin bltz_plugin;   /* vom Plugin, für den Host */
+
+/* einziger Export */
+BLTZ_EXPORT const bltz_plugin *bltz_plugin_entry(const bltz_host *host);
+
+struct bltz_host {
+  uint32_t size;
+  uint32_t abi;                 /* ABI des Hosts, z. B. 1 */
+  uint32_t mode;                /* BLTZ_DESCRIBE (Compiler, IDE) oder BLTZ_RUN (Programm) */
+  const void *(*get_interface)(const char *name, uint32_t version);
+};
+
+struct bltz_plugin {
+  uint32_t size;
+  uint32_t abi;                 /* ABI, gegen die das Plugin gebaut ist */
+  const char *name;             /* "steam" */
+  const char *version;          /* "1.2.0", nur zur Anzeige */
+  const char *prefix;           /* "Steam", siehe Namensregel */
+  uint32_t command_count;
+  const bltz_command *commands;
+  const char *const *ship_files;/* Dateien, die neben die EXE müssen, z. B. "steam_api64.dll" */
+  bltz_hooks hooks;             /* load, frame, unload; alle optional */
+};
+```
+
+`bltz_plugin_entry` liefert nur die Beschreibung und tut sonst **nichts** — kein Netzwerk, keine
+Dateien, keine Fenster. Der Compiler und die IDE rufen ihn im Modus `BLTZ_DESCRIBE` auf, um die
+Befehle zu erfahren; erst im laufenden Programm (`BLTZ_RUN`) folgt der Hook `load`, in dem das
+Plugin wirklich startet. So erfüllt das System die Forderung aus VISION.md: das Plugin meldet sich
+selbst an, mit Versionskennung, statt in einer Textdatei daneben deklariert zu werden.
+
+### Befehle
+
+```c
+typedef struct bltz_command {
+  uint32_t size;
+  const char *name;     /* "SteamAchievement" */
+  const char *ret;      /* "%", "#", "$" oder "" — wie in commands.h */
+  const char *params;   /* "name$,unlock%?=1" — wie in commands.h, plus Vorgaben */
+  const char *help;     /* eine Zeile Kurzhilfe für die IDE */
+  bltz_fn fn;
+} bltz_command;
+
+typedef void (*bltz_fn)(bltz_call *call);
+```
+
+Signaturen stehen im selben Format wie die eingebauten Befehle in `commands.h`. Damit
+behandelt der semantische Pass einen Plugin-Befehl wie einen eingebauten, und die IDE zeigt ihn
+genauso an.
+
+**Alle Befehle haben dieselbe C-Signatur**: einen Zeiger auf einen Aufrufrahmen. Der Host legt
+die Argumente hinein (schon in den verlangten Typ umgewandelt, Vorgaben eingesetzt), das Plugin
+liest sie und legt das Ergebnis zurück. Begründung gegen „jede Funktion mit ihren echten
+Parametern“:
+
+- Kein Absturz durch falsch deklarierte Signaturen (der klassische Userlib-Fehler): der Host
+  prüft Anzahl und Typ, bevor er aufruft.
+- Neue Typen später (Vektor aus dem Vector-Update) ändern die Funktionssignatur nicht.
+- Leicht aus jeder Sprache zu bedienen; der Debugger sieht jeden Plugin-Aufruf an einer Stelle.
+- Kosten: ein indirekter Aufruf und ein kleines Feld auf dem Stack. Gegen die übrige Arbeit eines
+  Befehls vernachlässigbar.
+
+### Typen über die Grenze
+
+| Blitz | Im Aufrufrahmen | Regel |
+|---|---|---|
+| `%` | `int32_t` | — |
+| `#` | `float` | — |
+| `$` | `const char *` + Länge | gültig bis zum Ende des Aufrufs; Kodierung: Frage 3. Rückgabe über `core->return_string(call, ptr, len)`, der Host kopiert |
+| Bank | Handle als `%` | Plugin holt mit `bank->access(call, handle, &ptr, &size)` Zeiger und Länge; ungültiger Handle → Laufzeitfehler wie bei `PeekByte`. Zeiger gilt nur im Aufruf |
+| eigene Objekte | Handle als `%` | über `handle->create(call, kind, ptr)` / `handle->get(call, kind, h)`: der Host vergibt die Nummern und prüft sie, mit Art (`"SteamLobby"`) für die Fehlermeldung |
+
+Damit gilt die Fehlerregel des Projekts (ungültige Handles immer prüfen, Meldung auf stderr,
+kein Dialog) auch für Plugins: ein ungültiger Handle wird wie im Blitz3D-Debug-Modus gemeldet, ohne dass jeder
+Plugin-Autor das selbst bauen muss.
+
+### Versionierte Teile (erste Ausgabe)
+
+| Teil | Inhalt |
+|---|---|
+| `bltz.core` 1 | Argumente lesen, Ergebnis setzen, `error` (Laufzeitfehler, Programm endet), `log` (wie `DebugLog`), BLTZNXT-Version, Plattform |
+| `bltz.bank` 1 | Zugriff auf Banks mit Länge |
+| `bltz.handle` 1 | eigene Handles mit Art, Prüfung, Freigabe beim Programmende |
+| `bltz.window` 1 | natives Fenster-Handle (HWND / X11 / Wayland) — Steam-Overlay und ähnliche Dienste brauchen es |
+
+Später, ohne die erste Ausgabe anzufassen: `bltz.vector` (Vector-Update), `bltz.material` und
+`bltz.gl` (nach Materialien/Shadern), `bltz.audio`, `bltz.event` (falls sich zeigt, dass viele
+Plugins dieselbe Ereignis-Schlange brauchen). Das löst den Widerspruch zu VISION.md, wo das
+Plugin-System erst nach den eigenen Shadern kommen sollte: Grafik ist ein späterer Teil, nicht
+Voraussetzung für den Kern.
+
+### Lebenszyklus
+
+| Hook | Wann | Wofür |
+|---|---|---|
+| `load` | Programmstart, vor der ersten Zeile, nur wenn das Programm das Plugin benutzt | Dienst starten (`SteamAPI_Init`); darf scheitern, ohne das Programm zu beenden |
+| `frame` | in jedem `Flip`, dazu in `Delay`, `WaitKey`, `WaitTimer` und Ähnlichem | Rückrufe des Dienstes abholen (`SteamAPI_RunCallbacks`) |
+| `unload` | bei `End`, Programmende, Schließen des Fensters, auch nach einem Laufzeitfehler | Dienst sauber beenden |
+
+Blitz hat keine Funktionszeiger; Rückrufe ins Blitz-Programm gibt es deshalb nicht. Ein Plugin
+sammelt Ereignisse und bietet eigene Abfragebefehle (`SteamNextEvent()`, `SteamEventType()` …), so
+wie BLTZNXT es bei `RecvNetMsg` macht.
+
+### Namensregel
+
+Blitz hat keine Namensräume. Ein Plugin-Befehl darf nicht mit einem eingebauten Befehl, einem
+Schlüsselwort oder einem Befehl eines anderen Plugins zusammenstoßen — weder heute noch nach einem
+BLTZNXT-Update, das einen neuen Befehl bringt.
+
+Vorschlag (Frage 2): **Jedes Plugin hat ein Präfix**, und alle seine Befehle beginnen damit
+(`Steam…`). BLTZNXT verspricht, keine eingebauten Befehle mit einem bekannten Plugin-Präfix
+anzulegen; die Liste der vergebenen Präfixe steht in der Autoren-Doku. Ein Zusammenstoß zweier
+Plugins ist ein Übersetzungsfehler, der beide nennt. Eigene Funktionen des Programms mit gleichem
+Namen sind ebenfalls ein Fehler mit klarer Meldung.
+
+### Finden und Ausliefern
+
+Vorschlag (Frage 1), so nah wie möglich an Blitz3D, wo Userlibs einfach da waren:
+
+- Plugins liegen in `plugins/<name>/` neben `blitzcc` (für alle Programme) und optional in
+  `plugins/` im Projekt- bzw. Programmordner (geht vor).
+- Ein Ordner enthält die Bibliothek je Plattform (`<name>.dll`, `<name>.so`, `<name>.dylib`, ohne `lib`-Vorsilbe), die Zusatzdateien
+  aus `ship_files`, eine Lizenzdatei, optional Hilfe und Beispiele.
+- Der Compiler beschreibt beim Start alle gefundenen Plugins (`BLTZ_DESCRIBE`) und kennt damit
+  ihre Befehle. **Ins Programm kommt nur, was es benutzt**: ruft ein Programm keinen `Steam…`-Befehl
+  auf, hängt seine EXE nicht von Steam ab.
+- Beim Bauen (`-o`) kopiert `blitzcc` die benutzten Plugins samt `ship_files` neben die EXE.
+- Fehlt ein Plugin beim Start der EXE, meldet das Programm, **welches** fehlt und wo es gesucht
+  wurde, statt mit einem Ladefehler des Systems abzubrechen.
+- Die IDE bekommt Plugin-Befehle über die vorhandene Befehlsliste vom Compiler (`-k` und
+  `toolchain.symbols()` liefern sie mit, samt Kurzhilfe).
+
+### Was der Compiler erzeugt
+
+Für ein Programm, das Plugins benutzt, gibt der Emitter zusätzlich aus:
+
+1. eine Liste der benutzten Plugins mit erwarteter Plugin-ABI,
+2. je benutztem Befehl einen Eintrag (Plugin, Name), den der Lader beim Start auflöst,
+3. am Aufrufort: Aufrufrahmen füllen, über den Eintrag aufrufen, Ergebnis lesen.
+
+Aufgelöst wird **beim Start** (`LoadLibrary`/`dlopen`, `bltz_plugin_entry`, Befehle nach Namen
+suchen), nicht beim ersten Aufruf: ein fehlendes Plugin oder ein inzwischen entfernter Befehl soll
+sofort auffallen, nicht mitten im Spiel. Ist die Plugin-Version neuer und ein Befehl dazugekommen,
+schadet das nicht; fehlt ein benutzter Befehl, ist das ein Startfehler mit Name.
+
+### Zusammenhang mit dem Debugger
+
+Das Debugger-Update kommt nach dem Plugin-System. Damit die beiden nicht kollidieren, gilt schon
+jetzt:
+
+- Ein Plugin-Aufruf ist für den Debugger **ein** Schritt wie ein eingebauter Befehl; in ein Plugin
+  hinein wird nicht verzweigt.
+- `core->error` läuft durch denselben Weg wie `bb_RuntimeError`. Sobald die Laufzeit die Zeile
+  kennt, nennt auch ein Plugin-Fehler Datei und Zeile, ohne dass Plugins neu gebaut werden.
+- `core->log` landet dort, wo `DebugLog` landet.
+
+## Was es für Plugin-Autoren gibt
+
+- `bltznxt_plugin.h`: eine einzige Header-Datei, freie Lizenz (Frage 7), läuft mit C89/C99 und C++.
+- Ein Vorlage-Plugin mit Build-Skript für den mitgelieferten MinGW und für Linux-GCC.
+- `PLUGIN_AUTHORS.md` (englisch, öffentlich): die Regeln oben, Typen, Lebenszyklus, Namensregel,
+  wie man testet, wie man ausliefert.
+- Prüfwerkzeug: `blitzcc -plugin-check <ordner>` lädt das Plugin im Beschreibungsmodus und meldet
+  Verstöße (fehlendes Präfix, kaputte Signatur, Struktur zu klein, Zusammenstoß).
+
+## Vorschau und Einfrieren
+
+Die Schnittstelle startet als **ABI 0 („Preview“)**: sie darf sich noch ändern, und das steht in
+jeder Meldung und in der Doku. **ABI 1 wird erst eingefroren, wenn zwei echte Plugins darauf
+laufen**, unter Windows und Linux:
+
+1. `bltztest` — das Test-Plugin der Testreihe: jeder Typ, jede Fehlerart, Handles, Banks, Hooks,
+   Strings mit Umlauten, Versionskonflikte.
+2. Ein **Steam-Versuch** gegen Valves Test-App-ID 480: Init ohne laufendes Steam, Rückrufe pro
+   Bild, Overlay (braucht `bltz.window`), Errungenschaft setzen, fremde DLL ausliefern. Er prüft
+   genau die Teile, an denen ein Entwurf am Schreibtisch scheitert. Ob der Versuch schon das
+   spätere Steam-Plugin ist oder nur ein Prüfstein, entscheidet das Steam-Konzept.
+
+Was dabei schiefgeht, wird geändert, solange es nichts kostet. Danach gelten die Regeln oben.
+
+## Prüfstand
+
+In `tests/plugins/`, Teil der Testreihe unter Windows und Linux:
+
+| Fall | Erwartung |
+|---|---|
+| Programm ohne Plugins | erzeugter Code und EXE unverändert gegenüber heute |
+| alle Typen hin und zurück | Werte kommen unverändert an, Strings mit Umlauten nach Frage 3 |
+| optionale Parameter mit Vorgaben | wie bei eingebauten Befehlen |
+| ungültiger Handle, falsche Art, Bank zu klein | Laufzeitfehler im Stil der eingebauten Befehle |
+| `core->error` aus dem Plugin | Meldung auf stderr, Programm endet, `unload` läuft |
+| Plugin fehlt beim Start | Meldung mit Name und Suchort, kein Systemdialog |
+| benutzter Befehl fehlt in neuerer Plugin-Version | Startfehler mit Befehlsname |
+| Plugin verlangt neuere ABI | Übersetzungs- bzw. Startfehler mit beiden Versionen |
+| Plugin mit kleinerer Struktur (simuliert „alt“) | lädt, neue Felder haben ihre Vorgabe |
+| Namenszusammenstoß (Plugin/Plugin, Plugin/eigene Funktion) | Übersetzungsfehler, der beide nennt |
+| Plugin mit MSVC gebaut, Programm mit MinGW | läuft (kein gemeinsamer Heap nötig) |
+| `-o`: Plugin und `ship_files` | liegen neben der EXE; EXE läuft aus anderem Ordner |
+| IDE | Plugin-Befehle gefärbt, vervollständigt, Kurzhilfe |
+| `frame`-Hook | wird in `Flip`, `Delay`, `WaitKey` aufgerufen |
+
+## Arbeitspakete
+
+| # | Paket | Fertig, wenn |
+|---|---|---|
+| PL0 | Konzept, Fragenkatalog beantwortet, VISION.md angeglichen | Entscheidungen in diesem Papier |
+| PL1 | `bltznxt_plugin.h` (ABI 0), Lader als Runtime-Header, `bltztest` mit Grundtypen | Testprogramm ruft `bltztest`-Befehl unter Windows und Linux |
+| PL2 | Compiler: Plugins finden, beschreiben, Befehle in den semantischen Pass, Emitter, `-k` | Plugin-Befehle übersetzen, Fehler bei Zusammenstoß, IDE zeigt sie |
+| PL3 | Strings, Banks, Handles, Fehler, Log | Prüfstand-Fälle zu Typen und Fehlern grün |
+| PL4 | Hooks, `bltz.window`, Ausliefern mit `-o`, Meldungen bei fehlendem Plugin | Prüfstand-Fälle zu Lebenszyklus und Auslieferung grün |
+| PL5 | Steam-Versuch gegen App-ID 480 | Init, Rückrufe, Overlay, Errungenschaft laufen; Änderungsliste an der ABI |
+| PL6 | Änderungen aus PL5 einarbeiten, `-plugin-check`, Vorlage, `PLUGIN_AUTHORS.md` | Autor kann ohne BLTZNXT-Quelltext ein Plugin bauen |
+| PL7 | ABI 1 einfrieren, Release | Regeln gelten, Doku öffentlich |
+
+## Fragenkatalog
+
+1. **Finden der Plugins**: Wie oben vorgeschlagen automatisch aus `plugins/` (wie früher die
+   Userlibs, nur Benutztes kommt in die EXE)? Oder soll ein Programm seine Plugins ausdrücklich
+   nennen, mit einer neuen Anweisung im Quelltext oder in der `.bltzprj`?
+   *Empfehlung: automatisch.* Keine neue Sprache, alte Gewohnheit, und das Programm hängt trotzdem
+   nur an dem, was es benutzt.
+2. **Namen**: Pflicht-Präfix je Plugin (`Steam…`), oder freie Namen mit Fehler bei Zusammenstoß?
+   *Empfehlung: Präfix.* Nur so kann BLTZNXT später neue Befehle anlegen, ohne fremde Plugins zu
+   brechen.
+3. **Kodierung von Strings an der Grenze**: UTF-8 (der Host wandelt aus und nach Windows-1252),
+   oder die Bytes so, wie sie im Programm stehen?
+   *Empfehlung: UTF-8.* Steam, Discord und fast jede heutige Bibliothek erwarten UTF-8. Zeichen,
+   die es in Windows-1252 nicht gibt, kommen auf dem Rückweg als `?` an.
+4. **Nur fertige Bibliotheken**, oder später auch C-Quelltext-Plugins, die `g++` gleich ins
+   Programm übersetzt (der Compiler ist ja dabei)?
+   *Empfehlung: nur Bibliotheken für ABI 1.* Quelltext-Plugins wären an die g++-Version gebunden
+   und brechen Ziel 1.
+5. **Platz im Release-Plan**: Plugin-System als eigenes Update vor dem Debugger (Reihenfolge
+   Plugins → Debugger → Debugger in der IDE → Steam), mit dem Steam-Versuch nur intern als
+   Prüfstein? Oder nur die Vorschau (ABI 0) veröffentlichen und ABI 1 erst mit dem Steam-Update?
+   *Empfehlung: eigenes „Plugin Update“ mit ABI 1*, sobald PL5 bestanden ist. Wer früh Plugins
+   baut, bekommt dann gleich den festen Vertrag.
+6. **Grafik im ersten Schritt ausdrücklich nicht** (kein OpenGL-Kontext, keine Texturen für
+   Plugins), sondern als späterer Teil nach Materialien/Shadern — einverstanden?
+7. **Lizenz von `bltznxt_plugin.h` und Vorlage**: zlib wie Blitz3D und SDL, damit auch
+   geschlossene und kommerzielle Plugins erlaubt sind?
+8. **Name nach außen**: „Plugins“ und Ordner `plugins/`? (Der Ordner `userlibs/` bleibt nur für
+   die Meldung bei alten `.decls`.)

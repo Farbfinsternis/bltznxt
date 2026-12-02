@@ -406,6 +406,7 @@ Every larger update has one theme. First BlitzNext catches up with the last thin
 |--------|----------------|
 | **Debugger Update** | Find bugs the way you did in Blitz3D: stop the program, step through it line by line and look at your variables. Runtime errors name the file and the line. |
 | **Debugger in the IDE** | The debugger moves into the BLTZNXT IDE, with breakpoints set in the editor and go to definition across `Include` files. |
+| **Steam Update** | Use Steamworks in your own games: achievements, stats, cloud saves, the overlay. BLTZNXT also helps you get your game onto Steam, from the release build to the upload. |
 | **Vector Update** | Vectors become part of the language. Three lines for x, y and z turn into one: `pos = pos + vel * 2`. With commands for length, distance, dot and cross product. |
 | **Render Target Update** | A camera renders straight into a texture: mirrors, in-game monitors and minimaps without a detour. Bright lights no longer burn out; exposure and tone mapping are set per camera. |
 | **Material Update** | Modern materials: metal, rough and smooth surfaces, normal maps and reflections of the surroundings. Models from Blender bring their materials along through glTF. Old programs keep running unchanged. |
