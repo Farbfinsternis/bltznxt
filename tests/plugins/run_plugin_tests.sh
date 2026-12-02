@@ -156,6 +156,10 @@ else
     D="$OUT/bb"; mkdir -p "$D"; plugin_into "$D" bltztest
     compile_run plug_basic "$D" plug_basic.bb
     compile_run plug_fail  "$D" plug_fail.bb
+    # Banks und eigene Handles (PL3)
+    for n in plug_bank plug_bad_bank plug_bad_handle plug_wrong_kind plug_freed; do
+        compile_run "$n" "$D" "$n.bb"
+    done
     # Das Plugin liegt danach neben dem Programm
     if [ -f "$D/bltztest$LIB" ]; then echo "PASS: plugins/copied_beside"; ((PASS++))
     else echo "FAIL: plugins/copied_beside"; ((FAIL++)); fi

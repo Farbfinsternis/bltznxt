@@ -67,8 +67,22 @@ inline const bltz_core_v1 kCore = {
   sizeof(bltz_core_v1), argInt, argFloat, argString, returnInt, returnFloat, returnString,
   error, log, version, platform,
 };
+inline uint8_t *bankAccess(bltz_call *, int32_t, int32_t *size) { if (size) *size = 0; return nullptr; }
+inline int32_t bankCreate(bltz_call *, int32_t) { return 0; }
+inline const bltz_bank_v1 kBank = {sizeof(bltz_bank_v1), bankAccess, bankCreate};
+inline int32_t handleCreate(bltz_call *, const char *, void *) { return 0; }
+inline void *handleGet(bltz_call *, const char *, int32_t) { return nullptr; }
+inline void *handleFind(const char *, int32_t) { return nullptr; }
+inline const bltz_handle_v1 kHandle = {sizeof(bltz_handle_v1), handleCreate, handleGet, handleGet,
+                                       handleFind};
+
+// Dieselben Teile wie im laufenden Programm (bb_plugin.h), damit ein Plugin
+// sich beim Beschreiben nicht anders entscheidet als beim Laufen
 inline const void *getInterface(const char *name, uint32_t version) {
-  if (name && std::strcmp(name, BLTZ_CORE) == 0 && version == 1) return &kCore;
+  if (!name || version != 1) return nullptr;
+  if (std::strcmp(name, BLTZ_CORE) == 0) return &kCore;
+  if (std::strcmp(name, BLTZ_BANK) == 0) return &kBank;
+  if (std::strcmp(name, BLTZ_HANDLE) == 0) return &kHandle;
   return nullptr;
 }
 inline const bltz_host kHost = {sizeof(bltz_host), BLTZ_PLUGIN_ABI, BLTZ_DESCRIBE, getInterface};

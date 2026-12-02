@@ -16,6 +16,7 @@
 #include "bltznxt_plugin.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef PLUGIN_NAME
@@ -23,7 +24,9 @@
 #endif
 
 static const bltz_host    *g_host;
-static const bltz_core_v1 *core;
+static const bltz_core_v1   *core;
+static const bltz_bank_v1   *bank;
+static const bltz_handle_v1 *handle;
 static int                 loads;
 
 /* TestPlugAdd%(a%,b%) */
@@ -95,6 +98,78 @@ static void cmd_unknown(bltz_call *c) {
   core->return_int(c, g_host->get_interface("bltz.does_not_exist", 1) == NULL ? 1 : 0);
 }
 
+/* ---- Banks (bltz.bank) ---- */
+
+/* TestPlugBankSum%(bank%) - sum of all bytes */
+static void cmd_bank_sum(bltz_call *c) {
+  int32_t size = 0, i, sum = 0;
+  const uint8_t *p = bank->access(c, core->arg_int(c, 0), &size);
+  if (!p) return;   /* the host reports "Bank does not exist" */
+  for (i = 0; i < size; ++i) sum += p[i];
+  core->return_int(c, sum);
+}
+
+/* TestPlugBankFill(bank%,value%) */
+static void cmd_bank_fill(bltz_call *c) {
+  int32_t size = 0;
+  uint8_t *p = bank->access(c, core->arg_int(c, 0), &size);
+  if (p) memset(p, core->arg_int(c, 1) & 0xFF, (size_t)size);
+}
+
+/* TestPlugBankMake%(size%) - new bank holding 1, 2, 3 ... */
+static void cmd_bank_make(bltz_call *c) {
+  int32_t size = core->arg_int(c, 0), i, got = 0;
+  int32_t h = bank->create(c, size);
+  uint8_t *p = bank->access(c, h, &got);
+  if (!p) return;
+  for (i = 0; i < got; ++i) p[i] = (uint8_t)(i + 1);
+  core->return_int(c, h);
+}
+
+/* ---- Own objects (bltz.handle) ---- */
+
+static int live;   /* objects not yet freed */
+
+static int *new_int(int value) {
+  int *o = (int *)malloc(sizeof(int));
+  if (o) { *o = value; ++live; }
+  return o;
+}
+static void free_int(void *o) {
+  if (o) { free(o); --live; }
+}
+
+/* TestPlugObjNew%(value%) */
+static void cmd_obj_new(bltz_call *c) {
+  core->return_int(c, handle->create(c, "TestObj", new_int(core->arg_int(c, 0))));
+}
+
+/* TestPlugObjGet%(obj%) */
+static void cmd_obj_get(bltz_call *c) {
+  int *o = (int *)handle->get(c, "TestObj", core->arg_int(c, 0));
+  if (o) core->return_int(c, *o);
+}
+
+/* TestPlugObjFree(obj%) */
+static void cmd_obj_free(bltz_call *c) {
+  free_int(handle->release(c, "TestObj", core->arg_int(c, 0)));
+}
+
+/* TestPlugObjValid%(obj%) - 1 if the handle is a live TestObj, no error */
+static void cmd_obj_valid(bltz_call *c) {
+  core->return_int(c, handle->find("TestObj", core->arg_int(c, 0)) != NULL);
+}
+
+/* TestPlugOtherNew%() - an object of another kind */
+static void cmd_other_new(bltz_call *c) {
+  core->return_int(c, handle->create(c, "TestOther", new_int(0)));
+}
+
+/* TestPlugObjLive%() */
+static void cmd_obj_live(bltz_call *c) {
+  core->return_int(c, live);
+}
+
 static void on_load(void) { ++loads; }
 
 static void on_unload(void) {
@@ -124,6 +199,15 @@ static const bltz_command commands[] = {
   CMD("TestPlugLoads",      "%", "",               "TestPlugLoads()",               cmd_loads),
   CMD("TestPlugPlatform",   "$", "",               "TestPlugPlatform()",            cmd_platform),
   CMD("TestPlugUnknown",    "%", "",               "TestPlugUnknown()",             cmd_unknown),
+  CMD("TestPlugBankSum",    "%", "bank%",          "TestPlugBankSum(bank%)",        cmd_bank_sum),
+  CMD("TestPlugBankFill",   "",  "bank%,value%",   "TestPlugBankFill(bank%,value%)", cmd_bank_fill),
+  CMD("TestPlugBankMake",   "%", "size%",          "TestPlugBankMake(size%)",       cmd_bank_make),
+  CMD("TestPlugObjNew",     "%", "value%",         "TestPlugObjNew(value%)",        cmd_obj_new),
+  CMD("TestPlugObjGet",     "%", "obj%",           "TestPlugObjGet(obj%)",          cmd_obj_get),
+  CMD("TestPlugObjFree",    "",  "obj%",           "TestPlugObjFree(obj%)",         cmd_obj_free),
+  CMD("TestPlugObjValid",   "%", "obj%",           "TestPlugObjValid(obj%)",        cmd_obj_valid),
+  CMD("TestPlugOtherNew",   "%", "",               "TestPlugOtherNew()",            cmd_other_new),
+  CMD("TestPlugObjLive",    "%", "",               "TestPlugObjLive()",             cmd_obj_live),
 #ifdef BAD_PREFIX
   CMD("OtherName",          "",  "",               "OtherName()",                   cmd_log),
 #endif
@@ -156,8 +240,10 @@ BLTZ_PLUGIN_ENTRY {
   return NULL;
 #else
   g_host = host;
-  core = (const bltz_core_v1 *)host->get_interface(BLTZ_CORE, 1);
-  if (!core) return NULL;
+  core   = (const bltz_core_v1 *)host->get_interface(BLTZ_CORE, 1);
+  bank   = (const bltz_bank_v1 *)host->get_interface(BLTZ_BANK, 1);
+  handle = (const bltz_handle_v1 *)host->get_interface(BLTZ_HANDLE, 1);
+  if (!core || !bank || !handle) return NULL;
   return &plugin;
 #endif
 }

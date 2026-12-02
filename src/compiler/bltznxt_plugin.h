@@ -180,6 +180,60 @@ typedef struct bltz_core_v1 {
   const char *(*platform)(void);
 } bltz_core_v1;
 
+/* ---- Interface "bltz.bank", version 1 ------------------------------------ */
+/*
+ * Banks of the program (CreateBank). A bank parameter is an ordinary int
+ * parameter ("bank%") holding the handle.
+ */
+
+#define BLTZ_BANK "bltz.bank"
+
+typedef struct bltz_bank_v1 {
+  uint32_t size;
+
+  /* Start and size of a bank. The pointer is valid until the command
+     returns; do not keep it. An empty bank gives a valid pointer and size 0.
+     An invalid handle gives NULL and the runtime error "Bank does not exist"
+     (reported after the command returns). `size` may be NULL. */
+  uint8_t *(*access)(bltz_call *call, int32_t handle, int32_t *size);
+
+  /* A new bank of `size` bytes, all 0, owned by the program like one from
+     CreateBank (the program frees it with FreeBank). Returns the handle. */
+  int32_t (*create)(bltz_call *call, int32_t size);
+} bltz_bank_v1;
+
+/* ---- Interface "bltz.handle", version 1 ---------------------------------- */
+/*
+ * Handles for the plugin's own objects. The host hands out the numbers and
+ * checks them, so a wrong or stale handle in the program is reported like
+ * one of a built-in command ("SteamLobby does not exist") instead of
+ * crashing the plugin.
+ *
+ * `kind` names the kind of object, e.g. "SteamLobby"; it appears in error
+ * messages. Compared as text, case-sensitive.
+ */
+
+#define BLTZ_HANDLE "bltz.handle"
+
+typedef struct bltz_handle_v1 {
+  uint32_t size;
+
+  /* Registers `object` (not NULL) and returns a new handle, never 0. */
+  int32_t (*create)(bltz_call *call, const char *kind, void *object);
+
+  /* The object behind a handle of this kind. A handle that does not exist,
+     was released, or is of another kind gives NULL and a runtime error. */
+  void *(*get)(bltz_call *call, const char *kind, int32_t handle);
+
+  /* Like get, and the handle is gone afterwards. Returns the object so the
+     plugin can free it. */
+  void *(*release)(bltz_call *call, const char *kind, int32_t handle);
+
+  /* The object or NULL, without an error - for commands that accept 0 or
+     want to test a handle. */
+  void *(*find)(const char *kind, int32_t handle);
+} bltz_handle_v1;
+
 #ifdef __cplusplus
 }
 #endif

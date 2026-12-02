@@ -1,0 +1,3 @@
+before
+bltztest: unload
+exit 1

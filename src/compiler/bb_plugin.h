@@ -21,11 +21,13 @@
 #include "bb_string.h"
 #include "bb_system.h"   // bb_RuntimeError
 #include "bb_path.h"     // bb_utf8_
+#include "bb_bank.h"     // bltz.bank
 #include "plugin_loader.h"
 #include "plugin_loader_os.h"
 
 #include <cstdlib>
 #include <deque>
+#include <unordered_map>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -143,9 +145,95 @@ inline const bltz_core_v1 kCoreV1 = {
   error, log, version, platform,
 };
 
+// ---- bltz.bank v1 ----
+
+inline uint8_t *bankAccess(bltz_call *c, int32_t handle, int32_t *size) {
+  static uint8_t empty = 0;   // gueltiger Zeiger fuer eine leere Bank
+  auto *b = bb_bank_get_(handle);
+  if (!b) {
+    if (size) *size = 0;
+    error(c, "Bank does not exist");
+    return nullptr;
+  }
+  if (size) *size = (int32_t)b->size();
+  return b->empty() ? &empty : b->data();
+}
+inline int32_t bankCreate(bltz_call *, int32_t size) {
+  return bb_CreateBank(size < 0 ? 0 : size);
+}
+
+inline const bltz_bank_v1 kBankV1 = {sizeof(bltz_bank_v1), bankAccess, bankCreate};
+
+// ---- bltz.handle v1 ----
+//
+// Eigene Nummern fuer alle Plugins zusammen, damit ein Handle nie fuer zwei
+// Objekte steht; die Art wird bei jedem Zugriff geprueft.
+
+struct HandleEntry {
+  std::string kind;
+  void       *object;
+};
+
+inline std::unordered_map<int32_t, HandleEntry> &handles() {
+  static std::unordered_map<int32_t, HandleEntry> h;
+  return h;
+}
+inline int32_t &nextHandle() {
+  static int32_t n = 1;
+  return n;
+}
+
+inline int32_t handleCreate(bltz_call *c, const char *kind, void *object) {
+  if (!kind || !*kind || !object) {
+    error(c, "invalid plugin handle (no kind or no object)");
+    return 0;
+  }
+  int32_t h = nextHandle()++;
+  if (nextHandle() <= 0) nextHandle() = 1;   // nach 2^31 Handles wieder vorn
+  handles()[h] = {kind, object};
+  return h;
+}
+
+inline HandleEntry *handleLookup(bltz_call *c, const char *kind, int32_t handle) {
+  const std::string k = kind ? kind : "";
+  auto it = handles().find(handle);
+  if (it == handles().end()) {
+    error(c, (k + " does not exist").c_str());
+    return nullptr;
+  }
+  if (it->second.kind != k) {
+    error(c, (k + " does not exist (the handle is a " + it->second.kind + ")").c_str());
+    return nullptr;
+  }
+  return &it->second;
+}
+
+inline void *handleGet(bltz_call *c, const char *kind, int32_t handle) {
+  auto *e = handleLookup(c, kind, handle);
+  return e ? e->object : nullptr;
+}
+inline void *handleRelease(bltz_call *c, const char *kind, int32_t handle) {
+  auto *e = handleLookup(c, kind, handle);
+  if (!e) return nullptr;
+  void *obj = e->object;
+  handles().erase(handle);
+  return obj;
+}
+inline void *handleFind(const char *kind, int32_t handle) {
+  auto it = handles().find(handle);
+  if (it == handles().end() || !kind || it->second.kind != kind) return nullptr;
+  return it->second.object;
+}
+
+inline const bltz_handle_v1 kHandleV1 = {
+  sizeof(bltz_handle_v1), handleCreate, handleGet, handleRelease, handleFind,
+};
+
 inline const void *getInterface(const char *name, uint32_t version) {
   if (!name) return nullptr;
   if (std::strcmp(name, BLTZ_CORE) == 0 && version == 1) return &kCoreV1;
+  if (std::strcmp(name, BLTZ_BANK) == 0 && version == 1) return &kBankV1;
+  if (std::strcmp(name, BLTZ_HANDLE) == 0 && version == 1) return &kHandleV1;
   return nullptr;
 }
 

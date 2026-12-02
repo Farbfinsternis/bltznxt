@@ -1,8 +1,29 @@
 # BLTZNXT — Plugin-System (Konzept)
 
 Stand: 2026-12-02 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
-Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 und PL2 fertig 2026-12-02** (Abschnitte
-„Stand PL2“ und „Stand PL1“). Nächstes: PL3.
+Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL3 fertig 2026-12-02** (Abschnitte
+„Stand PL3“, „Stand PL2“, „Stand PL1“). Nächstes: PL4.
+
+## Stand PL3 (2026-12-02)
+
+Neue Teile der Schnittstelle in [bltznxt_plugin.h](src/compiler/bltznxt_plugin.h), umgesetzt in
+[bb_plugin.h](src/compiler/bb_plugin.h) (im Beschreibungsmodus von `blitzcc` als wirkungslose
+Platzhalter, damit ein Plugin sich dort nicht anders entscheidet als im Programm):
+
+- **`bltz.bank` 1**: `access` (Zeiger und Länge, gültig bis zum Ende des Befehls; leere Bank gibt
+  einen gültigen Zeiger und 0; ungültiger Handle: `NULL` und „Bank does not exist“), `create`
+  (neue Bank, gehört dem Programm wie eine aus `CreateBank`).
+- **`bltz.handle` 1**: `create`, `get`, `release`, `find`. Die Laufzeit vergibt die Nummern (eine
+  Folge für alle Plugins, nie 0) und prüft sie: unbekannt oder freigegeben → „TestObj does not
+  exist“, andere Art → „TestObj does not exist (the handle is a TestOther)“. `find` prüft ohne
+  Fehler (für Befehle, die 0 annehmen oder einen Handle testen wollen). Die Objekte selbst gehören
+  dem Plugin; `release` gibt sie zum Freigeben zurück, beim Programmende räumt das Plugin in
+  `unload` auf.
+- Strings, Fehler und Log gab es schon seit PL1.
+
+Geprüft: `run_plugin_tests.sh` 28/28 unter Windows und Linux, neu: Bank lesen, beschreiben, leer,
+vom Plugin angelegt; zwei Objekte, freigeben, `find`, Zählung im Plugin; ungültige Bank,
+unbekannter Handle, falsche Art, doppelt freigegeben — jeweils Laufzeitfehler mit `unload`.
 
 ## Stand PL2 (2026-12-02)
 
