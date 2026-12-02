@@ -75,6 +75,8 @@ inline void *handleGet(bltz_call *, const char *, int32_t) { return nullptr; }
 inline void *handleFind(const char *, int32_t) { return nullptr; }
 inline const bltz_handle_v1 kHandle = {sizeof(bltz_handle_v1), handleCreate, handleGet, handleGet,
                                        handleFind};
+inline void *windowNative(const char **system) { if (system) *system = ""; return nullptr; }
+inline const bltz_window_v1 kWindow = {sizeof(bltz_window_v1), windowNative};
 
 // Dieselben Teile wie im laufenden Programm (bb_plugin.h), damit ein Plugin
 // sich beim Beschreiben nicht anders entscheidet als beim Laufen
@@ -83,6 +85,7 @@ inline const void *getInterface(const char *name, uint32_t version) {
   if (std::strcmp(name, BLTZ_CORE) == 0) return &kCore;
   if (std::strcmp(name, BLTZ_BANK) == 0) return &kBank;
   if (std::strcmp(name, BLTZ_HANDLE) == 0) return &kHandle;
+  if (std::strcmp(name, BLTZ_WINDOW) == 0) return &kWindow;
   return nullptr;
 }
 inline const bltz_host kHost = {sizeof(bltz_host), BLTZ_PLUGIN_ABI, BLTZ_DESCRIBE, getInterface};

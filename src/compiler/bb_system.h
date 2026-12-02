@@ -12,6 +12,15 @@
 #include "bb_string.h"
 #include "bb_path.h"     // bb_wide_from_
 
+// Takt fuer Plugins (PLUGINS.md, Hook `frame`): in jedem Flip und waehrend
+// das Programm wartet (Delay, WaitTimer, WaitKey, WaitMouse, WaitJoy,
+// VWait). Gesetzt von bb_plugin.h, nur wenn ein benutztes Plugin den Hook
+// hat; sonst kostet er einen Vergleich.
+inline void (*bb_plugin_frame_hook_)() = nullptr;
+inline void bb_plugin_tick_() {
+  if (bb_plugin_frame_hook_) bb_plugin_frame_hook_();
+}
+
 // ---- Command-line storage (filled by bbInit) ----
 
 inline int    bb_argc_ = 0;
@@ -86,6 +95,7 @@ inline int bb_WaitTimer(int handle) {
   auto it = bb_timers_.find(handle);
   if (it == bb_timers_.end()) return 0;
   auto &t = it->second;
+  bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
   auto now = std::chrono::steady_clock::now();
   if (now < t.next_tick) {
     std::this_thread::sleep_until(t.next_tick);
@@ -128,10 +138,11 @@ inline void (*bb_idle_hook_)() = nullptr;
 // davor jeweils Nachrichten abholen. Erst dabei erscheint, was in den
 // Frontpuffer gezeichnet wurde (BUG-219).
 inline void bb_Delay(int ms) {
-  if (!bb_idle_hook_) { if (ms > 0) bb_sleep_ms_(ms); return; }
+  if (!bb_idle_hook_ && !bb_plugin_frame_hook_) { if (ms > 0) bb_sleep_ms_(ms); return; }
   const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
   for (;;) {
-    bb_idle_hook_();
+    if (bb_idle_hook_) bb_idle_hook_();
+    bb_plugin_tick_();
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
         end - std::chrono::steady_clock::now()).count();
     if (left <= 0) return;

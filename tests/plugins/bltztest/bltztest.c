@@ -27,6 +27,7 @@ static const bltz_host    *g_host;
 static const bltz_core_v1   *core;
 static const bltz_bank_v1   *bank;
 static const bltz_handle_v1 *handle;
+static const bltz_window_v1 *window;
 static int                 loads;
 
 /* TestPlugAdd%(a%,b%) */
@@ -170,7 +171,24 @@ static void cmd_obj_live(bltz_call *c) {
   core->return_int(c, live);
 }
 
+/* ---- Hooks and window (PL4) ---- */
+
+static int frames;
+
+/* TestPlugFrames%() - how often hooks->frame ran */
+static void cmd_frames(bltz_call *c) {
+  core->return_int(c, frames);
+}
+
+/* TestPlugWindow$() - "" without a window, else the system ("win32" ...) */
+static void cmd_window(bltz_call *c) {
+  const char *sys = NULL;
+  void *w = window->native(&sys);
+  core->return_string(c, w ? sys : "", -1);
+}
+
 static void on_load(void) { ++loads; }
+static void on_frame(void) { ++frames; }
 
 static void on_unload(void) {
   printf("bltztest: unload\n");
@@ -208,13 +226,18 @@ static const bltz_command commands[] = {
   CMD("TestPlugObjValid",   "%", "obj%",           "TestPlugObjValid(obj%)",        cmd_obj_valid),
   CMD("TestPlugOtherNew",   "%", "",               "TestPlugOtherNew()",            cmd_other_new),
   CMD("TestPlugObjLive",    "%", "",               "TestPlugObjLive()",             cmd_obj_live),
+  CMD("TestPlugFrames",     "%", "",               "TestPlugFrames()",              cmd_frames),
+  CMD("TestPlugWindow",     "$", "",               "TestPlugWindow()",              cmd_window),
 #ifdef BAD_PREFIX
   CMD("OtherName",          "",  "",               "OtherName()",                   cmd_log),
 #endif
 };
 #endif
 
-static const bltz_hooks hooks = { sizeof(bltz_hooks), on_load, NULL, on_unload };
+static const bltz_hooks hooks = { sizeof(bltz_hooks), on_load, on_frame, on_unload };
+
+/* blitzcc copies these next to the program (PL4) */
+static const char *const ship_files[] = { "bltztest.txt", NULL };
 
 static const bltz_plugin plugin = {
   sizeof(bltz_plugin),
@@ -230,7 +253,7 @@ static const bltz_plugin plugin = {
   sizeof(commands) / sizeof(commands[0]),
   commands,
   &hooks,
-  NULL,
+  ship_files,
 };
 
 BLTZ_PLUGIN_ENTRY {
@@ -243,7 +266,8 @@ BLTZ_PLUGIN_ENTRY {
   core   = (const bltz_core_v1 *)host->get_interface(BLTZ_CORE, 1);
   bank   = (const bltz_bank_v1 *)host->get_interface(BLTZ_BANK, 1);
   handle = (const bltz_handle_v1 *)host->get_interface(BLTZ_HANDLE, 1);
-  if (!core || !bank || !handle) return NULL;
+  window = (const bltz_window_v1 *)host->get_interface(BLTZ_WINDOW, 1);
+  if (!core || !bank || !handle || !window) return NULL;
   return &plugin;
 #endif
 }

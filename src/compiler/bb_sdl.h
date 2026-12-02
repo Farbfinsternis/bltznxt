@@ -39,6 +39,30 @@ inline void *bb_window_hwnd_() {
 #endif
 }
 
+// Das native Fenster fuer Plugins (bltz.window, PLUGINS.md): HWND unter
+// Windows, unter Linux die wl_surface (Wayland) oder die Fensternummer (X11).
+// nullptr und "" ohne Fenster.
+inline void *bb_window_native_(const char **system) {
+  *system = "";
+  if (!bb_window_) return nullptr;
+#ifdef _WIN32
+  void *h = bb_window_hwnd_();
+  if (h) *system = "win32";
+  return h;
+#else
+  const SDL_PropertiesID p = SDL_GetWindowProperties(bb_window_);
+  if (void *s = SDL_GetPointerProperty(p, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr)) {
+    *system = "wayland";
+    return s;
+  }
+  if (Sint64 x = SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0)) {
+    *system = "x11";
+    return reinterpret_cast<void *>(static_cast<intptr_t>(x));
+  }
+  return nullptr;
+#endif
+}
+
 inline SDL_Renderer* bb_renderer_        = nullptr;
 // 2D: der Bildschirm als Zieltextur, damit er nach Flip erhalten bleibt
 // (bb_graphics2d.h, BUG-221); nullptr im 3D-Modus.
@@ -746,6 +770,7 @@ inline int bb_WaitKey() {
   // Case 1: graphical window is open — use SDL unconditionally.
   if (bb_window_) {
     for (;;) {
+      bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
       bb_PollEvents();
       bool empty = false;
       while (!empty)
@@ -767,9 +792,12 @@ inline int bb_WaitKey() {
     bool empty = false;
     while (!empty)
       if (int a = bb_key_queue_pop_ascii_(&empty)) return a;
+    bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
     Sleep(20);
   }
 #else
+  // Hier taktet der Hook `frame` der Plugins nicht: read() wartet blockierend
+  // (PLUGINS.md, Stand PL4).
   // Ohne Fenster bekaeme SDL keine Taste und wartete ewig. Die Taste kommt
   // direkt vom Terminal: ohne Enter, ohne Echo. Enter ist 13 und Backspace 8
   // wie unter Windows; Folgen wie die der Pfeiltasten (ESC [ A) haben kein

@@ -99,8 +99,11 @@ BLTZNXT_PLUGIN_DIR="$plugdir" run_case plugin_dir "$OUT/elsewhere" basic
 # BLITZCC ersetzt den Compiler (Vorgabe bin/blitzcc).
 BLITZCC="${BLITZCC:-bin/blitzcc$EXE}"
 
-plugin_into() {   # plugin_into <ordner> <plugin>
+plugin_into() {   # plugin_into <ordner> <plugin> [ohne-zusatzdatei]
     mkdir -p "$1/plugins/$2" && cp "$OUT/$2$LIB" "$1/plugins/$2/$2$LIB"
+    # bltztest nennt bltztest.txt in ship_files (PL4)
+    [ -z "$3" ] && cp "$SRC/bltztest/bltztest.txt" "$1/plugins/$2/"
+    return 0
 }
 
 # compile_case <fall> <ordner> <quelle.bb>: uebersetzt mit -o; stderr des
@@ -160,9 +163,31 @@ else
     for n in plug_bank plug_bad_bank plug_bad_handle plug_wrong_kind plug_freed; do
         compile_run "$n" "$D" "$n.bb"
     done
-    # Das Plugin liegt danach neben dem Programm
-    if [ -f "$D/bltztest$LIB" ]; then echo "PASS: plugins/copied_beside"; ((PASS++))
+    # Das Plugin liegt danach neben dem Programm, samt seinen ship_files
+    if [ -f "$D/bltztest$LIB" ] && [ -f "$D/bltztest.txt" ]; then echo "PASS: plugins/copied_beside"; ((PASS++))
     else echo "FAIL: plugins/copied_beside"; ((FAIL++)); fi
+
+    # Hook `frame` und bltz.window (PL4). plug_window oeffnet ein kleines Fenster.
+    compile_run plug_frames "$D" plug_frames.bb
+    compile_run plug_window "$D" plug_window.bb
+
+    # -o in einen anderen Ordner; das Programm laeuft von woanders gestartet
+    mkdir -p "$OUT/bb_out/sub"
+    if "$BLITZCC" -q "$D/plug_frames.bb" -o "$OUT/bb_out/sub/plug_frames" 2> "$OUT/bb_out/c.err" > /dev/null; then
+        (cd "$OUT" && "./bb_out/sub/plug_frames$EXE" > bb_out/r.out 2> bb_out/r.err < /dev/null; echo "exit $?" >> bb_out/r.out)
+        if [ -f "$OUT/bb_out/sub/bltztest$LIB" ] && [ -f "$OUT/bb_out/sub/bltztest.txt" ] \
+           && diff <(sed 's/\r$//' "$OUT/bb_out/r.out") <(sed 's/\r$//' "$SRC/cases/plug_frames.out") > /dev/null; then
+            echo "PASS: plugins/output_elsewhere"; ((PASS++))
+        else
+            echo "FAIL: plugins/output_elsewhere"; cat "$OUT/bb_out/r.out" "$OUT/bb_out/r.err"; ((FAIL++))
+        fi
+    else
+        echo "FAIL: plugins/output_elsewhere (compile)"; cat "$OUT/bb_out/c.err"; ((FAIL++))
+    fi
+
+    # Fehlt eine Datei aus ship_files, scheitert das Bauen mit klarer Meldung
+    S="$OUT/bb_noship"; mkdir -p "$S"; plugin_into "$S" bltztest noship
+    neg_case neg_plug_noship "$S" plug_frames.bb "plugin \"bltztest\": cannot copy bltztest.txt next to the program"
     neg_case neg_plug_arity    "$D" neg_plug_arity.bb    "Not enough parameters for 'TestPlugAdd'"
     neg_case neg_plug_function "$D" neg_plug_function.bb "Function 'TestPlugAdd' has the same name as a command of plugin \"bltztest\""
 

@@ -1,0 +1,2 @@
+bltztest: unload
+exit 0

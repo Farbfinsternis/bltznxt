@@ -234,6 +234,27 @@ typedef struct bltz_handle_v1 {
   void *(*find)(const char *kind, int32_t handle);
 } bltz_handle_v1;
 
+/* ---- Interface "bltz.window", version 1 ---------------------------------- */
+/*
+ * The program's window, for services that attach to it (overlays, input
+ * methods, platform dialogs). The window may come and go (Graphics,
+ * EndGraphics): ask each time, do not keep the value.
+ */
+
+#define BLTZ_WINDOW "bltz.window"
+
+typedef struct bltz_window_v1 {
+  uint32_t size;
+
+  /* The native window, or NULL while the program has none:
+       "win32"    HWND
+       "x11"      the X11 Window number, cast to a pointer
+       "wayland"  struct wl_surface *
+     `system` (may be NULL) receives one of these names, or "" without a
+     window. */
+  void *(*native)(const char **system);
+} bltz_window_v1;
+
 #ifdef __cplusplus
 }
 #endif

@@ -52,6 +52,10 @@ struct bltz_call {
   std::string errMsg;     // UTF-8
 };
 
+// Das native Fenster (bb_sdl.h); haengt an SDL, deshalb hier nur angekuendigt
+inline void *bb_window_native_(const char **system);
+inline void bb_plugin_frame_();
+
 // ---- Zeichensatz an der Grenze (Entscheidung 3: UTF-8) ----
 
 inline bbString bb_plugin_from_utf8_(const std::string &u) {
@@ -229,11 +233,23 @@ inline const bltz_handle_v1 kHandleV1 = {
   sizeof(bltz_handle_v1), handleCreate, handleGet, handleRelease, handleFind,
 };
 
+// ---- bltz.window v1 ----
+
+inline void *windowNative(const char **system) {
+  const char *sys = "";
+  void *w = bb_window_native_(&sys);
+  if (system) *system = sys;
+  return w;
+}
+
+inline const bltz_window_v1 kWindowV1 = {sizeof(bltz_window_v1), windowNative};
+
 inline const void *getInterface(const char *name, uint32_t version) {
   if (!name) return nullptr;
   if (std::strcmp(name, BLTZ_CORE) == 0 && version == 1) return &kCoreV1;
   if (std::strcmp(name, BLTZ_BANK) == 0 && version == 1) return &kBankV1;
   if (std::strcmp(name, BLTZ_HANDLE) == 0 && version == 1) return &kHandleV1;
+  if (std::strcmp(name, BLTZ_WINDOW) == 0 && version == 1) return &kWindowV1;
   return nullptr;
 }
 
@@ -257,6 +273,7 @@ inline void bb_plugin_unload_all_() {
   auto &st = bb_plugin_state_get_();
   if (st.unloaded) return;
   st.unloaded = true;
+  bb_plugin_frame_hook_ = nullptr;
   // umgekehrte Ladereihenfolge
   for (auto it = st.plugins.rbegin(); it != st.plugins.rend(); ++it)
     if (it->unload) it->unload();
@@ -307,6 +324,9 @@ inline void bb_plugin_start_() {
   std::atexit(bb_plugin_unload_all_);
   for (auto &p : st.plugins)
     if (p.load) p.load();
+  // Den Takt nur einhaengen, wenn ihn jemand braucht (bb_system.h)
+  for (auto &p : st.plugins)
+    if (p.frame) { bb_plugin_frame_hook_ = bb_plugin_frame_; break; }
 }
 
 // Takt je Bild und beim Warten (Flip, Delay, WaitKey ...)

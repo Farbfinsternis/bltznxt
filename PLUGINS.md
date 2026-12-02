@@ -1,8 +1,31 @@
 # BLTZNXT — Plugin-System (Konzept)
 
 Stand: 2026-12-02 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
-Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL3 fertig 2026-12-02** (Abschnitte
-„Stand PL3“, „Stand PL2“, „Stand PL1“). Nächstes: PL4.
+Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL4 fertig 2026-12-02** (Abschnitte
+„Stand PL4“ bis „Stand PL1“). Nächstes: PL5 (Steam-Versuch).
+
+## Stand PL4 (2026-12-02)
+
+- **Hook `frame`**: `bb_system.h` hat einen Takt-Zeiger (`bb_plugin_frame_hook_`), den
+  `bb_plugin_start_()` nur setzt, wenn ein benutztes Plugin den Hook hat. Er taktet in `Flip`,
+  `VWait`, `Delay` (je Schritt von höchstens 100 ms), `WaitTimer`, `WaitKey` (mit Fenster und in
+  der Windows-Konsole alle 20 ms), `WaitMouse` (mit Takt in Schritten von 20 ms statt endlos
+  schlafend) und `WaitJoy`. Ohne Plugin-Takt bleibt alles wie vorher. Nach `unload` taktet nichts
+  mehr.
+- **Nicht getaktet**: `WaitKey` ohne Fenster unter Linux (blockierendes `read()` vom Terminal) und
+  `Input`. Ein Dienst, der dort Rückrufe braucht, holt sie beim nächsten eigenen Befehl.
+- **`bltz.window` 1**: `native(&system)` liefert das Fenster: `HWND` („win32“), die Fensternummer
+  („x11“) oder die `wl_surface` („wayland“), ohne Fenster `NULL` und „“. Jedes Mal neu fragen,
+  das Fenster wechselt mit `Graphics`/`EndGraphics`. Umgesetzt in `bb_sdl.h`
+  (`bb_window_native_`), damit `bb_plugin.h` nicht an SDL hängt.
+- **Ausliefern**: `ship_files` landen neben der EXE; fehlt eine, scheitert das Bauen mit
+  „plugin "x": cannot copy … next to the program“. Ein Programm, mit `-o` in einen anderen Ordner
+  gebaut und von woanders gestartet, findet sein Plugin.
+- Meldungen bei fehlendem Plugin gab es schon seit PL1/PL2.
+
+Geprüft: `run_plugin_tests.sh` 32/32 unter Windows und Linux (WSLg), neu: Takt in `Delay` und
+`WaitTimer`, Takt in `Flip` mit echtem Fenster, `bltz.window` vor, mit und nach dem Fenster,
+`ship_files` neben der EXE, `-o` in anderen Ordner, fehlende Zusatzdatei.
 
 ## Stand PL3 (2026-12-02)
 

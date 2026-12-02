@@ -330,6 +330,7 @@ inline int bb_ScanLine() {
 // nach der Uhr; danach werden die Ereignisse abgeholt wie bei Flip.
 inline void bb_VWait(int frames = 1) {
   (void)frames;
+  bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
   const Uint64 period = static_cast<Uint64>(1e9 / bb_display_hz_());
   const Uint64 now = SDL_GetTicksNS();
   if (period > 0) SDL_DelayPrecise((now / period + 1) * period - now);
@@ -665,6 +666,7 @@ inline void bb_vsync_after_present_(int) {}
 #endif
 
 inline void bb_Flip(int vblank = 1) {
+  bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
   const int want = vblank ? 1 : 0;   // BUG-178
   bb_front_dirty_ = false;   // Flip zeigt die ganze Flaeche (BUG-219)
   bb_front_shown_ms_ = SDL_GetTicks();

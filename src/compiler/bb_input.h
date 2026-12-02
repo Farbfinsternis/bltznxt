@@ -340,6 +340,12 @@ inline int bb_WaitMouse() {
   bb_PollEvents();
   while (bb_mouse_queue_head_ == bb_mouse_queue_tail_) {
     SDL_Event ev;
+    if (bb_plugin_frame_hook_) {
+      // Mit Plugin-Takt (PLUGINS.md) nicht unbegrenzt schlafen
+      bb_plugin_tick_();
+      if (SDL_WaitEventTimeout(&ev, 20)) bb_sdl_process_event_(ev);
+      continue;
+    }
     if (!SDL_WaitEvent(&ev)) break;
     bb_sdl_process_event_(ev);
   }
@@ -619,6 +625,7 @@ inline int bb_WaitJoy(int port = 0) {
   for (;;) {
     if (int btn = bb_GetJoy(port)) return btn;
     if (!bb_joy_[port].handle) return 0;   // abgezogen
+    bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
     SDL_Delay(20);
   }
 }

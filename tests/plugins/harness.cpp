@@ -13,6 +13,7 @@
 // bb_system.h kuendigt das HWND des Programmfensters an (bb_sdl.h); der
 // Pruefstand hat kein Fenster.
 inline void *bb_window_hwnd_() { return nullptr; }
+inline void *bb_window_native_(const char **system) { *system = ""; return nullptr; }
 
 static void line(const bbString &s) { std::cout << s << std::endl; }
 
