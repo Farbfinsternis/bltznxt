@@ -244,4 +244,14 @@ inline constexpr bool bb_is_text_v_ =
     std::is_same_v<std::decay_t<T>, bbString> || std::is_same_v<std::decay_t<T>, const char *> ||
     std::is_same_v<std::decay_t<T>, char *>;
 
+// Eine Datei zum Laden (Bild, Textur, Mesh, BSP): nur gewoehnliche Dateien.
+// Unter Linux laesst sich ein Ordner mit fopen oeffnen, und ftell meldet
+// dann eine riesige Laenge - wer danach so viel Speicher anlegt, stuerzt ab
+// (Issue #1: LoadTexture mit "GFX\map\" in SCP - Containment Breach). Im
+// Original liefern die Lade-Befehle fuer einen Ordner still 0.
+inline bool bb_is_file_(const bbString &s) {
+  std::error_code ec;
+  return std::filesystem::is_regular_file(bb_path_(s), ec);
+}
+
 #endif // BLITZNEXT_BB_PATH_H

@@ -95,22 +95,6 @@ inline int bb_CreateSurface(int mesh, int brush = 0) {
   return bb_surface_handle_(mesh, static_cast<int>(me->surfaces().size()) - 1);
 }
 
-// Gleichheit zweier Brushes. Das Original vergleicht den ganzen
-// Renderzustand ueber ein operator< ; hier sind es dieselben Felder, die wir
-// fuehren.
-inline bool bb_brush_same_(const bb_Brush_& a, const bb_Brush_& b) {
-  if (a.r != b.r || a.g != b.g || a.b != b.b) return false;
-  if (a.alpha != b.alpha || a.shininess != b.shininess) return false;
-  if (a.blend != b.blend || a.fx != b.fx) return false;
-  if (a.twosided != b.twosided) return false;
-  if (a.twolight != b.twolight) return false;
-  for (int k = 0; k < BB_TEX_SLOTS; ++k) {
-    if (a.tex.tex[k] != b.tex.tex[k]) return false;
-    if (a.tex.tex[k] && a.tex.frame[k] != b.tex.frame[k]) return false;
-  }
-  return true;
-}
-
 inline int bb_FindSurface(int mesh, int brush) {
   auto* me = bb_mesh_chk_(mesh);
   auto* b  = bb_brush_get_(brush);

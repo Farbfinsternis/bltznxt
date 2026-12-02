@@ -839,25 +839,37 @@ inline void bb_LightMesh(int h, float red, float green, float blue,
 
 // ---- AddMesh / CopyMesh ----
 
-// Gemessen: die Geometrie kommt in die **vorhandene** Flaeche, die Zahl der
-// Flaechen bleibt also 1, und die Quelle bleibt danach bestehen. Ein
-// Brush-System, das ein Zusammenfassen verhindern koennte, gibt es noch nicht
-// (3D-15); sobald es das gibt, darf nur bei gleichem Brush zusammengefasst
-// werden.
+// Gemessen: bei gleichem Brush kommt die Geometrie in die **vorhandene**
+// Flaeche, und die Quelle bleibt danach bestehen.
+// Wie im Original (MeshModel::Rep::add): jede Flaeche der Quelle kommt in
+// die Flaeche des Ziels mit gleichem Brush, sonst in eine neue mit diesem
+// Brush. Frueher landete alles in Flaeche 0 des Ziels, und die Brushes der
+// Quelle - Texturen, Farbe, FX - gingen verloren (Issue #1, SCP - Containment
+// Breach: Raeume ohne Texturen). Knochen und Morph Targets uebernimmt
+// AddMesh nicht.
 inline void bb_AddMesh(int source_mesh, int dest_mesh) {
   auto* src = bb_mesh_chk_(source_mesh);
   auto* dst = bb_mesh_chk_(dest_mesh);
   if (!src || !dst || src == dst) return;
-  if (dst->surfaces().empty()) dst->surfaces().emplace_back();
-  bb_MeshData_& into = dst->surfaces()[0];
-
-  for (const auto& s : src->surfaces()) {
-    const unsigned base = static_cast<unsigned>(into.vertices.size() / BB_VF);
-    into.vertices.insert(into.vertices.end(), s.vertices.begin(), s.vertices.end());
-    for (unsigned idx : s.indices) into.indices.push_back(base + idx);
+  // Teilen sich Quelle und Ziel die Flaechen (CopyEntity), waechst die Liste
+  // waehrend des Lesens: dann von einer Kopie lesen
+  std::vector<bb_MeshData_> copy;
+  if (&src->surfaces() == &dst->surfaces()) copy = src->surfaces();
+  const std::vector<bb_MeshData_>& from = copy.empty() ? src->surfaces() : copy;
+  for (const auto& s : from) {
+    bb_MeshData_* into = nullptr;
+    for (auto& d : dst->surfaces()) if (bb_brush_same_(d.brush, s.brush)) { into = &d; break; }
+    if (!into) {
+      dst->surfaces().emplace_back();
+      into = &dst->surfaces().back();
+      into->brush = s.brush;
+    }
+    const unsigned base = static_cast<unsigned>(into->vertices.size() / BB_VF);
+    into->vertices.insert(into->vertices.end(), s.vertices.begin(), s.vertices.end());
+    for (unsigned idx : s.indices) into->indices.push_back(base + idx);
+    into->dirty = true;
+    into->geom  = ++bb_mesh_geom_version_;
   }
-  into.dirty = true;
-  into.geom  = ++bb_mesh_geom_version_;
 }
 
 // Laut Doku "identical to performing new_mesh=CreateMesh() : AddMesh mesh,new_mesh".

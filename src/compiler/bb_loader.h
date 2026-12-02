@@ -526,7 +526,7 @@ inline std::string bb_3ds_brush_key_(const bb_3ds_mat_* m, int texhandle) {
 }
 
 inline bool bb_3ds_read_file_(const bbString& file, std::vector<uint8_t>& data) {
-  std::FILE* f = std::fopen(bb_os_path_(file).c_str(), "rb");
+  std::FILE* f = bb_is_file_(file) ? std::fopen(bb_os_path_(file).c_str(), "rb") : nullptr;   // kein Ordner (Issue #1)
   if (!f) {
     std::cerr << "[runtime] LoadMesh: cannot open '" << file << "'\n";
     return false;

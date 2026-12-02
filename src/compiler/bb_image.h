@@ -178,6 +178,7 @@ inline unsigned char* bb_load_bmp_rle_(const char* path,
 // LoadImage, LoadAnimImage, LoadBuffer, LoadTexture und LoadAnimTexture
 // dieselben Dateien annehmen.
 inline unsigned char* bb_load_rgba_(const char* path, int* w, int* h, int* ch) {
+    if (!bb_is_file_(path)) return nullptr;   // ein Ordner: still 0 (Issue #1)
     if (unsigned char* d = stbi_load(bb_os_path_(path).c_str(), w, h, ch, 4)) return d;
     return bb_load_bmp_rle_(path, w, h, ch);
 }

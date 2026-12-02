@@ -149,6 +149,7 @@ inline int bb_LoadBSP(const bbString& file, float gamma_adj = 0.0f, int parent =
   using namespace bb_bsp_detail_;
   std::vector<char> data;
   {
+    if (!bb_is_file_(file)) return 0;   // ein Ordner (Issue #1)
     FILE* fp = std::fopen(bb_os_path_(file).c_str(), "rb");   // wie die Lader in bb_loader.h
     if (!fp) return 0;
     std::fseek(fp, 0, SEEK_END);

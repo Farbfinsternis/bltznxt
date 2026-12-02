@@ -1,5 +1,22 @@
 # BlitzNext Developer Log
 
+## 2026-12-02 — AddMesh keeps the brushes; loading a folder returns 0 (issue #1)
+
+Reported on GitHub with *SCP - Containment Breach* (`RMesh_Model_Viewer.bb`): the room meshes
+loaded without textures, and a texture path that named a folder crashed the program on Linux.
+
+- **`AddMesh`** put every surface of the source into surface 0 of the destination and dropped
+  the source's brushes, so textures, colour and FX were lost. The room loader builds each part
+  as its own mesh with a painted brush and joins them with `AddMesh`, so whole rooms came out
+  untextured. As in Blitz3D (`MeshModel::Rep::add`), each source surface now goes into the
+  destination surface with the same brush, or into a new surface with that brush. `CopyMesh`,
+  which is built on it, keeps the brushes too.
+- **Loading a folder** (`LoadTexture("GFX\map\")`): on Linux `fopen` opens a folder and `ftell`
+  reports a huge size, which the BMP fallback loader then tried to allocate. Image, texture,
+  BSP and .3ds loading now accept regular files only and return 0 for a folder, as Blitz3D does.
+
+New test `test_issue1_addmesh_brush`, measured on Blitz3D 1.108 with the same output.
+
 ## 2026-12-01 — v0.8.0: The Network & IDE Update
 
 Two updates that were finished on the same day go out together.
