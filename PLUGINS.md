@@ -1,8 +1,61 @@
 # BLTZNXT — Plugin-System (Konzept)
 
 Stand: 2026-12-02 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
-Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL4 fertig 2026-12-02** (Abschnitte
-„Stand PL4“ bis „Stand PL1“). Nächstes: PL5 (Steam-Versuch).
+Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL5 fertig 2026-12-02** (Abschnitte
+„Stand PL5“ bis „Stand PL1“). Nächstes: PL6 (Änderungsliste aus PL5 einarbeiten).
+
+## Stand PL5 (2026-12-02) — Steam-Versuch
+
+Ein echtes Plugin gegen einen echten Dienst: `samples/steam/` mit dem Plugin `bltzsteam`
+(C++, Steamworks SDK 1.65, Valves Test-App 480 „Spacewar“), gebaut mit `build_plugin.sh`. Das
+SDK liegt nicht im Repo, Valve erlaubt das Weitergeben nicht; das Skript sucht es über
+`STEAMWORKS_SDK`. 18 Befehle: `SteamInit%(appid%=0)`, `SteamInitError$()`, Nutzer, Sprache,
+Overlay, Errungenschaften lesen/setzen/zurücknehmen/speichern und die Ereignis-Abfrage
+`SteamNextEvent%()` / `SteamEventValue%()` / `SteamEventText$()`.
+
+| Prüfpunkt | Ergebnis |
+|---|---|
+| Init mit laufendem Steam (Windows) | läuft; App-ID per Umgebungsvariable `SteamAppId`, keine `steam_appid.txt` nötig |
+| Init ohne Steam (Linux/WSL, kein Client) | scheitert sauber, Grund in `SteamInitError$()`, Programm endet mit 0 (Regel 6) |
+| Rückrufe pro Bild | Steams Rückrufe kommen über den `frame`-Hook in `Delay` und in `Flip` an (manuelle Abholung, reine C-Schleife) |
+| Errungenschaft setzen | `ACH_WIN_ONE_GAME` freigeschaltet, gespeichert (Ereignisse 4 und 3), zurückgenommen, gespeichert, in neuem Lauf 0 |
+| Overlay | im BLTZNXT-Fenster (OpenGL 3.3 über SDL): `SteamOverlayEnabled() = 1`, Overlay nach 2 s per Befehl geöffnet, Ereignis 1 kommt an |
+| fremde Bibliothek ausliefern | `steam_api64.dll` / `libsteam_api.so` über `ship_files` neben die EXE; das Plugin findet sie neben sich (`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR` / `$ORIGIN`) |
+| Plugin in C++ | `bltznxt_plugin.h` baut sauber in C++, `BLTZ_PLUGIN_ENTRY` bringt `extern "C"` mit |
+
+**Änderungsliste für PL6** (was der Versuch über die Schnittstelle gelehrt hat):
+
+1. **Konstanten fehlen.** Ereignisarten sind nackte Zahlen (`1` = Overlay …), das Beispiel
+   muss sie selbst als `Const` anlegen. Vorschlag: `bltz_constant { size, name, type, value }` als
+   neues Feld am **Ende** von `bltz_plugin` (wächst hinten, also verträglich), der Compiler kennt
+   sie wie eingebaute Konstanten, mit Präfixregel.
+2. **`load` kommt für Dienste mit Einstellungen zu früh.** Steam braucht die App-ID vor dem
+   Start; das Programm kennt sie, der Hook nicht. Muster: Dienst in einem eigenen Befehl starten
+   (`SteamInit`), `load` bleibt für Dienste ohne Einstellungen. Keine ABI-Änderung, aber in
+   `PLUGIN_AUTHORS.md` beschreiben.
+3. **Fehlende Abhängigkeit ist schwer zu finden.** Mit MinGW hing das Plugin an
+   `libwinpthread-1.dll`; Meldung war nur „Das angegebene Modul wurde nicht gefunden“, ohne zu
+   sagen, welches. Für PL6: `-plugin-check` listet die Abhängigkeiten und sagt, welche fehlt;
+   `PLUGIN_AUTHORS.md`: mit `-static` linken.
+4. **Bibliothek direkt in `plugins/`** statt in `plugins/<name>/` wird stumm übergangen. Für
+   PL6: Warnung „lege sie in plugins/<name>/“.
+5. **`bltz.window` hat noch keinen echten Nutzer.** Das Steam-Overlay hängt sich selbst in
+   OpenGL ein und braucht das Fenster-Handle nicht; nötig ist nur `SteamInit` **vor**
+   `Graphics`. Die Schnittstelle bleibt (Discord, Dateidialoge, Steam Input brauchen
+   Handles), wird aber vor ABI 1 noch einmal angesehen.
+6. Strings: Steam liefert UTF-8 (Nutzernamen); Zeichen außerhalb von Windows-1252 gehen im
+   Programm verloren (Entscheidung 3, bekannt). Mit einem echten nicht-lateinischen Namen nicht
+   geprüft.
+
+**Aus dem Versuch, ohne Folgen für die ABI:** `SteamAPI_ManualDispatch_Init` gehört *hinter*
+`SteamAPI_Init` (unter Windows scheiterte die falsche Reihenfolge stumm, Linux meldete sie). Seit
+SDK 1.61 synchronisiert Steam die eigene Statistik vor dem Spielstart, das Ereignis „Statistik
+empfangen“ kommt dafür nicht mehr. Beim allerersten Freischalten blieb die Errungenschaft nach dem
+Zurücknehmen einmal stehen; nicht wiederholbar, ein zweiter Lauf nahm sie sauber zurück.
+
+**Nicht geprüft:** Linux mit echtem Steam-Client, macOS, ein mit MSVC gebautes Plugin, Steam Input,
+`SteamAPI_RestartAppIfNecessary` (gehört zum Veröffentlichen, also zum Steam-Update). Ob
+`bltzsteam` das spätere Steam-Plugin wird oder Prüfstein bleibt, entscheidet das Steam-Konzept.
 
 ## Stand PL4 (2026-12-02)
 
