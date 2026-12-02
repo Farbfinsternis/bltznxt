@@ -223,6 +223,37 @@ function parseSymbols(stdout) {
 	return { commands, keywords };
 }
 
+/**
+ * Stand der Plugins von BLTZNXT (PLUGINS.md): `+k` nennt auch deren Befehle.
+ * Der Compiler sucht sie in `plugins/` neben sich oder eine Ebene darüber;
+ * ein neues, entferntes oder neu gebautes Plugin ändert diesen Stempel und
+ * damit den Cache-Schlüssel.
+ * @param {string} compilerDir
+ */
+function pluginStamp(compilerDir) {
+	const parts = [];
+	for (const dir of [path.join(compilerDir, 'plugins'), path.join(compilerDir, '..', 'plugins')]) {
+		let entries;
+		try {
+			entries = fs.readdirSync(dir, { withFileTypes: true });
+		} catch {
+			continue;
+		}
+		for (const e of entries) {
+			if (!e.isDirectory()) continue;
+			for (const ext of ['.dll', '.so', '.dylib']) {
+				try {
+					parts.push(e.name + ext + '@' + fs.statSync(path.join(dir, e.name, e.name + ext)).mtimeMs);
+				} catch {
+					/* keine Bibliothek für diese Endung */
+				}
+			}
+		}
+		break; // wie der Compiler: der erste vorhandene Ordner gilt
+	}
+	return parts.sort().join(',');
+}
+
 /** @returns {Promise<{ commands: Array<object>, keywords: string[] }>} */
 async function listSymbols({ compilerPath } = {}) {
 	const found = resolveCompiler(compilerPath);
@@ -234,6 +265,7 @@ async function listSymbols({ compilerPath } = {}) {
 	} catch {
 		/* ohne mtime cachen wir nur über den Pfad */
 	}
+	key += ':' + pluginStamp(path.dirname(found.path));
 	if (commandCache && commandCache.key === key) return commandCache.symbols;
 
 	const res = await runCompiler(found.path, ['+k'], path.dirname(found.path));

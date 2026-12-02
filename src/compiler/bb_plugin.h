@@ -22,6 +22,7 @@
 #include "bb_system.h"   // bb_RuntimeError
 #include "bb_path.h"     // bb_utf8_
 #include "plugin_loader.h"
+#include "plugin_loader_os.h"
 
 #include <cstdlib>
 #include <deque>

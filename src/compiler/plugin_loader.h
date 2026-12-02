@@ -16,20 +16,12 @@
 
 #include <cctype>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-#ifdef _WIN32
-  #ifndef WIN32_LEAN_AND_MEAN
-    #define WIN32_LEAN_AND_MEAN
-  #endif
-  #include <windows.h>
-#else
-  #include <dlfcn.h>
-  #include <unistd.h>
-#endif
 
 namespace bltzplug {
 
@@ -120,74 +112,14 @@ inline bool parseParams(const std::string &spec, std::vector<Param> &out, std::s
 }
 
 // ---- Bibliothek ------------------------------------------------------------
+//
+// Nur angekuendigt; die Definitionen stehen in plugin_loader_os.h, weil sie
+// windows.h brauchen (siehe dort). Wer loadPlugin benutzt, bindet beide ein.
 
-struct Library {
-#ifdef _WIN32
-  HMODULE handle = nullptr;
-#else
-  void *handle = nullptr;
-#endif
-  explicit operator bool() const { return handle != nullptr; }
-};
-
-inline std::string lastError() {
-#ifdef _WIN32
-  DWORD code = GetLastError();
-  char *msg = nullptr;
-  FormatMessageA(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
-                     FORMAT_MESSAGE_IGNORE_INSERTS,
-                 nullptr, code, 0, (LPSTR)&msg, 0, nullptr);
-  std::string s = msg ? msg : ("error " + std::to_string(code));
-  if (msg) LocalFree(msg);
-  while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '.'))
-    s.pop_back();
-  return s;
-#else
-  const char *e = dlerror();
-  return e ? e : "unknown error";
-#endif
-}
-
-// Laedt die Bibliothek. Abhaengigkeiten des Plugins (steam_api64.dll ...)
-// werden in seinem eigenen Ordner gesucht, nicht im Arbeitsverzeichnis.
-// Unter Linux sucht das Plugin sie selbst ueber seinen rpath ($ORIGIN).
-inline Library openLibrary(const std::filesystem::path &file, std::string &err) {
-  Library lib;
-#ifdef _WIN32
-  lib.handle = LoadLibraryExW(file.wstring().c_str(), nullptr,
-                              LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-#else
-  lib.handle = dlopen(file.c_str(), RTLD_NOW | RTLD_LOCAL);
-#endif
-  if (!lib) err = lastError();
-  return lib;
-}
-
-inline void *symbol(const Library &lib, const char *name) {
-#ifdef _WIN32
-  return reinterpret_cast<void *>(GetProcAddress(lib.handle, name));
-#else
-  return dlsym(lib.handle, name);
-#endif
-}
-
+inline void *osOpenLibrary(const std::filesystem::path &file, std::string &err);
+inline void *osSymbol(void *lib, const char *name);
 // Ordner des laufenden Programms
-inline std::filesystem::path exeDir() {
-#ifdef _WIN32
-  std::wstring buf(MAX_PATH, L'\0');
-  for (;;) {
-    DWORD n = GetModuleFileNameW(nullptr, buf.data(), (DWORD)buf.size());
-    if (n == 0) return {};
-    if (n < buf.size()) { buf.resize(n); break; }
-    buf.resize(buf.size() * 2);
-  }
-  return std::filesystem::path(buf).parent_path();
-#else
-  std::error_code ec;
-  auto self = std::filesystem::read_symlink("/proc/self/exe", ec);
-  return ec ? std::filesystem::path() : self.parent_path();
-#endif
-}
+inline std::filesystem::path exeDir();
 
 // ---- Beschreibung pruefen ----------------------------------------------------
 
@@ -280,8 +212,17 @@ inline bool readPlugin(const bltz_plugin *p, const std::string &expectName, Plug
     out.frame  = p->hooks->frame;
     out.unload = p->hooks->unload;
   }
+  // Zusatzdateien: nur blanke Dateinamen aus dem eigenen Ordner - blitzcc
+  // kopiert sie neben das Programm und darf dabei nirgends sonst hin greifen
   if (p->ship_files)
-    for (const char *const *f = p->ship_files; *f; ++f) out.shipFiles.push_back(*f);
+    for (const char *const *f = p->ship_files; *f; ++f) {
+      const std::string s = *f;
+      if (s.empty() || s == "." || s == ".." || s.find_first_of("/\\:") != std::string::npos) {
+        err = "invalid file name in ship_files: \"" + s + "\"";
+        return false;
+      }
+      out.shipFiles.push_back(s);
+    }
   return true;
 }
 
@@ -296,9 +237,9 @@ inline bool loadPlugin(const std::filesystem::path &dir, const std::string &name
     return false;
   }
   std::string lerr;
-  Library lib = openLibrary(file, lerr);
+  void *lib = osOpenLibrary(file, lerr);
   if (!lib) { err = "cannot load " + file.u8string() + ": " + lerr; return false; }
-  auto entry = reinterpret_cast<bltz_entry_fn>(symbol(lib, "bltz_plugin_entry"));
+  auto entry = reinterpret_cast<bltz_entry_fn>(osSymbol(lib, "bltz_plugin_entry"));
   if (!entry) { err = file.u8string() + " is not a BLTZNXT plugin (no bltz_plugin_entry)"; return false; }
   return readPlugin(entry(host), name, out, err);
 }

@@ -1,0 +1,1 @@
+Print TestPlugAdd(1)

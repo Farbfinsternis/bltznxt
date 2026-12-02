@@ -25,6 +25,7 @@
 // min/max, ...) must not pollute the project headers above. It also defines
 // the ANSI path helpers of ansipath.h (BUG-201).
 #include "host.h"
+#include "plugin_loader_os.h"   // windows.h: erst nach host.h, siehe dort
 
 namespace fs = std::filesystem;
 
@@ -100,11 +101,45 @@ static fs::path resolvePath(const std::string &rel) {
   return p; // not found — caller checks existence
 }
 
+// ---- Plugins (PLUGINS.md, PL2) ---------------------------------------------
+//
+// Der plugins/-Ordner von BLTZNXT: neben blitzcc oder eine Ebene darueber
+// (bin/blitzcc.exe -> plugins/), sonst unter BLITZPATH. Anders als
+// resolvePath nie relativ zum Arbeitsverzeichnis - welche Plugins ein
+// Programm bekommt, soll nicht davon abhaengen, wo blitzcc gestartet wurde.
+static fs::path globalPluginDir() {
+  std::error_code ec;
+  if (!g_exeDir_.empty()) {
+    if (fs::is_directory(g_exeDir_ / "plugins", ec)) return g_exeDir_ / "plugins";
+    if (fs::is_directory(g_exeDir_ / ".." / "plugins", ec))
+      return fs::weakly_canonical(g_exeDir_ / ".." / "plugins", ec);
+  }
+  if (const char *bp = std::getenv("BLITZPATH"))
+    if (fs::is_directory(ansiPath(bp) / "plugins", ec)) return ansiPath(bp) / "plugins";
+  return {};
+}
+
+// Sucht die Plugins fuer eine Quelldatei (leer: nur die von BLTZNXT, fuer -k).
+// Warnungen ueber uebergangene Plugins gehen auf stderr.
+static void scanPlugins(const std::string &inputPath, bool warn = true) {
+  auto &reg = pluginRegistry();
+  reg.clear();
+  std::vector<fs::path> roots;
+  if (!inputPath.empty())
+    roots.push_back(fs::absolute(ansiPath(inputPath)).parent_path() / "plugins");
+  roots.push_back(globalPluginDir());
+  reg.scan(roots);
+  if (warn)
+    for (const auto &w : reg.warnings()) std::cerr << "warning: " << w << "\n";
+}
 
 // -k  → one name per line
 // +k  → keywords and signatures as the original prints them (listCommandsBlitz)
 static void listCommands() {
   for (const auto &c : kCommands) std::cout << c.name << "\n";
+  scanPlugins("", /*warn=*/false);
+  for (const auto *pc : pluginRegistry().commands())
+    if (pc->conflict.empty()) std::cout << pc->cmd.name << "\n";
 }
 
 // ---- Die Original-IDE von Blitz3D ------------------------------------------
@@ -167,15 +202,25 @@ static void listCommandsBlitz() {
     std::cout << k << "\n";
     kw.insert(toUpper(k));
   }
-  for (const auto &c : kCommands) {
-    if (kw.count(toUpper(c.name))) continue;
-    const std::string ret = c.ret, p = blitzParams(c.params);
+  auto print = [](const std::string &name, const std::string &ret, const std::string &params) {
+    const std::string p = blitzParams(params);
     if (ret.empty()) {
-      std::cout << c.name << " " << p << "\n";
+      std::cout << name << " " << p << "\n";
     } else {
       const std::string suffix = (ret == "#" || ret == "$") ? ret : "";
-      std::cout << c.name << suffix << " ( " << (p.empty() ? "" : p + " ") << ")\n";
+      std::cout << name << suffix << " ( " << (p.empty() ? "" : p + " ") << ")\n";
     }
+  };
+  for (const auto &c : kCommands) {
+    if (kw.count(toUpper(c.name))) continue;
+    print(c.name, c.ret, c.params);
+  }
+  // Plugins von BLTZNXT (PLUGINS.md); die IDE liest stdout und stderr aus
+  // einer Leitung, deshalb hier ohne Warnungen
+  scanPlugins("", /*warn=*/false);
+  for (const auto *pc : pluginRegistry().commands()) {
+    if (!pc->conflict.empty() || kw.count(toUpper(pc->cmd.name))) continue;
+    print(pc->cmd.name, pc->cmd.ret, pc->table);
   }
 }
 
@@ -412,16 +457,29 @@ static int checkCalls(const Program *prog, const SourceMap &map) {
     known.insert(toUpper(c.name));
     knownNames.push_back(c.name);
   }
+  // Plugin-Befehle (PLUGINS.md); Zusammenstoesse meldet semant.h beim Aufruf
+  for (const auto *pc : pluginRegistry().commands()) {
+    known.insert(toUpper(pc->cmd.name));
+    knownNames.push_back(pc->cmd.name);
+  }
+  int errors = 0;
   for (const auto &s : prog->nodes)
     if (auto *fd = dynamic_cast<const FunctionDecl *>(s.get())) {
       known.insert(toUpper(fd->name));
       knownNames.push_back(fd->name);
+      // Eine eigene Funktion darf keinen Plugin-Befehl verdecken: sonst
+      // ruft das Programm still die eine statt des anderen
+      if (const auto *pc = pluginRegistry().find(fd->name)) {
+        std::cerr << map.format(fd->line, std::max(1, fd->col))
+                  << ": error: Function '" << fd->name << "' has the same name as a command of plugin \""
+                  << pc->plugin << "\" - rename the function or remove the plugin\n";
+        ++errors;
+      }
     }
 
   std::vector<const CallExpr *> calls;
   collectCallsBlock(prog->nodes, calls);
 
-  int errors = 0;
   for (const auto *ce : calls) {
     if (known.count(toUpper(ce->name)) == 0) {
       const auto &ul = userlibDeclNames();
@@ -911,9 +969,34 @@ public:
     // Die SDL-Bibliotheken neben das Programm (non-fatal if absent)
     for (const auto &[from, name] : beside) {
       if (!fs::exists(from)) continue;
-      try {
-        fs::copy_file(from, outDir / name, fs::copy_options::overwrite_existing);
-      } catch (...) {}
+      // Erst loeschen: copy_file mit overwrite_existing scheitert unter MinGW
+      // an einer vorhandenen Datei mit "File exists" - bis 2026-12-02 blieb so
+      // still die alte SDL neben einem neu gebauten Programm liegen
+      std::error_code ec;
+      fs::remove(outDir / name, ec);
+      fs::copy_file(from, outDir / name, ec);
+    }
+
+    // Die benutzten Plugins samt ihren Zusatzdateien (PLUGINS.md). Anders als
+    // bei SDL ist ein Fehler hier einer: ohne Plugin startet das Programm nicht.
+    for (const auto &p : pluginRegistry().plugins()) {
+      if (!p.used) continue;
+      std::vector<std::string> files = {p.info.name + bltzplug::kLibSuffix};
+      files.insert(files.end(), p.info.shipFiles.begin(), p.info.shipFiles.end());
+      for (const auto &f : files) {
+        std::error_code ec;
+        // Erst loeschen: copy_file mit overwrite_existing scheitert unter
+        // MinGW an einer vorhandenen Datei mit "File exists"
+        const fs::path to = outDir / fs::u8path(f);
+        fs::remove(to, ec);
+        ec.clear();
+        fs::copy_file(p.dir / fs::u8path(f), to, ec);
+        if (ec) {
+          std::cerr << "[ERROR] plugin \"" << p.info.name << "\": cannot copy " << f
+                    << " next to the program: " << ec.message() << "\n";
+          return false;
+        }
+      }
     }
     return true;
   }
@@ -1044,6 +1127,7 @@ public:
 
     // Semantic check: unknown function/command names (WEAK-03 Stufe 1)
     step("Checking...");
+    scanPlugins(cfg.inputPath);
     Analyzer analyzer;
     int semanticErrors = checkCalls(ast.get(), srcMap) +
                          checkGosubScope(ast->nodes, srcMap) +
@@ -1053,6 +1137,7 @@ public:
     // Emit C++17
     step("Generating C++...");
     Emitter emitter;
+    emitter.setVersion(kVersion);
     emitter.emit(ast.get(), output);
 
     // Transpile-only mode: skip compilation, keep the .cpp

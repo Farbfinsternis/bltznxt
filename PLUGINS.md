@@ -1,7 +1,44 @@
 # BLTZNXT — Plugin-System (Konzept)
 
 Stand: 2026-12-02 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
-Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 fertig 2026-12-02** (Abschnitt „Stand PL1“).
+Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 und PL2 fertig 2026-12-02** (Abschnitte
+„Stand PL2“ und „Stand PL1“). Nächstes: PL3.
+
+## Stand PL2 (2026-12-02)
+
+Der Compiler kennt Plugins. Neu bzw. geändert:
+
+| Datei | Inhalt |
+|---|---|
+| [src/compiler/plugins.h](src/compiler/plugins.h) | Plugin-Liste von `blitzcc`: Suche, Beschreiben (`BLTZ_DESCRIBE`), Zusammenstöße, benutzte Plugins |
+| [src/compiler/plugin_loader_os.h](src/compiler/plugin_loader_os.h) | Betriebssystem-Teil des Laders, abgetrennt: `windows.h` darf in `blitzcc` nicht vor `parser.h` stehen (winnt.h kennt ein `TokenType`) |
+| `semant.h` | Typ- und Anzahlprüfung der Plugin-Befehle wie bei eingebauten; Zusammenstoß wird beim Aufruf gemeldet |
+| `emitter.h` | Plätze `__bb_plug_N` vor `main()`, `bb_plugin_start_()` nach `bbInit`, Aufrufe mit Umwandlung der Argumente; ohne Plugin-Aufruf wird nichts davon ausgegeben |
+| `blitzcc.cpp` | Suche (`plugins/` neben der Quelle, dann `plugins/` von BLTZNXT bzw. unter `BLITZPATH`), Prüfung eigener Funktionen, `-k`/`+k`, Kopieren der benutzten Plugins samt `ship_files` neben die EXE, `BB_VERSION` |
+| `ide/electron/services/toolchain.js` | Cache der Befehlsliste hängt auch am Stand der Plugins |
+
+Geprüft: erzeugtes C++ aller 287 `tests/test_*.bb` Zeichen für Zeichen gleich wie vor PL2;
+`run_plugin_tests.sh` 23/23 unter Windows und Linux (die 12 Lader-Fälle aus PL1 und 11 über den
+Compiler: Programm mit Plugin-Befehlen in Ausdruck, Anweisung und Funktion, Fehler aus dem Plugin,
+Plugin neben der EXE, falsche Parameterzahl, eigene Funktion mit Plugin-Namen, EXE ohne Plugin,
+kaputtes Plugin im Ordner, Zusammenstoß zweier Plugins, Zusammenstoß mit eingebautem Befehl,
+Zusammenstoß ohne Benutzung, `+k`/`-k`).
+
+Festgelegt beim Bauen:
+
+- Ein **kaputtes Plugin** verhindert keine Übersetzung: `warning: plugin "x" ignored: …` auf
+  stderr, das Programm übersetzt (es kann die Befehle dann nur nicht benutzen). `-k`/`+k` geben
+  keine Warnungen aus, weil die Blitz3D-IDE stdout und stderr aus einer Leitung liest.
+- Ein **Zusammenstoß** (zwei Plugins, Plugin und eingebauter Befehl) ist erst ein Fehler, wenn das
+  Programm den Befehl benutzt: ein installiertes Plugin soll kein Programm brechen, das es nicht
+  verwendet. Eine **eigene Funktion** mit dem Namen eines Plugin-Befehls ist immer ein Fehler
+  (Entscheidung 2).
+- Der Ordner `plugins/` von BLTZNXT wird nie relativ zum Arbeitsverzeichnis gesucht.
+- Nebenbei behoben: `copy_file` mit `overwrite_existing` scheitert unter MinGW an einer
+  vorhandenen Datei („File exists“); die SDL-Kopie hat das still verschluckt, sodass beim
+  Neubau in denselben Ordner die alte SDL liegen blieb. Jetzt erst löschen, dann kopieren.
+- Noch nicht: F1-Hilfe aus dem `help`-Text der Plugins in der IDE (kommt mit PL6), der
+  `frame`-Hook (PL4).
 
 ## Stand PL1 (2026-12-02)
 
@@ -29,8 +66,8 @@ Festgelegt beim Bauen:
 - `core->log` geht denselben Weg wie `DebugLog`.
 - Bibliotheken werden nie entladen; `unload` läuft beim Programmende, auch nach einem
   Laufzeitfehler.
-- Noch offen für PL2: `blitzcc` muss `BB_VERSION` setzen (heute steht in `bb_plugin.h` eine
-  feste Vorgabe), und `bb_plugin.h` nur einbinden, wenn das Programm Plugins benutzt.
+- Für PL2 offen gewesen, dort erledigt: `BB_VERSION` setzen, `bb_plugin.h` nur bei Bedarf
+  einbinden.
 - Noch nicht geprüft: Plugin mit MSVC gebaut (kein MSVC auf dem Rechner).
 
 ## Entscheidungen (vom Nutzer übernommen 2026-12-02)

@@ -1,0 +1,1 @@
+warning: plugin "bltzbadprefix" ignored: command "OtherName" does not start with the prefix "TestPlug"

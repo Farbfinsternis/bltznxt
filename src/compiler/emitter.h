@@ -4,6 +4,9 @@
 #include "ast.h"
 #include "commands.h"
 #include "constfold.h" // parseIntLiteral
+#include "plugins.h"
+#include <cstdio>
+#include <cstring>
 #include "lexer.h" // toLower
 #include <algorithm>
 #include <fstream>
@@ -48,6 +51,8 @@ public:
     inExprCtx      = false;
     inFunctionBody = false;
     gosubCount     = 0;
+    pluginSlots_.clear();
+    pluginSlotList_.clear();
 
     // First pass: collect function and type names for forward reference.
     for (auto &n : prog->nodes) {
@@ -63,6 +68,7 @@ public:
     }
 
     output << "#include \"bb_runtime.h\"\n\n";
+    output << kPluginDeclMark;
 
     // Alle Typnamen vorab deklarieren, damit ein Feld auf einen erst
     // spaeter erklaerten Typ zeigen darf: in KBSplines.bb steht "Field
@@ -143,6 +149,7 @@ public:
 
     output << "int main(int argc, char** argv) {\n";
     output << "    bbInit(argc, argv);\n";
+    output << kPluginStartMark;
     // Ruecksprungstapel fuer Gosub: im Original ein x86-"call" mit "ret",
     // also beliebig tief verschachtelt und rekursiv (BUG-106).
     output << "    std::vector<int> __gosub_ret__;\n";
@@ -188,7 +195,7 @@ public:
                 << ".cpp\n";
       return;
     }
-    f << output.str();
+    f << finishPlugins(output.str());
   }
 
   // ------------------------------------------------------------------ helpers
@@ -793,6 +800,14 @@ public:
     std::transform(lo.begin(), lo.end(), lo.begin(),
                [](unsigned char c){ return (char)std::tolower(c); });
     bool isUser = (userFunctions.count(lo) > 0);
+
+    // Ein Plugin-Befehl (kein eingebauter, keine eigene Funktion; Zusammen-
+    // stoesse hat die Pruefung schon abgewiesen)
+    if (!isUser && !canonicalCommand(node->name))
+      if (const auto *pc = pluginRegistry().find(node->name)) {
+        visitPluginCall(node, pc, isStmt);
+        return;
+      }
 
     if (isUser) {
       output << "fn_" << lo << "(";
@@ -1411,6 +1426,91 @@ private:
   bool inExprCtx      = false;
   bool inFunctionBody = false;
   int  gosubCount     = 0;
+
+  // ---- Plugins (PLUGINS.md, PL2) ------------------------------------------
+  // Jeder benutzte Plugin-Befehl bekommt einen Platz (__bb_plug_N), der vor
+  // main() angemeldet wird. Die Anmeldungen und bb_plugin_start_() kommen erst
+  // am Ende an die Marken, weil man erst dann weiss, ob es welche gibt: ein
+  // Programm ohne Plugins bleibt Zeichen fuer Zeichen wie bisher.
+  static constexpr const char *kPluginDeclMark  = "//@@BB_PLUGIN_DECLS@@\n";
+  static constexpr const char *kPluginStartMark = "//@@BB_PLUGIN_START@@\n";
+  std::unordered_map<std::string, int> pluginSlots_;      // Befehl (klein) -> Platz
+  std::vector<const PluginCmdRef *>    pluginSlotList_;   // nach Platz
+  std::string                          version_;
+
+public:
+  void setVersion(const std::string &v) { version_ = v; }
+
+private:
+  // Ein C++-Stringliteral; Bytes ausserhalb von ASCII und Steuerzeichen als
+  // Oktal-Escape (anders als \x endet \ooo nach drei Ziffern sicher)
+  static std::string cppLiteral(const std::string &s) {
+    std::string out = "\"";
+    for (unsigned char c : s) {
+      if (c == '"' || c == '\\') { out += '\\'; out += (char)c; }
+      else if (c < 0x20 || c >= 0x7F) {
+        char buf[8];
+        std::snprintf(buf, sizeof buf, "\\%03o", c);
+        out += buf;
+      } else out += (char)c;
+    }
+    return out + "\"";
+  }
+
+  void visitPluginCall(CallExpr *node, const PluginCmdRef *pc, bool isStmt) {
+    const std::string lo = toLower(node->name);
+    auto it = pluginSlots_.find(lo);
+    int slot;
+    if (it == pluginSlots_.end()) {
+      slot = (int)pluginSlotList_.size();
+      pluginSlots_.emplace(lo, slot);
+      pluginSlotList_.push_back(pc);
+      pluginRegistry().markUsed(pc->plugin);   // blitzcc legt es neben die EXE
+    } else {
+      slot = it->second;
+    }
+    const std::string &ret = pc->cmd.ret;
+    const char *fn = ret == "%" ? "bb_plugin_call_int_"
+                   : ret == "#" ? "bb_plugin_call_float_"
+                   : ret == "$" ? "bb_plugin_call_str_"
+                                : "bb_plugin_call_void_";
+    output << fn << "(__bb_plug_" << slot;
+    bool prev = inExprCtx; inExprCtx = true;
+    for (size_t i = 0; i < node->args.size(); ++i) {
+      output << ", ";
+      if (i < pc->cmd.plist.size())
+        emitConverted(node->args[i].get(), std::string(1, pc->cmd.plist[i].type));
+      else
+        emitOperand(node->args[i].get());
+    }
+    inExprCtx = prev;
+    output << ")";
+    if (isStmt) output << ";\n";
+  }
+
+  // Ersetzt die Marken: Anmeldungen vor main(), Start am Anfang von main()
+  std::string finishPlugins(std::string text) const {
+    std::string decls, start;
+    if (!pluginSlotList_.empty()) {
+      decls += "#define BB_VERSION " + cppLiteral(version_) + "\n";
+      decls += "#include \"bb_plugin.h\"\n";
+      for (size_t i = 0; i < pluginSlotList_.size(); ++i) {
+        const auto *pc = pluginSlotList_[i];
+        decls += "static const int __bb_plug_" + std::to_string(i) + " = bb_plugin_slot_(" +
+                 cppLiteral(pc->plugin) + ", " + cppLiteral(pc->cmd.name) + ", " +
+                 cppLiteral(pc->cmd.ret) + ", " + cppLiteral(pc->cmd.params) + ");\n";
+      }
+      decls += "\n";
+      start = "    bb_plugin_start_();\n";
+    }
+    auto replace = [&text](const char *mark, const std::string &with) {
+      const size_t at = text.find(mark);
+      if (at != std::string::npos) text.replace(at, std::strlen(mark), with);
+    };
+    replace(kPluginDeclMark, decls);
+    replace(kPluginStartMark, start);
+    return text;
+  }
 
   // ---- Evaluation order (BUG-29) ------------------------------------------
   //

@@ -4,6 +4,7 @@
 #include "ast.h"
 #include "commands.h"
 #include "constfold.h"
+#include "plugins.h"
 #include "lexer.h" // toLower
 #include "sourcemap.h"
 #include "suggest.h"
@@ -1212,6 +1213,22 @@ private:
       return t.numeric() ? t : Ty();
     }
 
+    // Plugin-Befehle (PLUGINS.md): ein Zusammenstoss mit einem eingebauten
+    // Befehl oder einem anderen Plugin wird hier gemeldet, also nur, wenn das
+    // Programm den Befehl benutzt - und vor den eingebauten Befehlen, damit
+    // nicht still einer von beiden gewinnt.
+    if (const auto *pc = pluginRegistry().find(ce->name)) {
+      if (!pc->conflict.empty()) {
+        error(ce->line, ce->col, pc->conflict + " - remove one of the plugins");
+        return Ty();
+      }
+      Sig sig = signatureOf("plugin:" + lo, pc->cmd.ret.c_str(), pc->table);
+      checkArity(ce, args.size(), sig.required, sig.total);
+      for (size_t i = 0; i < args.size() && i < sig.params.size(); ++i)
+        checkAssign(sig.params[i], args[i], "parameter", ce->line, ce->col);
+      return sig.ret;
+    }
+
     // Built-in commands: kCommands[] is generated from the runtime headers
     // (tools/gen_commands.py), so what is checked here is exactly what the
     // emitted C++ will call — a rejection can never be a false positive
@@ -1258,14 +1275,17 @@ private:
     }
   }
 
-  Sig signature(const CmdInfo &c) {
-    auto cached = sigCache_.find(c.name);
+  Sig signature(const CmdInfo &c) { return signatureOf(c.name, c.ret, c.params); }
+
+  // `key` nur fuer den Zwischenspeicher; Plugin-Befehle mit "plugin:" davor
+  Sig signatureOf(const std::string &key, const char *ret, const std::string &paramSpec) {
+    auto cached = sigCache_.find(key);
     if (cached != sigCache_.end()) return cached->second;
 
     Sig sig;
-    sig.ret = fromTypeChar(c.ret[0] ? c.ret[0] : ' ');
+    sig.ret = fromTypeChar(ret[0] ? ret[0] : ' ');
 
-    std::string params = c.params;
+    std::string params = paramSpec;
     size_t pos = 0;
     while (pos < params.size()) {
       size_t comma = params.find(',', pos);
@@ -1284,7 +1304,7 @@ private:
       ++sig.total;
       if (!optional) ++sig.required;
     }
-    sigCache_[c.name] = sig;
+    sigCache_[key] = sig;
     return sig;
   }
 

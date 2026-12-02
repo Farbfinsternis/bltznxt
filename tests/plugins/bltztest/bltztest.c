@@ -9,6 +9,8 @@
  *   BAD_PREFIX         one command without the prefix
  *   ABI_FUTURE         claims a plugin ABI this host does not have
  *   REFUSE             bltz_plugin_entry returns NULL
+ *   BUILTIN_CLASH      prefix "Texture" and one command "TextureWidth",
+ *                      which is also a built-in command
  */
 
 #include "bltznxt_plugin.h"
@@ -102,6 +104,13 @@ static void on_unload(void) {
 
 #define CMD(n, r, p, h, f) { sizeof(bltz_command), n, r, p, h, f }
 
+#ifdef BUILTIN_CLASH
+#define PREFIX "Texture"
+static const bltz_command commands[] = {
+  CMD("TextureWidth",       "%", "t%",             "TextureWidth(t%)",              cmd_loads),
+};
+#else
+#define PREFIX "TestPlug"
 static const bltz_command commands[] = {
   CMD("TestPlugAdd",        "%", "a%,b%",          "TestPlugAdd(a%,b%)",            cmd_add),
   CMD("TestPlugMul",        "#", "a#,b#=2",        "TestPlugMul(a#[,b#])",          cmd_mul),
@@ -119,6 +128,7 @@ static const bltz_command commands[] = {
   CMD("OtherName",          "",  "",               "OtherName()",                   cmd_log),
 #endif
 };
+#endif
 
 static const bltz_hooks hooks = { sizeof(bltz_hooks), on_load, NULL, on_unload };
 
@@ -131,7 +141,7 @@ static const bltz_plugin plugin = {
 #endif
   PLUGIN_NAME,
   "0.1.0",
-  "TestPlug",
+  PREFIX,
   sizeof(bltz_command),
   sizeof(commands) / sizeof(commands[0]),
   commands,
