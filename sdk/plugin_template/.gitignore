@@ -1,0 +1,6 @@
+# what build.sh/build.bat and blitzcc create here
+plugins/
+*.exe
+*.dll
+*.so
+test

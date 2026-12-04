@@ -19,6 +19,8 @@
   #include <dlfcn.h>
 #endif
 
+#include "plugin_deps.h"
+
 namespace bltzplug {
 
 inline std::string osLastError() {
@@ -49,7 +51,17 @@ inline void *osOpenLibrary(const std::filesystem::path &file, std::string &err) 
 #else
   void *h = dlopen(file.c_str(), RTLD_NOW | RTLD_LOCAL);
 #endif
-  if (!h) err = osLastError();
+  if (h) return h;
+  err = osLastError();
+#ifdef _WIN32
+  // Windows sagt nicht, welches Modul fehlt; Linux nennt es in dlerror selbst
+  const auto missing = missingDependencies(file);
+  if (!missing.empty()) {
+    err += " (missing: ";
+    for (size_t i = 0; i < missing.size(); ++i) err += (i ? ", " : "") + missing[i];
+    err += mingwRuntime(missing[0]) ? " - link the plugin with -static)" : ")";
+  }
+#endif
   return h;
 }
 

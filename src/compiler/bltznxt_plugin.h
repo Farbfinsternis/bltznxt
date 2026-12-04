@@ -105,6 +105,26 @@ typedef struct bltz_command {
   bltz_fn fn;
 } bltz_command;
 
+/*
+ * A constant, used in a program like a built-in one (no Const needed):
+ *
+ *   name    "SteamEventOverlay" - must start with the plugin's prefix
+ *   type    "%" int, "#" float, "$" string
+ *   the value field matching the type; the others are ignored
+ *
+ * A program that declares the same name itself (Const, Global, Local, Dim,
+ * a parameter) keeps its own: a new constant in a later plugin version never
+ * breaks an existing program.
+ */
+typedef struct bltz_constant {
+  uint32_t size;
+  const char *name;
+  const char *type;
+  int32_t int_value;          /* "%" */
+  float float_value;          /* "#" */
+  const char *string_value;   /* "$", UTF-8 */
+} bltz_constant;
+
 /* All hooks are optional (NULL). */
 typedef struct bltz_hooks {
   uint32_t size;
@@ -132,6 +152,11 @@ typedef struct bltz_plugin {
   /* Files that must sit next to the program, NULL-terminated, e.g.
      { "steam_api64.dll", NULL }. May be NULL. */
   const char *const *ship_files;
+  /* Constants (may be 0 / NULL). Added after the first preview; a
+     description that ends before this field simply has none. */
+  uint32_t constant_size;     /* sizeof(bltz_constant) */
+  uint32_t constant_count;
+  const bltz_constant *constants;
 } bltz_plugin;
 
 /*

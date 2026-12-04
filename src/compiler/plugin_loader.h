@@ -53,6 +53,14 @@ struct Command {
   size_t             required = 0;   // Zahl der Pflichtparameter
 };
 
+struct Constant {
+  std::string name;
+  char        type = '%';   // '%', '#', '$'
+  int32_t     ival = 0;
+  float       fval = 0.0f;
+  std::string sval;         // UTF-8 wie vom Plugin
+};
+
 inline bool iequal(const std::string &a, const std::string &b) {
   if (a.size() != b.size()) return false;
   for (size_t i = 0; i < a.size(); ++i)
@@ -69,6 +77,37 @@ inline bool isIdent(const std::string &s) {
   for (char c : s)
     if (!(std::isalnum((unsigned char)c) || c == '_')) return false;
   return true;
+}
+
+// UTF-8 -> Windows-1252, wie die Laufzeit Strings aus Plugins wandelt
+// (Entscheidung 3). Zeichen ohne Platz in 1252 werden '?'; ungueltiges
+// UTF-8 bleibt Byte fuer Byte.
+inline std::string utf8To1252(const std::string &s) {
+  static const unsigned short hi[32] = {
+    0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
+    0x0152, 0, 0x017D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178};
+  std::string out;
+  for (size_t i = 0; i < s.size();) {
+    const unsigned char c = (unsigned char)s[i];
+    long cp; size_t n;
+    if (c < 0x80) { cp = c; n = 1; }
+    else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; n = 2; }
+    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; n = 3; }
+    else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; n = 4; }
+    else return s;
+    if (i + n > s.size()) return s;
+    for (size_t k = 1; k < n; ++k) {
+      if (((unsigned char)s[i + k] & 0xC0) != 0x80) return s;
+      cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3F);
+    }
+    i += n;
+    if (cp < 0x80 || (cp >= 0xA0 && cp <= 0xFF)) { out += (char)cp; continue; }
+    int k = 0;
+    while (k < 32 && hi[k] != cp) ++k;
+    out += k < 32 ? (char)(0x80 + k) : '?';
+  }
+  return out;
 }
 
 // "name$,unlock%=1,scale#?" -> Parameterliste. false + Meldung bei Fehlern.
@@ -128,11 +167,16 @@ inline std::filesystem::path exeDir();
 inline constexpr size_t kMinPlugin  = offsetof(bltz_plugin, ship_files) + sizeof(void *);
 inline constexpr size_t kMinCommand = offsetof(bltz_command, fn) + sizeof(bltz_fn);
 inline constexpr size_t kMinHooks   = offsetof(bltz_hooks, unload) + sizeof(void (*)(void));
+// Konstanten kamen nach der ersten Vorschau dazu (PL6): eine Beschreibung,
+// die vorher endet, hat keine
+inline constexpr size_t kWithConstants = offsetof(bltz_plugin, constants) + sizeof(void *);
+inline constexpr size_t kMinConstant   = offsetof(bltz_constant, string_value) + sizeof(void *);
 
 struct Plugin {
   std::string              name, version, prefix;
   uint32_t                 abi = 0;
   std::vector<Command>     commands;
+  std::vector<Constant>    constants;
   std::vector<std::string> shipFiles;
   void (*load)(void)   = nullptr;
   void (*frame)(void)  = nullptr;
@@ -205,6 +249,37 @@ inline bool readPlugin(const bltz_plugin *p, const std::string &expectName, Plug
     for (const auto &other : out.commands)
       if (iequal(other.name, cmd.name)) { err = "command \"" + cmd.name + "\" twice"; return false; }
     out.commands.push_back(std::move(cmd));
+  }
+  if (p->size >= kWithConstants && p->constant_count) {
+    if (!p->constants || p->constant_size < kMinConstant) { err = "invalid constant table"; return false; }
+    const char *cbase = reinterpret_cast<const char *>(p->constants);
+    for (uint32_t i = 0; i < p->constant_count; ++i) {
+      const auto *k = reinterpret_cast<const bltz_constant *>(cbase + (size_t)i * p->constant_size);
+      Constant c;
+      c.name = k->name ? k->name : "";
+      const std::string type = k->type ? k->type : "";
+      if (!isIdent(c.name)) { err = "invalid constant name \"" + c.name + "\""; return false; }
+      if (!istarts(c.name, out.prefix) || c.name.size() == out.prefix.size()) {
+        err = "constant \"" + c.name + "\" does not start with the prefix \"" + out.prefix + "\"";
+        return false;
+      }
+      if (type != "%" && type != "#" && type != "$") {
+        err = "constant \"" + c.name + "\": invalid type \"" + type + "\"";
+        return false;
+      }
+      c.type = type[0];
+      c.ival = k->int_value;
+      c.fval = k->float_value;
+      if (c.type == '$') {
+        if (!k->string_value) { err = "constant \"" + c.name + "\" has no string value"; return false; }
+        c.sval = k->string_value;
+      }
+      for (const auto &cmd : out.commands)
+        if (iequal(cmd.name, c.name)) { err = "\"" + c.name + "\" is both a command and a constant"; return false; }
+      for (const auto &other : out.constants)
+        if (iequal(other.name, c.name)) { err = "constant \"" + c.name + "\" twice"; return false; }
+      out.constants.push_back(std::move(c));
+    }
   }
   if (p->hooks) {
     if (p->hooks->size < kMinHooks) { err = "invalid hooks"; return false; }

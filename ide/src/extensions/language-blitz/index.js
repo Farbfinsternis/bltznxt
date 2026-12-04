@@ -68,8 +68,9 @@ export default {
 		const refresh = async () => {
 			try {
 				const symbols = await ctx.services.get('toolchain').symbols();
-				const count = setCommands(symbols.commands);
-				caseMap = buildCaseMap([...symbols.keywords, ...symbols.commands.map((c) => c.name)]);
+				const constants = symbols.constants || [];
+				const count = setCommands(symbols.commands, constants);
+				caseMap = buildCaseMap([...symbols.keywords, ...symbols.commands.map((c) => c.name), ...constants.map((k) => k.name)]);
 				console.info(`[language-blitz] ${count} eingebaute Befehle, ${symbols.keywords.length} Schlüsselwörter geladen.`);
 			} catch (err) {
 				console.warn('[language-blitz] Befehlsliste nicht verfügbar:', err.message);

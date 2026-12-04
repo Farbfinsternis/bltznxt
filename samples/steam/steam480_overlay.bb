@@ -7,7 +7,7 @@
 ;   steam480_overlay        runs until Esc
 ;   steam480_overlay auto   ends by itself once the overlay showed up (test)
 
-Const EV_OVERLAY = 1
+; SteamEventOverlay is a constant of the plugin
 
 If Not SteamInit(480)
 	RuntimeError "Steam not available: " + SteamInitError()
@@ -34,7 +34,7 @@ While Not KeyHit(1)
 
 	Repeat
 		ev = SteamNextEvent()
-		If ev = EV_OVERLAY
+		If ev = SteamEventOverlay
 			If SteamEventValue() Then shown = shown + 1
 			log$ = "overlay " + SteamEventValue() + " at " + t + " ms"
 			DebugLog log$

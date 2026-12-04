@@ -7,7 +7,8 @@
 ;   steam480 achieve    also unlocks ACH_WIN_ONE_GAME, stores it, checks it
 ;                       and locks it again (test only)
 
-Const EV_OVERLAY = 1, EV_STATS = 2, EV_STORED = 3, EV_ACHIEVEMENT = 4
+; The event kinds (SteamEventOverlay, SteamEventStored ...) are constants of
+; the plugin: no Const needed.
 
 If Not SteamInit(480)
 	Print "Steam not available: " + SteamInitError()
@@ -33,12 +34,12 @@ If Instr(Lower(CommandLine()), "achieve")
 	was = SteamAchievement(ach$)
 	Print "set " + SteamSetAchievement(ach$)
 	Print "store " + SteamStoreStats()
-	Print "stored " + WaitEvent(EV_STORED, 5000)
+	Print "stored " + WaitEvent(SteamEventStored, 5000)
 	Print "now " + SteamAchievement(ach$)
 	If was = 0
 		Print "clear " + SteamClearAchievement(ach$)
 		Print "store " + SteamStoreStats()
-		Print "stored " + WaitEvent(EV_STORED, 5000)
+		Print "stored " + WaitEvent(SteamEventStored, 5000)
 		Print "after " + SteamAchievement(ach$)
 	EndIf
 EndIf

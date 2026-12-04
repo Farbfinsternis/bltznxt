@@ -11,10 +11,15 @@
  *   REFUSE             bltz_plugin_entry returns NULL
  *   BUILTIN_CLASH      prefix "Texture" and one command "TextureWidth",
  *                      which is also a built-in command
+ *   BAD_CONST_PREFIX   one constant without the prefix
+ *   OLD_LAYOUT         a description that ends before the constants, as
+ *                      built against the first preview header (PL6)
+ *   NEEDS_DEP          depends on the library bltzdep (dependency checks, PL6)
  */
 
 #include "bltznxt_plugin.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,8 +90,16 @@ static void cmd_log(bltz_call *c) {
 }
 
 /* TestPlugLoads%() - how often hooks->load ran */
+#ifdef NEEDS_DEP
+int bltzdep_zero(void);   /* in the library bltzdep */
+#endif
+
 static void cmd_loads(bltz_call *c) {
+#ifdef NEEDS_DEP
+  core->return_int(c, loads + bltzdep_zero());
+#else
   core->return_int(c, loads);
+#endif
 }
 
 /* TestPlugPlatform$() */
@@ -234,13 +247,38 @@ static const bltz_command commands[] = {
 };
 #endif
 
+/* Constants (PL6): every type, negative values, INT_MIN, UTF-8 */
+#define KINT(n, v)  { sizeof(bltz_constant), n, "%", v, 0.0f, NULL }
+#define KFLT(n, v)  { sizeof(bltz_constant), n, "#", 0, v, NULL }
+#define KSTR(n, v)  { sizeof(bltz_constant), n, "$", 0, 0.0f, v }
+#ifdef BUILTIN_CLASH
+static const bltz_constant constants[] = { KINT("TextureAnswer", 1) };
+#else
+static const bltz_constant constants[] = {
+  KINT("TestPlugAnswer",   42),
+  KINT("TestPlugNegative", -7),
+  KINT("TestPlugMinimum",  (-2147483647 - 1)),
+  KFLT("TestPlugHalf",     0.5f),
+  KFLT("TestPlugNegHalf",  -1.25f),
+  KSTR("TestPlugGreeting", "Gr\xC3\xBC\xC3\x9F" "e \xE2\x82\xAC"),
+  KSTR("TestPlugWide",     "\xE2\x82\xAC\xE6\x97\xA5"),   /* Euro, then a CJK sign (no 1252) */
+#ifdef BAD_CONST_PREFIX
+  KINT("OtherConstant",    1),
+#endif
+};
+#endif
+
 static const bltz_hooks hooks = { sizeof(bltz_hooks), on_load, on_frame, on_unload };
 
 /* blitzcc copies these next to the program (PL4) */
 static const char *const ship_files[] = { "bltztest.txt", NULL };
 
 static const bltz_plugin plugin = {
+#ifdef OLD_LAYOUT
+  offsetof(bltz_plugin, constant_size),
+#else
   sizeof(bltz_plugin),
+#endif
 #ifdef ABI_FUTURE
   99,
 #else
@@ -254,6 +292,9 @@ static const bltz_plugin plugin = {
   commands,
   &hooks,
   ship_files,
+  sizeof(bltz_constant),
+  sizeof(constants) / sizeof(constants[0]),
+  constants,
 };
 
 BLTZ_PLUGIN_ENTRY {

@@ -62,6 +62,9 @@ void setAppId(int appid) {
 #endif
 }
 
+// Kinds of events; the program gets them as the constants SteamEvent... (PL6)
+enum { kOverlay = 1, kStats = 2, kStored = 3, kAchievement = 4 };
+
 void pushEvent(int type, int value, const char *text = "") {
   if (events.size() < 256) events.push_back({type, value, text});
 }
@@ -76,17 +79,17 @@ void onFrame() {
     switch (msg.m_iCallback) {
       case GameOverlayActivated_t::k_iCallback: {
         auto *e = reinterpret_cast<GameOverlayActivated_t *>(msg.m_pubParam);
-        pushEvent(1, e->m_bActive ? 1 : 0);
+        pushEvent(kOverlay, e->m_bActive ? 1 : 0);
         break;
       }
       case UserStatsReceived_t::k_iCallback: {
         auto *e = reinterpret_cast<UserStatsReceived_t *>(msg.m_pubParam);
-        pushEvent(2, (int)e->m_eResult);
+        pushEvent(kStats, (int)e->m_eResult);
         break;
       }
       case UserStatsStored_t::k_iCallback: {
         auto *e = reinterpret_cast<UserStatsStored_t *>(msg.m_pubParam);
-        pushEvent(3, (int)e->m_eResult);
+        pushEvent(kStored, (int)e->m_eResult);
         break;
       }
       case UserAchievementStored_t::k_iCallback: {
@@ -94,7 +97,7 @@ void onFrame() {
         char name[k_cchStatNameMax + 1];
         std::memcpy(name, e->m_rgchAchievementName, k_cchStatNameMax);
         name[k_cchStatNameMax] = 0;
-        pushEvent(4, 0, name);
+        pushEvent(kAchievement, 0, name);
         break;
       }
       default:
@@ -253,17 +256,29 @@ const char *const shipFiles[] = { "libsteam_api.dylib", nullptr };
 const char *const shipFiles[] = { "libsteam_api.so", nullptr };
 #endif
 
+// What SteamNextEvent() returns, as constants for the program (PL6)
+#define KINT(n, v) { sizeof(bltz_constant), n, "%", v, 0.0f, nullptr }
+const bltz_constant constants[] = {
+  KINT("SteamEventOverlay",     kOverlay),       // value: 1 opened, 0 closed
+  KINT("SteamEventStats",       kStats),         // value: EResult
+  KINT("SteamEventStored",      kStored),        // value: EResult
+  KINT("SteamEventAchievement", kAchievement),   // text: name of the achievement
+};
+
 const bltz_plugin plugin = {
   sizeof(bltz_plugin),
   BLTZ_PLUGIN_ABI,
   "bltzsteam",
-  "0.1.0",
+  "0.2.0",
   "Steam",
   sizeof(bltz_command),
   sizeof(commands) / sizeof(commands[0]),
   commands,
   &hooks,
   shipFiles,
+  sizeof(bltz_constant),
+  sizeof(constants) / sizeof(constants[0]),
+  constants,
 };
 
 }  // namespace

@@ -272,7 +272,39 @@ async function listSymbols({ compilerPath } = {}) {
 	if (res.exitCode !== 0) return { commands: [], keywords: [] };
 
 	const symbols = parseSymbols(res.stdout);
+	// Kurzhilfe und Konstanten der Plugins (PLUGINS.md, PL6). Ein älterer
+	// Compiler kennt -plugin-list nicht; dann bleibt es bei +k.
+	const plugins = await runCompiler(found.path, ['-plugin-list'], path.dirname(found.path));
+	if (plugins.exitCode === 0) mergePlugins(symbols, plugins.stdout);
 	commandCache = { key, symbols };
+	return symbols;
+}
+
+/**
+ * Ergänzt die Symbole aus `+k` um das, was `blitzcc -plugin-list` über die
+ * Plugins sagt: je Befehl die Kurzhilfe und das Plugin, dazu die Konstanten.
+ * @param {{ commands: Array<object>, keywords: string[], constants?: Array<object> }} symbols
+ * @param {string} stdout  JSON von -plugin-list
+ */
+function mergePlugins(symbols, stdout) {
+	let data;
+	try {
+		data = JSON.parse(String(stdout));
+	} catch {
+		return symbols;
+	}
+	const byName = new Map(symbols.commands.map((c) => [c.name.toLowerCase(), c]));
+	const constants = [];
+	for (const p of Array.isArray(data.plugins) ? data.plugins : []) {
+		for (const c of p.commands || []) {
+			const cmd = byName.get(String(c.name).toLowerCase());
+			if (!cmd) continue; // Zusammenstoß: +k nennt ihn nicht
+			cmd.plugin = p.name;
+			if (c.help) cmd.help = c.help;
+		}
+		for (const k of p.constants || []) constants.push({ name: k.name, type: k.type, value: k.value, plugin: p.name });
+	}
+	symbols.constants = constants;
 	return symbols;
 }
 
@@ -350,6 +382,7 @@ module.exports = {
 	listCommands,
 	listSymbols,
 	parseSymbols,
+	mergePlugins,
 	compile,
 	resolveCompiler
 };

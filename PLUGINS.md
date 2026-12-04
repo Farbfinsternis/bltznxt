@@ -1,8 +1,56 @@
 # BLTZNXT — Plugin-System (Konzept)
 
-Stand: 2026-12-02 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
-Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL5 fertig 2026-12-02** (Abschnitte
-„Stand PL5“ bis „Stand PL1“). Nächstes: PL6 (Änderungsliste aus PL5 einarbeiten).
+Stand: 2026-12-04 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
+Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL5 fertig 2026-12-02, PL6 fertig
+2026-12-04** (Abschnitte „Stand PL6“ bis „Stand PL1“). Nächstes: PL7 (ABI 1 einfrieren, Release).
+
+## Stand PL6 (2026-12-04) — Konstanten, Prüfwerkzeug, Vorlage, Autoren-Doku
+
+Die Änderungsliste aus PL5 ist eingearbeitet:
+
+| Punkt | Umsetzung |
+|---|---|
+| 1 Konstanten | `bltz_constant { size, name, type, int_value, float_value, string_value }`, am Ende von `bltz_plugin` drei neue Felder (`constant_size`, `constant_count`, `constants`). Ein altes Plugin (Struktur endet vorher) lädt ohne Konstanten. Der Lader prüft Bezeichner, Präfix, Typ `%` `#` `$`, Doppelte und Namen, die zugleich Befehl sind. blitzcc fügt eine benutzte Konstante als `Const` vorn ins Programm ein; **eine eigene Deklaration geht vor** (Const, Global, Local, Dim, Parameter), damit eine später hinzugefügte Konstante kein Programm bricht. Konstanten markieren das Plugin nicht als benutzt: ein Programm, das nur Konstanten nimmt, braucht das Plugin zur Laufzeit nicht. Strings werden nach Windows-1252 gewandelt, Fremdes wird `?`. Zusammenstöße (mit eingebautem Befehl, Plugin-Befehl, Konstante eines anderen Plugins) sind erst ein Fehler, wenn das Programm den Namen benutzt. `bltzsteam` 0.2.0 liefert `SteamEventOverlay` … `SteamEventAchievement`, die Beispiele nutzen sie. |
+| 2 Dienst per Befehl starten | als Muster in `PLUGIN_AUTHORS.md` („A service with settings starts in a command of its own“), keine ABI-Änderung |
+| 3 fehlende Abhängigkeit | blitzcc liest Importtabelle (PE) bzw. `DT_NEEDED` (ELF) selbst aus der Datei, ohne zu laden (`plugin_deps.h`). Die Ladewarnung unter Windows nennt die fehlende DLL, bei einer MinGW-Laufzeit mit dem Rat `-static`. `-plugin-check` prüft rekursiv: fehlt, liegt im Ordner aber nicht in `ship_files`, unter Linux ohne `rpath $ORIGIN` nicht neben sich auffindbar. |
+| 4 Bibliothek direkt in `plugins/` | Warnung „… is not loaded - put it into plugins/<name>/“ |
+| 5 `bltz.window` | unverändert, Prüfung vor ABI 1 bleibt offen (PL7) |
+| 6 Strings | unverändert (Entscheidung 3) |
+
+**Neu für Autoren:**
+
+- `blitzcc -plugin-check <ordner|bibliothek>`: zeigt Version, Präfix, ABI, Befehle mit Kurzhilfe,
+  Konstanten, Hooks, `ship_files`, Abhängigkeiten. Fehler: Name eines eingebauten Befehls,
+  Schlüsselwort, fehlende `ship_files`-Datei, Abhängigkeiten wie oben. Warnungen: fehlende
+  Kurzhilfe, Präfix, mit dem eingebaute Befehle beginnen, Zeichen außerhalb 1252, Ordnername.
+  Rückgabe 1 bei Fehlern.
+- `blitzcc -plugin-list [quelle.bb]`: alle gefundenen Plugins als JSON (Befehle mit Hilfe und
+  Zusammenstoß, Konstanten mit Wert, Warnungen).
+- `sdk/plugin_template/`: `myplugin.c` (Präfix `MyPlug`; Befehle, Handles, zwei Konstanten,
+  `unload`), `build.bat` (mitgelieferter MinGW, `-static`) und `build.sh` (gcc/Git Bash), beide
+  rufen danach `-plugin-check` auf; `test.bb`. zlib-Lizenz.
+- `PLUGIN_AUTHORS.md` (englisch): Schnellstart, Regeln, Beschreibung, Befehle, Konstanten,
+  Strings, Host-Schnittstellen, Lebenszyklus, Fundorte, Abhängigkeiten, Prüfen, Kompatibilität,
+  Lizenz.
+- **IDE:** liest `-plugin-list`. Plugin-Befehle zeigen ihre Kurzhilfe in Vervollständigung und
+  Parameterhilfe (mit Plugin-Name); Plugin-Konstanten werden gefärbt und vervollständigt (nicht,
+  wenn das Programm den Namen selbst deklariert). Eine F1-Hilfe gibt es in der IDE noch gar nicht
+  (IDE-P4); dort gehört der Hilfetext später zusätzlich hin.
+- Unverändert ausgeschlossen: `bltz.entity` / `bltz.mesh` (kein Zugriff auf 3D-Objekte vor ABI 1).
+
+**Prüfstand:** Plugin-Testreihe Windows 44/44, Linux (WSL Ubuntu 24.04) 45/45 (dort zusätzlich
+`check_needs_rpath`). Neue Fälle: Konstanten aller Typen samt Grenzwerten und Umlauten,
+eigene Deklaration geht vor, Programm nur mit Konstanten braucht kein Plugin, altes
+Struktur-Layout, Konstante ohne Präfix, Zwillings-Konstante zweier Plugins, `-plugin-check` gut
+und mit fehlender / nicht ausgelieferter Abhängigkeit, Ladewarnung nennt die fehlende DLL,
+Bibliothek direkt in `plugins/`, Vorlage bauen und laufen lassen, `-plugin-list`. Erzeugtes C++
+aller 287 `tests/test_*.bb` byte-gleich mit dem Stand vor PL6. IDE-Unit-Tests 225/225; in der
+laufenden IDE nicht angesehen.
+
+**Für PL7 offen:** Release-Paket muss `sdk/`, `PLUGIN_AUTHORS.md` und `bltznxt_plugin.h` an einem
+Ort enthalten, den die Vorlage findet (`scripts/package_release.py`); heute sucht `build.bat`
+den Header unter `src/compiler/`. `bltz.window` ansehen. Ein mit MSVC gebautes Plugin ist weiter
+ungeprüft.
 
 ## Stand PL5 (2026-12-02) — Steam-Versuch
 
@@ -460,7 +508,10 @@ In `tests/plugins/`, Teil der Testreihe unter Windows und Linux:
 | Namenszusammenstoß (Plugin/Plugin, Plugin/eigene Funktion) | Übersetzungsfehler, der beide nennt |
 | Plugin mit MSVC gebaut, Programm mit MinGW | läuft (kein gemeinsamer Heap nötig) |
 | `-o`: Plugin und `ship_files` | liegen neben der EXE; EXE läuft aus anderem Ordner |
-| IDE | Plugin-Befehle gefärbt, vervollständigt, Kurzhilfe |
+| IDE | Plugin-Befehle gefärbt, vervollständigt, Kurzhilfe (PL6: über `-plugin-list`) |
+| Plugin-Konstanten (PL6) | Werte aller Typen kommen an; eigene Deklaration geht vor; ohne Plugin zur Laufzeit |
+| `-plugin-check` (PL6) | nennt fehlende und nicht ausgelieferte Abhängigkeiten, Rückgabe 1 bei Fehlern |
+| Vorlage (PL6) | `sdk/plugin_template` baut, besteht `-plugin-check`, `test.bb` läuft |
 | `frame`-Hook | wird in `Flip`, `Delay`, `WaitKey` aufgerufen |
 
 ## Arbeitspakete

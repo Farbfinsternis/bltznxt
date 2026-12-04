@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
@@ -9,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "commands.h"
@@ -26,6 +28,7 @@
 // the ANSI path helpers of ansipath.h (BUG-201).
 #include "host.h"
 #include "plugin_loader_os.h"   // windows.h: erst nach host.h, siehe dort
+#include "plugin_check.h"       // -plugin-check, -plugin-list (PL6)
 
 namespace fs = std::filesystem;
 
@@ -499,6 +502,114 @@ static int checkCalls(const Program *prog, const SourceMap &map) {
       ++errors;
     }
   }
+  return errors;
+}
+
+// ---- Plugin-Konstanten (PLUGINS.md, PL6) ------------------------------------
+//
+// Ein Programm benutzt die Konstanten eines Plugins wie eingebaute, ohne
+// Const. Gesetzt wird nur, was das Programm benutzt und nicht selbst
+// deklariert (Const, Global, Local, Dim, Parameter): eine neue Konstante in
+// einer spaeteren Plugin-Version darf kein bestehendes Programm brechen, das
+// den Namen schon fuer sich verwendet. Die Konstante kommt als ConstDecl vorn
+// ins Programm; Pruefung und Emitter behandeln sie wie eine eigene. Das Plugin
+// selbst braucht das Programm dafuer nicht (es wird nicht als benutzt
+// markiert): der Wert steht fest im Programm.
+
+static void collectDeclsBlock(const std::vector<std::unique_ptr<ASTNode>> &blk,
+                              std::unordered_set<std::string> &out);
+
+static void collectDeclsNode(const ASTNode *node, std::unordered_set<std::string> &out) {
+  if (!node) return;
+  if (auto *vd = dynamic_cast<const VarDecl *>(node)) {
+    out.insert(toLower(vd->name));
+  } else if (auto *cd = dynamic_cast<const ConstDecl *>(node)) {
+    out.insert(toLower(cd->name));
+  } else if (auto *ds = dynamic_cast<const DimStmt *>(node)) {
+    out.insert(toLower(ds->name));
+  } else if (auto *fd = dynamic_cast<const FunctionDecl *>(node)) {
+    for (const auto &p : fd->params) out.insert(toLower(p.name));
+    collectDeclsBlock(fd->body, out);
+  } else if (auto *is = dynamic_cast<const IfStmt *>(node)) {
+    collectDeclsBlock(is->thenBlock, out);
+    collectDeclsBlock(is->elseBlock, out);
+  } else if (auto *ws = dynamic_cast<const WhileStmt *>(node)) {
+    collectDeclsBlock(ws->block, out);
+  } else if (auto *rs = dynamic_cast<const RepeatStmt *>(node)) {
+    collectDeclsBlock(rs->block, out);
+  } else if (auto *fs = dynamic_cast<const ForStmt *>(node)) {
+    collectDeclsBlock(fs->block, out);
+  } else if (auto *ss = dynamic_cast<const SelectStmt *>(node)) {
+    for (auto &c : ss->cases) collectDeclsBlock(c.block, out);
+    collectDeclsBlock(ss->defaultBlock, out);
+  } else if (auto *fes = dynamic_cast<const ForEachStmt *>(node)) {
+    collectDeclsBlock(fes->block, out);
+  } else if (auto *pr = dynamic_cast<const Program *>(node)) {
+    collectDeclsBlock(pr->nodes, out);   // "Local a, b" steht in einem Program-Knoten
+  }
+}
+
+static void collectDeclsBlock(const std::vector<std::unique_ptr<ASTNode>> &blk,
+                              std::unordered_set<std::string> &out) {
+  for (auto &s : blk) collectDeclsNode(s.get(), out);
+}
+
+// Gibt die Zahl der Fehler zurueck (Zusammenstoss bei einem benutzten Namen).
+static int addPluginConstants(Program *prog, const std::vector<Token> &tokens,
+                              const SourceMap &map) {
+  const auto &reg = pluginRegistry();
+  if (reg.constants().empty()) return 0;
+  std::unordered_set<std::string> declared;
+  collectDeclsBlock(prog->nodes, declared);
+  std::unordered_set<std::string> done;
+  std::vector<std::unique_ptr<ASTNode>> added;
+  int errors = 0;
+  for (const auto &t : tokens) {
+    if (t.type != TokenType::ID) continue;
+    const auto *kc = reg.findConstant(t.value);
+    if (!kc) continue;
+    const std::string lo = toLower(t.value);
+    if (declared.count(lo) || !done.insert(lo).second) continue;
+    if (!kc->conflict.empty()) {
+      std::cerr << map.format(t.line, std::max(1, t.col)) << ": error: " << kc->conflict
+                << " - remove one of the plugins or declare the name yourself\n";
+      ++errors;
+      continue;
+    }
+    const auto &k = kc->konst;
+    std::unique_ptr<ExprNode> value;
+    bool negative = false;
+    Token lit{TokenType::INT_LIT, "", t.line, t.col};
+    if (k.type == '$') {
+      lit.type  = TokenType::STRING_LIT;
+      lit.value = bltzplug::utf8To1252(k.sval);
+    } else if (k.type == '#') {
+      char buf[48];
+      std::snprintf(buf, sizeof(buf), "%.9g", (double)std::fabs(k.fval));
+      lit.type  = TokenType::FLOAT_LIT;
+      lit.value = buf;
+      negative  = std::signbit(k.fval);
+    } else {
+      // Der Betrag als Text; INT_MIN wird dabei 2147483648 und laeuft beim
+      // Lesen um, die Verneinung ergibt wieder INT_MIN
+      negative  = k.ival < 0;
+      lit.value = std::to_string(negative ? -(int64_t)k.ival : (int64_t)k.ival);
+    }
+    value = std::make_unique<LiteralExpr>(lit);
+    value->line = t.line;
+    value->col  = t.col;
+    if (negative) {
+      value = std::make_unique<UnaryExpr>("-", std::move(value));
+      value->line = t.line;
+      value->col  = t.col;
+    }
+    auto cd  = std::make_unique<ConstDecl>(k.name, std::string(1, k.type), std::move(value));
+    cd->line = t.line;
+    cd->col  = t.col;
+    added.push_back(std::move(cd));
+  }
+  prog->nodes.insert(prog->nodes.begin(), std::make_move_iterator(added.begin()),
+                     std::make_move_iterator(added.end()));
   return errors;
 }
 
@@ -1129,7 +1240,9 @@ public:
     step("Checking...");
     scanPlugins(cfg.inputPath);
     Analyzer analyzer;
-    int semanticErrors = checkCalls(ast.get(), srcMap) +
+    // vor der Pruefung: die Konstanten muessen als Const dastehen (PL6)
+    const int constErrors = addPluginConstants(ast.get(), tokens, srcMap);
+    int semanticErrors = constErrors + checkCalls(ast.get(), srcMap) +
                          checkGosubScope(ast->nodes, srcMap) +
                          analyzer.analyze(ast.get(), srcMap);
     if (semanticErrors > 0) return 1;
@@ -1184,6 +1297,8 @@ static void showHelp() {
       << "  -copyright <text>  Copyright (Windows version information)\n"
       << "  -k          List all known built-in command names\n"
       << "  +k          List keywords and commands with signatures (Blitz3D format)\n"
+      << "  -plugin-check <dir>  Check a plugin folder or library and its dependencies\n"
+      << "  -plugin-list [file]  List the plugins found (for file.bb: also its own) as JSON\n"
       << "\nEnvironment:\n"
       << "  BLITZPATH   Installation root fallback for toolchain lookup\n"
       << "  blitzide    Set by the Blitz3D IDE: run after compiling, errors in\n"
@@ -1205,6 +1320,31 @@ int main(int argc, char **argv) {
     if      (arg == "-h")                { showHelp(); return 0; }
     else if (arg == "-k")                { listCommands(); return 0; }
     else if (arg == "+k")                { listCommandsBlitz(); return 0; }
+    else if (arg == "-plugin-check") {
+      if (i + 1 >= argc) { std::cerr << "usage: blitzcc -plugin-check <plugin folder or library>\n"; return 2; }
+      const std::string target = ansiPath(argv[++i]).u8string();
+      // Schluesselwort: der Lexer entscheidet, wie beim Uebersetzen
+      auto isKeyword = [](const std::string &name) {
+        SourceMap map;
+        Lexer lx(name, map);
+        auto toks = lx.tokenize();
+        return !toks.empty() && toks[0].type == TokenType::KEYWORD;
+      };
+      auto builtinsWithPrefix = [](const std::string &prefix) {
+        size_t n = 0;
+        for (const auto &c : kCommands) if (bltzplug::istarts(c.name, prefix)) ++n;
+        return n;
+      };
+      return bltzcheck::check(target, isKeyword, builtinsWithPrefix);
+    }
+    else if (arg == "-plugin-list") {
+      // Ohne Quelldatei nur die Plugins von BLTZNXT, wie -k und +k
+      std::string src;
+      if (i + 1 < argc && argv[i + 1][0] != '-') src = argv[++i];
+      scanPlugins(src, /*warn=*/false);
+      bltzcheck::list(pluginRegistry());
+      return 0;
+    }
     else if (arg == "-q")                  cfg.quiet       = true;
     else if (arg == "+q")                { cfg.quiet = true; cfg.veryQuiet = true; }
     else if (arg == "-c")                  cfg.compileOnly = true;

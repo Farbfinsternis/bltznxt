@@ -34,6 +34,12 @@ struct PluginCmdRef {
   std::string       conflict;   // nicht leer: Zusammenstoss, Text fuer die Meldung
 };
 
+struct PluginConstRef {
+  std::string        plugin;     // Name des Plugins
+  bltzplug::Constant konst;
+  std::string        conflict;   // nicht leer: Zusammenstoss, Text fuer die Meldung
+};
+
 struct FoundPlugin {
   bltzplug::Plugin      info;
   std::filesystem::path dir;    // Ordner des Plugins
@@ -96,6 +102,7 @@ public:
   void clear() {
     plugins_.clear();
     byLower_.clear();
+    constByLower_.clear();
     warnings_.clear();
   }
 
@@ -107,8 +114,16 @@ public:
       std::error_code ec;
       if (root.empty() || !fs::is_directory(root, ec)) continue;
       std::vector<fs::path> dirs;
-      for (const auto &e : fs::directory_iterator(root, ec))
-        if (e.is_directory(ec)) dirs.push_back(e.path());
+      for (const auto &e : fs::directory_iterator(root, ec)) {
+        if (e.is_directory(ec)) { dirs.push_back(e.path()); continue; }
+        // Eine Bibliothek direkt in plugins/ wird nicht geladen; ohne
+        // Hinweis sucht man lange, warum ihre Befehle fehlen (PL5)
+        if (e.path().extension().u8string() == bltzplug::kLibSuffix) {
+          const std::string stem = e.path().stem().u8string();
+          warnings_.push_back("\"" + e.path().filename().u8string() + "\" in " + root.u8string() +
+                              " is not loaded - put it into plugins/" + stem + "/");
+        }
+      }
       std::sort(dirs.begin(), dirs.end());
       for (const auto &dir : dirs) {
         const std::string name = dir.filename().u8string();
@@ -125,6 +140,7 @@ public:
         }
         plugins_.push_back(std::move(fp));
         addCommands(plugins_.back());
+        addConstants(plugins_.back());
       }
     }
   }
@@ -132,6 +148,20 @@ public:
   const PluginCmdRef *find(const std::string &name) const {
     auto it = byLower_.find(toLower(name));
     return it == byLower_.end() ? nullptr : &it->second;
+  }
+
+  const PluginConstRef *findConstant(const std::string &name) const {
+    auto it = constByLower_.find(toLower(name));
+    return it == constByLower_.end() ? nullptr : &it->second;
+  }
+
+  // Alle Konstanten in der Reihenfolge der Plugins und ihrer Tabellen
+  std::vector<const PluginConstRef *> constants() const {
+    std::vector<const PluginConstRef *> out;
+    for (const auto &p : plugins_)
+      for (const auto &c : p.info.constants)
+        if (const auto *ref = findConstant(c.name); ref && ref->plugin == p.info.name) out.push_back(ref);
+    return out;
   }
 
   FoundPlugin *plugin(const std::string &name) {
@@ -176,6 +206,12 @@ private:
       if (canonicalCommand(c.name))
         ref.conflict = "'" + c.name + "' of plugin \"" + fp.info.name +
                        "\" has the same name as a built-in command";
+      if (auto k = constByLower_.find(lo); k != constByLower_.end()) {
+        const std::string msg = "'" + c.name + "' is a constant of plugin \"" + k->second.plugin +
+                                "\" and a command of plugin \"" + fp.info.name + "\"";
+        k->second.conflict = msg;
+        ref.conflict = msg;
+      }
       auto it = byLower_.find(lo);
       if (it != byLower_.end()) {
         const std::string msg = "'" + c.name + "' is a command of both plugin \"" +
@@ -187,8 +223,35 @@ private:
     }
   }
 
-  std::vector<FoundPlugin>                      plugins_;
-  std::unordered_map<std::string, PluginCmdRef> byLower_;
+  // Eine Konstante stoesst mit einem eingebauten Befehl, einem Befehl oder
+  // einer Konstante eines anderen Plugins zusammen. Wie bei den Befehlen ist
+  // das erst ein Fehler, wenn das Programm den Namen benutzt.
+  void addConstants(const FoundPlugin &fp) {
+    for (const auto &c : fp.info.constants) {
+      const std::string lo = toLower(c.name);
+      PluginConstRef ref{fp.info.name, c, ""};
+      if (canonicalCommand(c.name))
+        ref.conflict = "'" + c.name + "' of plugin \"" + fp.info.name +
+                       "\" has the same name as a built-in command";
+      if (auto cmd = byLower_.find(lo); cmd != byLower_.end()) {
+        const std::string msg = "'" + c.name + "' is a command of plugin \"" + cmd->second.plugin +
+                                "\" and a constant of plugin \"" + fp.info.name + "\"";
+        cmd->second.conflict = msg;
+        ref.conflict = msg;
+      }
+      auto it = constByLower_.find(lo);
+      if (it != constByLower_.end()) {
+        it->second.conflict = "'" + c.name + "' is a constant of both plugin \"" +
+                              it->second.plugin + "\" and plugin \"" + fp.info.name + "\"";
+        continue;
+      }
+      constByLower_.emplace(lo, std::move(ref));
+    }
+  }
+
+  std::vector<FoundPlugin>                        plugins_;
+  std::unordered_map<std::string, PluginCmdRef>   byLower_;
+  std::unordered_map<std::string, PluginConstRef> constByLower_;
   std::vector<std::string>                      warnings_;
 };
 

@@ -30,11 +30,18 @@ esac
 
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-build_plugin() {   # build_plugin <name> [-D...]
+build_plugin() {   # build_plugin <name> [-D...]; EXTRA: Bibliotheken dahinter
     local name=$1; shift
     gcc -std=c99 -Wall -Wextra -Werror $SHARED -fvisibility=hidden -I src/compiler \
-        -DPLUGIN_NAME="\"$name\"" "$@" "$SRC/bltztest/bltztest.c" -o "$OUT/$name$LIB"
+        -DPLUGIN_NAME="\"$name\"" "$@" "$SRC/bltztest/bltztest.c" $EXTRA -o "$OUT/$name$LIB"
 }
+
+# Eine Abhaengigkeit fuer die Pruefung der Abhaengigkeiten (PL6)
+echo 'int bltzdep_zero(void) { return 0; }' > "$OUT/dep.c"
+SONAME=""; RPATH=""
+# Linux: der Name in DT_NEEDED, und ein Plugin findet Nachbarn nur ueber $ORIGIN
+[ -z "$EXE" ] && SONAME="-Wl,-soname,bltzdep$LIB" && RPATH='-Wl,-rpath,$ORIGIN'
+gcc $SHARED $SONAME "$OUT/dep.c" -o "$OUT/bltzdep$LIB" && rm "$OUT/dep.c"
 
 if ! build_plugin bltztest \
    || ! build_plugin bltzbadprefix -DBAD_PREFIX \
@@ -43,6 +50,10 @@ if ! build_plugin bltztest \
    || ! build_plugin bltzwrongname_x \
    || ! build_plugin bltztwin \
    || ! build_plugin bltzclash -DBUILTIN_CLASH -Wno-unused-function \
+   || ! build_plugin bltzbadconst -DBAD_CONST_PREFIX \
+   || ! build_plugin bltzold -DOLD_LAYOUT \
+   || ! EXTRA="$OUT/bltzdep$LIB $RPATH" build_plugin bltzneedsdep -DNEEDS_DEP \
+   || ! EXTRA="$OUT/bltzdep$LIB" build_plugin bltznorpath -DNEEDS_DEP \
    || ! g++ -std=c++17 -I src/compiler $HFLAGS "$SRC/harness.cpp" -o "$OUT/harness$EXE"; then
     echo "FAIL (plugins): build"
     echo "0 passed, 1 failed, 0 skipped"
@@ -78,7 +89,7 @@ run_case fail            "$OUT" fail
 run_case missing_plugin  "$OUT" missing_plugin
 run_case missing_command "$OUT" missing_command
 run_case changed_command "$OUT" changed_command
-for p in bltzbadprefix bltzabifuture bltzrefuse bltzwrongname bltznoplugin; do
+for p in bltzbadprefix bltzabifuture bltzrefuse bltzwrongname bltznoplugin bltzbadconst; do
     run_case "bad_$p" "$OUT" bad "$p"
 done
 
@@ -207,6 +218,75 @@ else
     neg_case neg_plug_twin    "$C" neg_plug_twin.bb    "'TestPlugAdd' is a command of both plugin \"bltztest\" and plugin \"bltztwin\""
     neg_case neg_plug_builtin "$C" neg_plug_builtin.bb "'TextureWidth' of plugin \"bltzclash\" has the same name as a built-in command"
     compile_run plug_conflict_unused "$C" plug_none.bb
+    neg_case neg_plug_const_twin "$C" neg_plug_const_twin.bb "'TestPlugAnswer' is a constant of both plugin \"bltztest\" and plugin \"bltztwin\""
+
+    # Konstanten (PL6). Ein Programm, das nur Konstanten benutzt, braucht das
+    # Plugin nicht: es kommt nicht neben die EXE.
+    K="$OUT/bb_const"; mkdir -p "$K"; plugin_into "$K" bltztest
+    compile_run plug_const "$K" plug_const.bb
+    if [ ! -e "$K/bltztest$LIB" ]; then echo "PASS: plugins/const_needs_no_plugin"; ((PASS++))
+    else echo "FAIL: plugins/const_needs_no_plugin"; ((FAIL++)); fi
+    # Beschreibung der ersten Vorschau: laedt, hat keine Konstanten
+    O="$OUT/bb_old"; mkdir -p "$O"
+    mkdir -p "$O/plugins/bltzold" && cp "$OUT/bltzold$LIB" "$O/plugins/bltzold/" \
+        && cp "$SRC/bltztest/bltztest.txt" "$O/plugins/bltzold/"
+    compile_run plug_old "$O" plug_old.bb
+
+    # has_text <fall> <datei> <text>...: alle Texte muessen in der Datei stehen
+    has_text() {
+        local name=$1 file=$2; shift 2
+        for t in "$@"; do
+            if ! grep -qF -- "$t" "$file"; then
+                echo "FAIL: plugins/$name (expected: $t)"; cat "$file"; ((FAIL++)); return
+            fi
+        done
+        echo "PASS: plugins/$name"; ((PASS++))
+    }
+
+    # -plugin-check (PL6): ein gutes Plugin, Rueckgabe 0
+    "$BLITZCC" -plugin-check "$K/plugins/bltztest" > "$OUT/check_ok.txt"; rc=$?
+    echo "exit $rc" >> "$OUT/check_ok.txt"
+    has_text check_ok "$OUT/check_ok.txt" "prefix TestPlug" "TestPlugAnswer% = 42" \
+        "TestPlugHalf# = 0.5" "hooks: load frame unload" "ships bltztest.txt" "exit 0"
+    # Abhaengigkeit fehlt: Name genannt, Rueckgabe 1
+    P="$OUT/bb_dep"; mkdir -p "$P/plugins/bltzneedsdep"
+    cp "$OUT/bltzneedsdep$LIB" "$SRC/bltztest/bltztest.txt" "$P/plugins/bltzneedsdep/"
+    "$BLITZCC" -plugin-check "$P/plugins/bltzneedsdep" > "$OUT/check_missing.txt"; echo "exit $?" >> "$OUT/check_missing.txt"
+    has_text check_missing_dep "$OUT/check_missing.txt" "bltzdep$LIB is missing" "exit 1"
+    # ... und beim Uebersetzen nennt die Warnung sie ebenfalls
+    compile_case plug_dep_warn "$P" plug_none.bb
+    has_text compile_names_missing_dep "$P/plug_dep_warn.cstderr" "plugin \"bltzneedsdep\" ignored" "bltzdep$LIB"
+    # Abhaengigkeit im Ordner, aber nicht in ship_files
+    cp "$OUT/bltzdep$LIB" "$P/plugins/bltzneedsdep/"
+    "$BLITZCC" -plugin-check "$P/plugins/bltzneedsdep" > "$OUT/check_ship.txt"; echo "exit $?" >> "$OUT/check_ship.txt"
+    has_text check_dep_not_shipped "$OUT/check_ship.txt" "bltzdep$LIB is in the plugin folder but not in ship_files" "exit 1"
+    # Linux: ohne rpath $ORIGIN findet das Plugin seine Nachbarn nicht
+    if [ -z "$EXE" ]; then
+        R="$OUT/bb_norpath/plugins/bltznorpath"; mkdir -p "$R"; cp "$OUT/bltznorpath$LIB" "$OUT/bltzdep$LIB" "$R/"
+        "$BLITZCC" -plugin-check "$R" > "$OUT/check_rpath.txt"; echo "exit $?" >> "$OUT/check_rpath.txt"
+        has_text check_needs_rpath "$OUT/check_rpath.txt" "does not find bltzdep$LIB next to itself" "exit 1"
+    fi
+
+    # Bibliothek direkt in plugins/: Warnung statt Stille
+    W="$OUT/bb_flat"; mkdir -p "$W/plugins"; cp "$OUT/bltztest$LIB" "$W/plugins/"
+    compile_case plug_flat "$W" plug_none.bb
+    has_text warn_flat_library "$W/plug_flat.cstderr" "\"bltztest$LIB\"" "is not loaded - put it into plugins/bltztest/"
+
+    # Die Vorlage fuer Plugin-Autoren (sdk/plugin_template) baut mit ihrem
+    # eigenen Skript, besteht -plugin-check und laeuft
+    T="$OUT/template"; mkdir -p "$T"; cp sdk/plugin_template/myplugin.c sdk/plugin_template/build.sh "$T/"
+    if BLTZNXT="$PWD" bash "$T/build.sh" > "$T/build.txt" 2>&1 && grep -qx "OK" <(tr -d '\r' < "$T/build.txt"); then
+        cp sdk/plugin_template/test.bb "$T/"
+        "$BLITZCC" -q "$T/test.bb" -o "$T/template" 2> "$T/template.cstderr" > /dev/null \
+            && run_prog template "$T" || { echo "FAIL: plugins/template (compile)"; cat "$T/template.cstderr"; ((FAIL++)); }
+    else
+        echo "FAIL: plugins/template (build)"; cat "$T/build.txt"; ((FAIL++))
+    fi
+
+    # -plugin-list: JSON mit Kurzhilfe und Konstanten (fuer die IDE)
+    "$BLITZCC" -plugin-list "$K/plug_const.bb" > "$OUT/list.json"
+    has_text plugin_list "$OUT/list.json" '"name":"bltztest"' '"help":"TestPlugAdd(a%,b%)"' \
+        '"name":"TestPlugAnswer","type":"%","value":"42"' '"params":"a#,b#?"'
 
     # +k und -k nennen die Plugins von BLTZNXT (hier ueber BLITZPATH)
     G="$OUT/global"; plugin_into "$G" bltztest

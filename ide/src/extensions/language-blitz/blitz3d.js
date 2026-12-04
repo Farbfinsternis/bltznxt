@@ -33,6 +33,8 @@ const KEYWORDS = [
 // veralten, sobald der Compiler neue Befehle bekommt. Siehe README.md,
 // Abschnitt "Repository Layout".
 let commands = [];
+/** Konstanten der Plugins aus `blitzcc -plugin-list` (PLUGINS.md, PL6). */
+let pluginConstants = [];
 /** Solange nicht installiert, ist `setCommands` nur ein Merker. */
 let installed = false;
 /** @type {monaco.IDisposable | null} */
@@ -67,6 +69,8 @@ function registerSemanticTokens() {
 			// Vorschau-Modelle (Einstellungsseite) zählen nur für sich selbst
 			const sources = models.filter((m) => m === model || m.uri.scheme !== PREVIEW_SCHEME);
 			const decls = mergeDeclarations(sources.map(declarationsOf));
+			// Plugin-Konstanten färben sich wie eigene
+			for (const k of pluginConstants) decls.constants.add(k.name.toLowerCase());
 			const reserved = new Set([...KEYWORDS, ...commands.map((c) => c.name)].map((n) => n.toLowerCase()));
 			return { data: encodeTokens(semanticTokens(model.getValue(), decls, reserved)) };
 		},
@@ -163,6 +167,17 @@ export function setIncludeSources(texts) {
 	includePrograms = texts.map((t) => scanProgram(t));
 }
 
+/** "Plugin bltzsteam" - woher ein Befehl oder eine Konstante kommt. */
+function pluginNote(plugin) {
+	return plugin ? `Plugin ${plugin}` : undefined;
+}
+
+/** Kurzhilfe eines Plugin-Befehls; eingebaute Befehle haben (noch) keine. */
+function commandHelp(c) {
+	if (!c.plugin) return undefined;
+	return c.help ? `${c.help}\n\nPlugin ${c.plugin}` : pluginNote(c.plugin);
+}
+
 /** Pflichtparameter als Tabstops, optionale ("[glob]") weggelassen. */
 function snippetArgs(params) {
 	return params.filter((p) => !p.startsWith('[')).map((p, i) => `\${${i + 1}:${p.replace(/[[\]]/g, '')}}`).join(', ');
@@ -184,9 +199,10 @@ function registerCompletions() {
 			const fn = functionAt(own, position.lineNumber);
 			// Blitz: im Hauptprogramm gesetzte Variablen sieht eine Funktion nicht, Globals schon
 			const scopeVars = fn ? fn.locals : own.mainVars;
-			const item = (label, kind, insertText, detail, sortGroup, snippet = false) => ({
+			const item = (label, kind, insertText, detail, sortGroup, snippet = false, documentation = undefined) => ({
 				label, kind, insertText, detail, range, sortText: `${sortGroup}${label.toLowerCase()}`,
-				...(snippet ? { insertTextRules: Snippet } : {})
+				...(snippet ? { insertTextRules: Snippet } : {}),
+				...(documentation ? { documentation } : {})
 			});
 			const typed = (v) => `${v.name}${v.suffix || ''}${v.type ? '.' + v.type : ''}`;
 
@@ -209,6 +225,12 @@ function registerCompletions() {
 			for (const v of scopeVars) suggestions.push(item(v.name + (v.suffix || ''), K.Variable, v.name + (v.suffix || ''), `${v.kind === 'param' ? 'Parameter' : 'Local'} ${typed(v)}`, '0'));
 			for (const g of all.globals) suggestions.push(item(g.name + (g.suffix || ''), K.Variable, g.name + (g.suffix || ''), `Global ${typed(g)}`, '1'));
 			for (const c of all.constants) suggestions.push(item(c.name + (c.suffix || ''), K.Constant, c.name + (c.suffix || ''), `Const ${c.name}${c.suffix || ''}${c.value ? ' = ' + c.value : ''}`, '1'));
+			// Eine eigene Deklaration mit demselben Namen geht vor, wie beim Übersetzen
+			const ownNames = new Set([...scopeVars, ...all.globals, ...all.constants, ...all.arrays].map((v) => v.name.toLowerCase()));
+			for (const k of pluginConstants) {
+				if (ownNames.has(k.name.toLowerCase())) continue;
+				suggestions.push(item(k.name, K.Constant, k.name, `Const ${k.name}${k.type} = ${k.value}`, '3', false, pluginNote(k.plugin)));
+			}
 			for (const a of all.arrays) {
 				suggestions.push(item(a.name + (a.suffix || ''), K.Variable, `${a.name}${a.suffix || ''}(\${1})`, `Dim ${typed(a)}(${Array(a.dims).fill('…').join(', ')})`, '1', true));
 			}
@@ -222,7 +244,7 @@ function registerCompletions() {
 				const asCall = c.call || !atStatementStart;
 				const insert = asCall ? `${c.name}(${args})` : args ? `${c.name} ${args}` : c.name;
 				const detail = c.call ? `${c.name}${c.ret || ''}(${c.signature})` : `${c.name} ${c.signature}`.trim();
-				suggestions.push(item(c.name, K.Method, insert, detail, '3', true));
+				suggestions.push(item(c.name, K.Method, insert, detail, '3', true, commandHelp(c)));
 			}
 			for (const k of KEYWORDS) suggestions.push(item(k, K.Keyword, k, undefined, '4'));
 			return { suggestions };
@@ -283,6 +305,7 @@ function registerSignatureHelp() {
 			let head;
 			let params;
 			let close = '';
+			let documentation;
 			const own = all.functions.find((f) => f.name.toLowerCase() === key);
 			if (own) {
 				head = `${own.name}${own.suffix}(`;
@@ -295,6 +318,7 @@ function registerSignatureHelp() {
 				head = c.call || call.paren ? `${c.name}${c.ret || ''}(` : `${c.name} `;
 				params = c.params;
 				close = c.call || call.paren ? ')' : '';
+				documentation = commandHelp(c);
 			}
 			let label = head;
 			const parameters = params.map((p, i) => {
@@ -305,7 +329,7 @@ function registerSignatureHelp() {
 			});
 			label += close;
 			return {
-				value: { signatures: [{ label, parameters }], activeSignature: 0, activeParameter: Math.min(call.active, Math.max(0, params.length - 1)) },
+				value: { signatures: [{ label, parameters, ...(documentation ? { documentation } : {}) }], activeSignature: 0, activeParameter: Math.min(call.active, Math.max(0, params.length - 1)) },
 				dispose() {}
 			};
 		}
@@ -316,10 +340,12 @@ function registerSignatureHelp() {
  * Befehlsliste aus `blitzcc +k` übernehmen.
  * Registriert das Highlighting neu, damit die Befehle auch eingefärbt werden.
  *
- * @param {Array<{name: string, signature: string, params: string[]}>} list
+ * @param {Array<{name: string, signature: string, params: string[], plugin?: string, help?: string}>} list
+ * @param {Array<{name: string, type: string, value: string, plugin: string}>} [constants]  der Plugins
  */
-export function setCommands(list) {
+export function setCommands(list, constants = []) {
 	commands = Array.isArray(list) ? list : [];
+	pluginConstants = Array.isArray(constants) ? constants : [];
 	registerTokens();
 	semanticChanged.fire();
 	return commands.length;
