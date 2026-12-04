@@ -26,6 +26,8 @@ Aufbau des Pakets:
       samples/friendlyfire/     das Beispielspiel (Quelltexte und Daten)
       samples/netchat/          Chat-Beispiel fuer die Net-Befehle
       examples/               weitere Beispiele
+      sdk/plugin_template/    Vorlage fuer Plugins (PL7), PLUGIN_AUTHORS.md daneben
+      plugins/                Plugins fuer alle Programme (leer, mit README.txt)
 
 blitzcc findet Toolchain, Header und Bibliotheken relativ zu seinem eigenen Ort
 (bin/..), die IDE findet blitzcc unter ../bin neben sich - deshalb laeuft das
@@ -186,6 +188,29 @@ def add_samples(out):
                   ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "__pycache__"))
 
 
+PLUGINS_README = """Plugins for every program
+=========================
+
+Put a plugin here as plugins/<name>/<name>.dll (on Linux <name>.so), for example
+plugins/myplugin/myplugin.dll. blitzcc finds it for every program; a plugins/ folder
+next to a program's source comes first. A library lying directly in this folder is
+not loaded.
+
+Writing plugins: PLUGIN_AUTHORS.md and sdk/plugin_template/ in the package.
+"""
+
+
+def add_plugins(out):
+    """Plugin-SDK (PLUGINS.md, PL7): Vorlage, Autoren-Doku, leerer plugins/-Ordner.
+    Der Header bltznxt_plugin.h liegt mit den anderen unter src/compiler/; die
+    Vorlage findet ihn dort ueber ihren Ort (sdk/plugin_template/../..)."""
+    copy_tree(ROOT / "sdk" / "plugin_template", out / "sdk" / "plugin_template",
+              ignore=ignore_patterns("plugins", "*.exe", "*.dll", "*.so", "test", "SDL3*"))
+    copy_file(ROOT / "PLUGIN_AUTHORS.md", out / "PLUGIN_AUTHORS.md")
+    (out / "plugins").mkdir(parents=True, exist_ok=True)
+    (out / "plugins" / "README.txt").write_text(PLUGINS_README, encoding="utf-8", newline="\r\n")
+
+
 def add_docs(out, ver):
     (out / "LICENSES").mkdir(parents=True, exist_ok=True)
     copy_file(ROOT / "libs" / "sd3" / "LICENSE.txt", out / "LICENSES" / "SDL3-LICENSE.txt")
@@ -256,6 +281,22 @@ def verify(out):
         check("Friendly Fire wird zu einem Programm", r.returncode == 0 and (work / "friendlyfire.exe").exists(),
               r.stdout.replace("\r\n", " | ").strip()[-300:])
 
+    # Plugin-Vorlage: mit dem gcc des Pakets bauen, -plugin-check, test.bb laufen lassen
+    tpl = work / "plugin_template"
+    copy_tree(out / "sdk" / "plugin_template", tpl)
+    r = run(["cmd", "/c", str(tpl / "build.bat")], tpl, dict(env, BLTZNXT=str(out)))
+    check("Plugin-Vorlage baut und besteht -plugin-check",
+          r.returncode == 0 and (tpl / "plugins" / "myplugin" / "myplugin.dll").exists() and "OK" in r.stdout,
+          (r.stdout + r.stderr).replace("\r\n", " | ").strip()[-300:])
+    r = run([str(blitzcc), "-q", "test.bb"], tpl, env)
+    exe = tpl / "test.exe"
+    if r.returncode == 0 and exe.exists():
+        r = run([str(exe)], tpl, env, timeout=30)
+        check("test.bb der Vorlage laeuft mit dem Plugin", r.returncode == 0 and "Hello, BLTZNXT!" in r.stdout,
+              (r.stdout + r.stderr).replace("\r\n", " | ").strip()[:300])
+    else:
+        check("test.bb der Vorlage uebersetzt", False, (r.stdout + r.stderr).strip()[:300])
+
     shutil.rmtree(work, ignore_errors=True)
     return failures
 
@@ -307,7 +348,7 @@ def main():
         if r.returncode != 0:
             raise SystemExit(f"npm run build ist fehlgeschlagen:\n{r.stdout}\n{r.stderr}")
 
-    for step in (add_compiler, add_libs, add_toolchain, add_ide, add_samples):
+    for step in (add_compiler, add_libs, add_toolchain, add_ide, add_samples, add_plugins):
         log(f"... {step.__name__}")
         step(out)
     add_docs(out, ver)

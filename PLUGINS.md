@@ -2,7 +2,48 @@
 
 Stand: 2026-12-04 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
 Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL5 fertig 2026-12-02, PL6 fertig
-2026-12-04** (Abschnitte „Stand PL6“ bis „Stand PL1“). Nächstes: PL7 (ABI 1 einfrieren, Release).
+2026-12-04, PL7 technisch fertig 2026-12-04: ABI 1 eingefroren** (Abschnitte „Stand PL7“ bis
+„Stand PL1“). Offen: das Release selbst (Version, Logo, Veröffentlichen).
+
+## Stand PL7 (2026-12-04) — ABI 1 eingefroren
+
+`BLTZ_PLUGIN_ABI` ist 1. Ab jetzt gelten die Regeln oben: was in `bltznxt_plugin.h` steht, ändert
+sich nicht mehr; Neues kommt als Feld am Ende einer Struktur oder als neuer Teil.
+
+Vor dem Einfrieren durchgesehen und geändert:
+
+| Punkt | Änderung |
+|---|---|
+| `bltz.window` (Punkt 5 aus PL5) | `native(&system, &display)` liefert zusätzlich die Verbindung: `HINSTANCE` (win32), `Display *` (x11), `wl_display *` (wayland). Ohne sie kann ein Plugin unter Linux mit dem Fenster kaum etwas anfangen (Wayland braucht den `wl_display` für alles, X11 für jede Abfrage); nachträglich wäre das ein `bltz.window` 2 gewesen. Unbekannter Systemname = kein Fenster, damit später „cocoa“ dazukommen kann. |
+| `help` eines Befehls | im Header als Beschreibung festgelegt („was der Befehl tut“), nicht als Signatur; die IDE zeigt die Parameter selbst. `bltzsteam` (0.3.0) hatte die Signatur doppelt, jetzt Beschreibungen. |
+| ABI 0 | wird abgelehnt: „built for plugin ABI 0, this BLTZNXT has ABI 1 (preview plugins must be rebuilt)“. ABI 0 war nie veröffentlicht. |
+| Struktur ohne Konstanten | lädt weiter (Regel 3), keine Sonderbehandlung nötig |
+| `bltz.core`, `bltz.bank`, `bltz.handle`, Hooks, `bltz_plugin` | unverändert; nichts gefunden, was später einen neuen Teil erzwingen würde. Ein Plugin, das seinen eigenen Ordner sucht, nimmt `GetModuleHandleEx`/`dladdr`; braucht es mehr, kommt ein neuer Teil. |
+
+**Release-Paket:** `scripts/package_release.py` und `scripts/package_linux.sh` legen
+`sdk/plugin_template/`, `PLUGIN_AUTHORS.md` und einen leeren `plugins/` (mit README.txt) ins Paket;
+der Header liegt mit den anderen unter `src/compiler/`, wo die Vorlage ihn über
+`sdk/plugin_template/../..` findet. Beide `--verify` bauen die Vorlage im Paket, prüfen sie mit
+`-plugin-check` und lassen `test.bb` laufen. Paket-READMEs mit Abschnitt „Plugins“.
+
+**Doku öffentlich:** README (Abschnitt „Plugins“, CLI, Aufbau), KNOWN_ISSUES (Userlibs: Ersatz ist
+da), `PLUGIN_AUTHORS.md` ohne Vorschau-Hinweis, mit Tabelle zu `bltz.window`.
+
+**Prüfstand:** Plugin-Testreihe Windows 45/45, Linux (WSL) 46/46; neu: ABI 0 wird abgelehnt,
+`bltz.window` liefert mit Fenster auch das Display (unter WSLg ebenfalls) und ohne Fenster keines.
+IDE-Unit-Test der Plugin-Liste grün. `bltzsteam` 0.3.0 neu gebaut, `-plugin-check` OK, beide
+Steam-Beispiele übersetzen (nicht gestartet). Windows-Paket als Ordner gebaut (aus WSL, ohne ZIP):
+die Vorlage baut darin mit dem mitgelieferten gcc bei PATH = nur System32, besteht
+`-plugin-check`, `test.bb` läuft; ein Plugin im `plugins/` des Pakets wird von einem Programm in
+einem fremden Ordner gefunden und neben die EXE kopiert. Das Linux-Paket selbst ist nicht gebaut
+(die Vorlage läuft unter Linux in der Testreihe).
+
+**Nicht geprüft und bleibt offen:** ein mit MSVC gebautes Plugin (kein MSVC auf dem Rechner),
+macOS, Linux mit echtem Steam-Client. Kein `bltz.entity`/`bltz.mesh` (später als neuer Teil).
+
+**Für das Release offen (Nutzer):** Versionsnummer und Name (Entscheidung 5: eigenes „Plugin
+Update“), Themen-Logo, README-Bild und Website-Akzent, Paket-README-Titel, DEVLOG, Notes, Tag,
+GitHub-Release.
 
 ## Stand PL6 (2026-12-04) — Konstanten, Prüfwerkzeug, Vorlage, Autoren-Doku
 
@@ -393,7 +434,7 @@ Plugin-Autor das selbst bauen muss.
 | `bltz.core` 1 | Argumente lesen, Ergebnis setzen, `error` (Laufzeitfehler, Programm endet), `log` (wie `DebugLog`), BLTZNXT-Version, Plattform |
 | `bltz.bank` 1 | Zugriff auf Banks mit Länge |
 | `bltz.handle` 1 | eigene Handles mit Art, Prüfung, Freigabe beim Programmende |
-| `bltz.window` 1 | natives Fenster-Handle (HWND / X11 / Wayland) — Steam-Overlay und ähnliche Dienste brauchen es |
+| `bltz.window` 1 | natives Fenster-Handle (HWND / X11 / Wayland) samt Display-Verbindung (seit PL7) — Steam-Overlay und ähnliche Dienste brauchen es |
 
 Später, ohne die erste Ausgabe anzufassen: `bltz.vector` (Vector-Update), `bltz.material` und
 `bltz.gl` (nach Materialien/Shadern), `bltz.audio`, `bltz.event` (falls sich zeigt, dass viele
@@ -512,6 +553,8 @@ In `tests/plugins/`, Teil der Testreihe unter Windows und Linux:
 | Plugin-Konstanten (PL6) | Werte aller Typen kommen an; eigene Deklaration geht vor; ohne Plugin zur Laufzeit |
 | `-plugin-check` (PL6) | nennt fehlende und nicht ausgelieferte Abhängigkeiten, Rückgabe 1 bei Fehlern |
 | Vorlage (PL6) | `sdk/plugin_template` baut, besteht `-plugin-check`, `test.bb` läuft |
+| Plugin mit Vorschau-ABI 0 (PL7) | abgelehnt mit beiden Versionen und „must be rebuilt“ |
+| `bltz.window` mit Display (PL7) | mit Fenster System, Fenster und Display; ohne Fenster nichts davon |
 | `frame`-Hook | wird in `Flip`, `Delay`, `WaitKey` aufgerufen |
 
 ## Arbeitspakete

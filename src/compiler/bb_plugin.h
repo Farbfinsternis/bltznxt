@@ -53,7 +53,7 @@ struct bltz_call {
 };
 
 // Das native Fenster (bb_sdl.h); haengt an SDL, deshalb hier nur angekuendigt
-inline void *bb_window_native_(const char **system);
+inline void *bb_window_native_(const char **system, void **display);
 inline void bb_plugin_frame_();
 
 // ---- Zeichensatz an der Grenze (Entscheidung 3: UTF-8) ----
@@ -235,10 +235,12 @@ inline const bltz_handle_v1 kHandleV1 = {
 
 // ---- bltz.window v1 ----
 
-inline void *windowNative(const char **system) {
+inline void *windowNative(const char **system, void **display) {
   const char *sys = "";
-  void *w = bb_window_native_(&sys);
+  void *disp = nullptr;
+  void *w = bb_window_native_(&sys, &disp);
   if (system) *system = sys;
+  if (display) *display = disp;
   return w;
 }
 

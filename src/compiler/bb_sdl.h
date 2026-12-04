@@ -41,22 +41,29 @@ inline void *bb_window_hwnd_() {
 
 // Das native Fenster fuer Plugins (bltz.window, PLUGINS.md): HWND unter
 // Windows, unter Linux die wl_surface (Wayland) oder die Fensternummer (X11).
-// nullptr und "" ohne Fenster.
-inline void *bb_window_native_(const char **system) {
+// Dazu die Verbindung, ohne die ein Plugin unter Linux mit dem Fenster nichts
+// anfangen kann: HINSTANCE, Display*, wl_display*. nullptr und "" ohne Fenster.
+inline void *bb_window_native_(const char **system, void **display) {
   *system = "";
+  *display = nullptr;
   if (!bb_window_) return nullptr;
+  const SDL_PropertiesID p = SDL_GetWindowProperties(bb_window_);
 #ifdef _WIN32
   void *h = bb_window_hwnd_();
-  if (h) *system = "win32";
+  if (h) {
+    *system = "win32";
+    *display = SDL_GetPointerProperty(p, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr);
+  }
   return h;
 #else
-  const SDL_PropertiesID p = SDL_GetWindowProperties(bb_window_);
   if (void *s = SDL_GetPointerProperty(p, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr)) {
     *system = "wayland";
+    *display = SDL_GetPointerProperty(p, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
     return s;
   }
   if (Sint64 x = SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0)) {
     *system = "x11";
+    *display = SDL_GetPointerProperty(p, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
     return reinterpret_cast<void *>(static_cast<intptr_t>(x));
   }
   return nullptr;

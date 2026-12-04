@@ -55,7 +55,7 @@ an old program is a bug.
 *State 2026-10-27:* no open bug that can break an old program, and every Blitz3D command is
 available — the DirectPlay multiplayer commands on a protocol of their own
 ([NETWORKING.md](NETWORKING.md)). Differences are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
-Userlibs are not supported, so `CallDLL` does nothing.
+Userlibs are not supported, so `CallDLL` does nothing; [plugins](#plugins) replace them.
 
 Compatibility is measured, not estimated: language questions are answered from the
 [original source](https://github.com/blitz-research/blitz3d), and behaviour is compared with a
@@ -211,6 +211,9 @@ blitzcc [options] <file.bb>
   -copyright <text>  Copyright (Windows version information)
   -k          List all known built-in command names
   +k          List keywords and commands with signatures, in Blitz3D's format
+  -plugin-check <dir>  Load a plugin like the compiler does, list its commands,
+                       constants and dependencies, report what is wrong
+  -plugin-list [file]  All plugins found, as JSON (for the IDE)
 
 Environment:
   BLITZPATH   Fallback root for toolchain lookup (after CWD and ../)
@@ -266,6 +269,28 @@ a real window). The release package is built by `py scripts/package_release.py -
 
 ---
 
+## Plugins
+
+Plugins add commands and constants to the language. They take the place of Blitz3D's userlibs,
+but as 64-bit libraries for Windows and Linux with an interface that checks every call: the
+number and types of the arguments, handles and banks. A wrong call becomes a runtime error,
+not a crash. A program calls plugin commands like built-in ones, and the IDE colours and
+completes them, with their help text.
+
+- **Using one:** put it into `plugins/<name>/` next to your source file, or into `plugins/` of
+  BLTZNXT for every program. `blitzcc -o` copies the plugins a program uses next to it. A program
+  that uses no plugin command does not depend on any plugin.
+- **Writing one:** start with [sdk/plugin_template](sdk/plugin_template) (C, with build scripts
+  for the bundled MinGW and for Linux) and read [PLUGIN_AUTHORS.md](PLUGIN_AUTHORS.md). Any
+  language that can export a C function works; closed-source plugins are allowed. The header
+  [bltznxt_plugin.h](src/compiler/bltznxt_plugin.h) and the template are under the zlib license.
+- **Stable:** plugin ABI 1 is frozen. A plugin built against it keeps working with every later
+  BLTZNXT version, without being rebuilt.
+
+The design and its rules are in [PLUGINS.md](PLUGINS.md) (German).
+
+---
+
 ## Using the Blitz3D IDE
 
 The original Blitz3D IDE can use BLTZNXT instead of its own compiler. `blitzcc` answers the
@@ -307,6 +332,7 @@ bltznxt/
   src/compiler/   ← the compiler and its header-only runtime
   bin/ tests/ examples/ libs/ tools/
   listserver/     ← list server for internet games (games.php, listserver.js)
+  sdk/            ← plugin template (bltznxt_plugin.h is in src/compiler/)
   CMakeLists.txt  build_windows.bat  build_linux.sh
   ide/            ← BLTZNXT IDE (Electron + Vite + Monaco)
 ```
@@ -323,7 +349,7 @@ arguments in, stdout/stderr and an exit code out. Concretely:
   `../bin/blitzcc.exe` as a developer convenience. The IDE runs against
   any installed BlitzNext, and starts fine with no compiler present at all.
 - The IDE never freezes the built-in command list into its own source. It calls
-  `blitzcc +k` at runtime, so autocomplete stays correct against a compiler that is
+  `blitzcc +k` (and `-plugin-list` for plugins) at runtime, so autocomplete stays correct against a compiler that is
   newer than the IDE. Copying `kCommands[]` into the IDE would create a silent,
   versioned coupling — don't.
 - Each side builds on its own: CMake / `build_windows.bat` for the compiler, npm for

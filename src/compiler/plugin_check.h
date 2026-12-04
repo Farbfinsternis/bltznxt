@@ -131,8 +131,7 @@ inline int check(const std::string &arg, const std::function<bool(const std::str
     r.error(err);
   } else {
     r.line("version " + (info.version.empty() ? std::string("(none)") : info.version) +
-           ", prefix " + info.prefix + ", plugin ABI " + std::to_string(info.abi) +
-           (info.abi == 0 ? " (preview: rebuild it for ABI 1)" : ""));
+           ", prefix " + info.prefix + ", plugin ABI " + std::to_string(info.abi));
     if (size_t n = builtinsWithPrefix(info.prefix))
       r.warning("the prefix \"" + info.prefix + "\" starts " + std::to_string(n) +
                 " built-in command(s); choose a prefix of your own");

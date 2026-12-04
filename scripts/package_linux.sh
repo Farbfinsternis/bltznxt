@@ -24,6 +24,8 @@
 #     samples/friendlyfire/  the sample game
 #     samples/netchat/       chat sample for the net commands
 #     examples/              more examples
+#     sdk/plugin_template/   template for plugins, PLUGIN_AUTHORS.md next to sdk/
+#     plugins/               plugins for every program (empty, with README.txt)
 #
 # Unlike the Windows package there is no C++ compiler inside: blitzcc uses the
 # system's g++ (build-essential, gcc-c++, base-devel).
@@ -109,6 +111,25 @@ if [ -d "$ROOT/examples" ]; then
     rsync -a --exclude '*.exe' --exclude '*.dll' --exclude '*.cpp' --exclude '__pycache__' "$ROOT/examples" "$OUT/"
 fi
 
+log "... plugin sdk"
+# Template and guide (PLUGINS.md, PL7); bltznxt_plugin.h is in src/compiler/,
+# where the template finds it (sdk/plugin_template/../..)
+mkdir -p "$OUT/sdk" "$OUT/plugins"
+rsync -a --exclude 'plugins' --exclude '*.exe' --exclude '*.dll' --exclude '*.so' --exclude 'test' \
+      --exclude 'SDL3*' --exclude 'libSDL3*' "$ROOT/sdk/plugin_template" "$OUT/sdk/"
+cp "$ROOT/PLUGIN_AUTHORS.md" "$OUT/"
+cat > "$OUT/plugins/README.txt" <<'EOF'
+Plugins for every program
+=========================
+
+Put a plugin here as plugins/<name>/<name>.so (on Windows <name>.dll), for example
+plugins/myplugin/myplugin.so. blitzcc finds it for every program; a plugins/ folder
+next to a program's source comes first. A library lying directly in this folder is
+not loaded.
+
+Writing plugins: PLUGIN_AUTHORS.md and sdk/plugin_template/ in the package.
+EOF
+
 log "... docs"
 mkdir -p "$OUT/LICENSES"
 cp "$ROOT/libs/linux/sdl3/share/licenses/SDL3/LICENSE.txt" "$OUT/LICENSES/SDL3-LICENSE.txt" 2>/dev/null ||
@@ -174,6 +195,21 @@ if [ "$VERIFY" = 1 ]; then
     if [ -f "$lt" ]; then
         r="$(cd "$(dirname "$lt")" && env -u BLITZPATH PATH=/usr/bin:/bin blitzide=1 "$P/bin/blitzcc" -q -o "$work/friendlyfire" "$lt" 2>&1 || true)"
         check "Friendly Fire becomes a program (IDE protocol)" "$([ -x "$work/friendlyfire" ] && echo 1 || echo 0)" "$(echo "$r" | tr '\n' '|' | tail -c 300)"
+    fi
+    # Plugin template: build it with the system's gcc, -plugin-check, run test.bb
+    tpl="$work/plugin_template"
+    cp -r "$P/sdk/plugin_template" "$tpl"
+    r="$(cd "$tpl" && env -u BLITZPATH PATH=/usr/bin:/bin BLTZNXT="$P" bash build.sh 2>&1 || true)"
+    check "plugin template builds and passes -plugin-check" \
+          "$([ -f "$tpl/plugins/myplugin/myplugin.so" ] && [[ "$r" == *OK* ]] && echo 1 || echo 0)" \
+          "$(echo "$r" | tr '\n' '|' | tail -c 300)"
+    r="$(cd "$tpl" && env -u BLITZPATH PATH=/usr/bin:/bin "$P/bin/blitzcc" -q test.bb 2>&1 || true)"
+    if [ -x "$tpl/test" ]; then
+        r="$(cd "$tpl" && ./test </dev/null 2>&1 || true)"
+        check "template test.bb runs with the plugin" "$([[ "$r" == *"Hello, BLTZNXT!"* ]] && echo 1 || echo 0)" \
+              "$(echo "$r" | tr '\n' '|' | head -c 300)"
+    else
+        check "template test.bb compiles" 0 "${r:0:300}"
     fi
     # Menu entry in a throw-away home: points to the package, icon installed
     fakehome="$work/home"; mkdir -p "$fakehome"

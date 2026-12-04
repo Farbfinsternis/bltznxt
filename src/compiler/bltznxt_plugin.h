@@ -1,9 +1,10 @@
 /*
  * bltznxt_plugin.h - the BLTZNXT plugin interface
  *
- * ABI 0 ("preview"): this interface may still change. ABI 1 will be frozen;
- * from then on a plugin built against it keeps working with every later
- * BLTZNXT version. Concept and rules: PLUGINS.md in the BLTZNXT repository.
+ * ABI 1, frozen: a plugin built against it keeps working with every later
+ * BLTZNXT version, without being rebuilt. What is published here never
+ * changes; new things come as new fields at the end of a struct or as new
+ * interfaces. Guide: PLUGIN_AUTHORS.md; concept: PLUGINS.md.
  *
  * Copyright (c) 2026 the BLTZNXT authors
  *
@@ -40,8 +41,8 @@
  *  6. Only the main thread calls commands, hooks and host functions.
  *  7. Ask for what you need. An unknown interface is NULL, never a crash.
  *
- * Strings at the boundary are UTF-8 and NUL-terminated. Every command name
- * starts with the plugin's prefix.
+ * Strings at the boundary are UTF-8 and NUL-terminated. Every command and
+ * constant name starts with the plugin's prefix.
  */
 
 #ifndef BLTZNXT_PLUGIN_H
@@ -49,7 +50,7 @@
 
 #include <stdint.h>
 
-#define BLTZ_PLUGIN_ABI 0
+#define BLTZ_PLUGIN_ABI 1
 
 #if defined(_WIN32)
 #  define BLTZ_EXPORT __declspec(dllexport)
@@ -94,7 +95,9 @@ typedef struct bltz_host {
  *   params  comma list of name + type, e.g. "name$,unlock%=1,scale#?"
  *           "=value" or "?" makes a parameter optional ("?" = 0, 0.0, "");
  *           optional parameters come last
- *   help    one line for the IDE, e.g. "SteamAchievement(name$[,unlock%])"
+ *   help    one line for the IDE that says what the command does, e.g.
+ *           "1 if the achievement is unlocked" (the IDE shows the
+ *           parameters itself)
  */
 typedef struct bltz_command {
   uint32_t size;
@@ -152,8 +155,7 @@ typedef struct bltz_plugin {
   /* Files that must sit next to the program, NULL-terminated, e.g.
      { "steam_api64.dll", NULL }. May be NULL. */
   const char *const *ship_files;
-  /* Constants (may be 0 / NULL). Added after the first preview; a
-     description that ends before this field simply has none. */
+  /* Constants (may be 0 / NULL). */
   uint32_t constant_size;     /* sizeof(bltz_constant) */
   uint32_t constant_count;
   const bltz_constant *constants;
@@ -272,12 +274,16 @@ typedef struct bltz_window_v1 {
   uint32_t size;
 
   /* The native window, or NULL while the program has none:
-       "win32"    HWND
-       "x11"      the X11 Window number, cast to a pointer
-       "wayland"  struct wl_surface *
-     `system` (may be NULL) receives one of these names, or "" without a
-     window. */
-  void *(*native)(const char **system);
+
+       system     window                        display
+       "win32"    HWND                          HINSTANCE
+       "x11"      Window number, cast to void*  Display *
+       "wayland"  struct wl_surface *           struct wl_display *
+
+     `system` and `display` may be NULL. Without a window they receive ""
+     and NULL. Other systems may follow (macOS: "cocoa"); a plugin that does
+     not know the name treats it like no window. */
+  void *(*native)(const char **system, void **display);
 } bltz_window_v1;
 
 #ifdef __cplusplus

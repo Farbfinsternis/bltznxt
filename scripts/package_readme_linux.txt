@@ -74,6 +74,14 @@ internet, over IPv4 and IPv6. StartNetGame shows no dialog; it finds a game or h
 one. samples/netchat is a small chat built on them. NETWORKING.md in the repository
 explains the differences and every connection a program makes.
 
+Plugins
+-------
+Plugins add commands and constants to the language, the way userlibs did in Blitz3D,
+but as 64-bit libraries with a checked, stable interface (plugin ABI 1). Put a plugin
+into plugins/<name>/ next to your source file, or into plugins/ of this package for
+every program; the IDE then colours and completes its commands. To write one, start
+with sdk/plugin_template (./build.sh builds it with gcc) and read PLUGIN_AUTHORS.md.
+
 The compiler on its own
 -----------------------
     bin/blitzcc hello.bb
@@ -103,6 +111,8 @@ What is in the package
   samples/          Friendly Fire, a small Quake III style arena shooter written in Blitz3D,
                     and Netchat, a chat that shows the network commands
   examples/         more small programs
+  sdk/              the plugin template; PLUGIN_AUTHORS.md explains how to write plugins
+  plugins/          plugins for every program (empty at first)
   LICENSES/         license texts of the bundled software
 
 Project page, source and issues: https://github.com/Farbfinsternis/bltznxt

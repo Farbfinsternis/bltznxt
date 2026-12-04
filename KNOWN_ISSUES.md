@@ -90,10 +90,11 @@ These are not bugs but decisions, and they will stay:
   32-bit Windows DLLs declared in `userlibs/*.decls`; the interface prescribes `_stdcall` and hands
   the DLL raw addresses of banks and objects with no size and no type. BlitzNext leaves that out.
   Most of what people used it for was teaching Blitz3D what it could not do — up to whole rendering
-  engines — and that is work BlitzNext does itself. A replacement that runs on Windows, Linux and
-  macOS is planned for later; it will not be compatible with `.decls`, so programs that rely on a
-  userlib need changes. A program that calls such a function is told which `.decls` file declares
-  it, rather than that the command is unknown. The reasoning is in [VISION.md](VISION.md).
+  engines — and that is work BlitzNext does itself. The replacement is the plugin system: 64-bit
+  plugins for Windows and Linux with a checked, stable interface ([PLUGIN_AUTHORS.md](PLUGIN_AUTHORS.md)).
+  It is not compatible with `.decls`, so programs that rely on a userlib need a plugin and changes.
+  A program that calls such a function is told which `.decls` file declares it, rather than that
+  the command is unknown. The reasoning is in [VISION.md](VISION.md).
 
 - **Entity commands always check their handles, as Blitz3D's debug mode does.** A freed or
   never-created entity, or one of the wrong kind, ends the program with Blitz3D's debug

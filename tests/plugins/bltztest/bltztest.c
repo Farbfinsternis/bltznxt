@@ -8,12 +8,13 @@
  *   PLUGIN_NAME="..."  name the plugin reports (default "bltztest")
  *   BAD_PREFIX         one command without the prefix
  *   ABI_FUTURE         claims a plugin ABI this host does not have
+ *   ABI_PREVIEW        claims the preview ABI 0, refused since ABI 1 (PL7)
  *   REFUSE             bltz_plugin_entry returns NULL
  *   BUILTIN_CLASH      prefix "Texture" and one command "TextureWidth",
  *                      which is also a built-in command
  *   BAD_CONST_PREFIX   one constant without the prefix
- *   OLD_LAYOUT         a description that ends before the constants, as
- *                      built against the first preview header (PL6)
+ *   OLD_LAYOUT         a description that ends before the constants (a
+ *                      shorter struct, rule 3; PL6)
  *   NEEDS_DEP          depends on the library bltzdep (dependency checks, PL6)
  */
 
@@ -193,11 +194,16 @@ static void cmd_frames(bltz_call *c) {
   core->return_int(c, frames);
 }
 
-/* TestPlugWindow$() - "" without a window, else the system ("win32" ...) */
+/* TestPlugWindow$() - "" without a window, else the system ("win32" ...),
+   with "-nodisplay" appended when the display is missing (PL7) */
 static void cmd_window(bltz_call *c) {
   const char *sys = NULL;
-  void *w = window->native(&sys);
-  core->return_string(c, w ? sys : "", -1);
+  void *disp = NULL;
+  char buf[64];
+  void *w = window->native(&sys, &disp);
+  if (!w) { core->return_string(c, disp ? "-display" : "", -1); return; }
+  snprintf(buf, sizeof buf, "%s%s", sys, disp ? "" : "-nodisplay");
+  core->return_string(c, buf, -1);
 }
 
 static void on_load(void) { ++loads; }
@@ -281,6 +287,8 @@ static const bltz_plugin plugin = {
 #endif
 #ifdef ABI_FUTURE
   99,
+#elif defined(ABI_PREVIEW)
+  0,
 #else
   BLTZ_PLUGIN_ABI,
 #endif

@@ -1,4 +1,4 @@
-// bltzsteam - the Steam test of the plugin system (PLUGINS.md, PL5).
+// bltzsteam - the Steam test of the plugin system (PLUGINS.md, PL5; ABI 1 since PL7).
 //
 // A real plugin against a real service: Steamworks SDK, tested with Valve's
 // test app 480 ("Spacewar"). It checks the parts a design fails on at the
@@ -222,27 +222,27 @@ void cmdEventText(bltz_call *c) { core->return_string(c, current.text.c_str(), -
 // SteamShutdown() - optional, the plugin also shuts Steam down at the end
 void cmdShutdown(bltz_call *) { onUnload(); }
 
-#define CMD(n, r, p, f) { sizeof(bltz_command), n, r, p, n "(" p ")", f }
+#define CMD(n, r, p, h, f) { sizeof(bltz_command), n, r, p, h, f }
 
 const bltz_command commands[] = {
-  CMD("SteamInit",             "%", "appid%=0",  cmdInit),
-  CMD("SteamInitError",        "$", "",          cmdInitError),
-  CMD("SteamRunning",          "%", "",          cmdRunning),
-  CMD("SteamAppID",            "%", "",          cmdAppId),
-  CMD("SteamUserName",         "$", "",          cmdUserName),
-  CMD("SteamLanguage",         "$", "",          cmdLanguage),
-  CMD("SteamOverlayEnabled",   "%", "",          cmdOverlayEnabled),
-  CMD("SteamOverlay",          "",  "dialog$=\"\"", cmdOverlay),
-  CMD("SteamAchievementCount", "%", "",          cmdAchCount),
-  CMD("SteamAchievementName",  "$", "index%",    cmdAchName),
-  CMD("SteamAchievement",      "%", "name$",     cmdAch),
-  CMD("SteamSetAchievement",   "%", "name$",     cmdSetAch),
-  CMD("SteamClearAchievement", "%", "name$",     cmdClearAch),
-  CMD("SteamStoreStats",       "%", "",          cmdStore),
-  CMD("SteamNextEvent",        "%", "",          cmdNextEvent),
-  CMD("SteamEventValue",       "%", "",          cmdEventValue),
-  CMD("SteamEventText",        "$", "",          cmdEventText),
-  CMD("SteamShutdown",         "",  "",          cmdShutdown),
+  CMD("SteamInit",             "%", "appid%=0",     "Starts Steam, 1 if it runs; appid > 0 replaces steam_appid.txt", cmdInit),
+  CMD("SteamInitError",        "$", "",             "Why Steam did not start, \"\" when it runs", cmdInitError),
+  CMD("SteamRunning",          "%", "",             "1 while Steam runs",                         cmdRunning),
+  CMD("SteamAppID",            "%", "",             "The app ID of the game",                     cmdAppId),
+  CMD("SteamUserName",         "$", "",             "The player's persona name",                  cmdUserName),
+  CMD("SteamLanguage",         "$", "",             "Language of the game: \"english\", \"german\" ...", cmdLanguage),
+  CMD("SteamOverlayEnabled",   "%", "",             "1 once the overlay has hooked the window",   cmdOverlayEnabled),
+  CMD("SteamOverlay",          "",  "dialog$=\"\"", "Opens the overlay: \"friends\", \"achievements\" ...", cmdOverlay),
+  CMD("SteamAchievementCount", "%", "",             "Number of achievements",                     cmdAchCount),
+  CMD("SteamAchievementName",  "$", "index%",       "API name of an achievement, from 0",         cmdAchName),
+  CMD("SteamAchievement",      "%", "name$",        "1 unlocked, 0 locked, -1 unknown",           cmdAch),
+  CMD("SteamSetAchievement",   "%", "name$",        "Unlocks an achievement; SteamStoreStats sends it", cmdSetAch),
+  CMD("SteamClearAchievement", "%", "name$",        "Locks an achievement again (for tests)",     cmdClearAch),
+  CMD("SteamStoreStats",       "%", "",             "Sends stats and achievements to Steam",      cmdStore),
+  CMD("SteamNextEvent",        "%", "",             "Kind of the next event (SteamEvent...), 0 if none", cmdNextEvent),
+  CMD("SteamEventValue",       "%", "",             "Value of the current event",                 cmdEventValue),
+  CMD("SteamEventText",        "$", "",             "Text of the current event",                  cmdEventText),
+  CMD("SteamShutdown",         "",  "",             "Shuts Steam down (also done at the end)",    cmdShutdown),
 };
 
 const bltz_hooks hooks = { sizeof(bltz_hooks), nullptr, onFrame, onUnload };
@@ -269,7 +269,7 @@ const bltz_plugin plugin = {
   sizeof(bltz_plugin),
   BLTZ_PLUGIN_ABI,
   "bltzsteam",
-  "0.2.0",
+  "0.3.0",
   "Steam",
   sizeof(bltz_command),
   sizeof(commands) / sizeof(commands[0]),

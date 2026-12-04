@@ -81,7 +81,11 @@ inline void *handleGet(bltz_call *, const char *, int32_t) { return nullptr; }
 inline void *handleFind(const char *, int32_t) { return nullptr; }
 inline const bltz_handle_v1 kHandle = {sizeof(bltz_handle_v1), handleCreate, handleGet, handleGet,
                                        handleFind};
-inline void *windowNative(const char **system) { if (system) *system = ""; return nullptr; }
+inline void *windowNative(const char **system, void **display) {
+  if (system) *system = "";
+  if (display) *display = nullptr;
+  return nullptr;
+}
 inline const bltz_window_v1 kWindow = {sizeof(bltz_window_v1), windowNative};
 
 // Dieselben Teile wie im laufenden Programm (bb_plugin.h), damit ein Plugin

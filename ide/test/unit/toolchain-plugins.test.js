@@ -10,7 +10,7 @@ const { parseSymbols, mergePlugins } = createRequire(import.meta.url)('../../ele
 const plusK = ['If', 'Text x,y,s$', 'TestPlugAdd ( a,b )', 'TestPlugLog msg$', ''].join('\n');
 const list = JSON.stringify({
 	plugins: [{
-		name: 'bltztest', version: '0.1.0', prefix: 'TestPlug', abi: 0, dir: 'x',
+		name: 'bltztest', version: '0.1.0', prefix: 'TestPlug', abi: 1, dir: 'x',
 		commands: [
 			{ name: 'TestPlugAdd', ret: '%', params: 'a%,b%', help: 'Adds two numbers', conflict: '' },
 			{ name: 'TestPlugLog', ret: '', params: 'msg$', help: '', conflict: '' },

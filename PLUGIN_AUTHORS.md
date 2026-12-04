@@ -7,9 +7,10 @@ works: C, C++, Rust, Zig, FreePascal … Closed-source and commercial plugins ar
 
 Plugins replace the userlibs (`.decls`) of Blitz3D, which BLTZNXT does not support.
 
-> **Preview.** This is plugin ABI 0. It may still change, and a plugin built for ABI 0
-> has to be rebuilt once ABI 1 is out. From ABI 1 on, a plugin keeps working with every
-> later BLTZNXT version without being rebuilt.
+> **Plugin ABI 1 is frozen.** A plugin built against it keeps working with every later
+> BLTZNXT version, without being rebuilt. Nothing in `bltznxt_plugin.h` changes any more;
+> new things come as new fields at the end of a struct or as new interfaces, which an
+> older plugin never sees.
 
 ## Quick start
 
@@ -161,9 +162,18 @@ free(handle->release(call, "MyPlugCounter", h));             /* the handle is go
 A wrong, released or foreign handle becomes the error "MyPlugCounter does not exist"
 instead of a crash. `find` checks without an error. Free what is left in `unload`.
 
-**Window.** `window->native(&system)` returns the window and `"win32"`, `"x11"` or
-`"wayland"`, or `NULL` and `""` while there is none. Ask each time: `Graphics` and
-`EndGraphics` replace the window.
+**Window.** `window->native(&system, &display)` returns the window, the name of the window
+system and the connection to it:
+
+| system | window | display |
+|---|---|---|
+| `"win32"` | `HWND` | `HINSTANCE` |
+| `"x11"` | the `Window` number, cast to a pointer | `Display *` |
+| `"wayland"` | `struct wl_surface *` | `struct wl_display *` |
+
+While there is no window you get `NULL`, `""` and `NULL`. Ask each time: `Graphics` and
+`EndGraphics` replace the window. Treat a system name you do not know like no window
+(macOS will add one).
 
 ## Lifecycle
 
@@ -243,7 +253,8 @@ as well.
 
 - Build against the newest `bltznxt_plugin.h`; fill in every `size` with `sizeof`.
 - A plugin with a newer ABI than the host is refused with both versions in the message,
-  never loaded and then crashed.
+  never loaded and then crashed. So is a plugin built for the unreleased preview ABI 0:
+  rebuild it against this header.
 - Two plugins with the same command or constant only clash when a program uses that name;
   an installed plugin never breaks a program that does not use it. A function of the
   program with the name of a plugin command is always an error.

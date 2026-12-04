@@ -46,6 +46,7 @@ gcc $SHARED $SONAME "$OUT/dep.c" -o "$OUT/bltzdep$LIB" && rm "$OUT/dep.c"
 if ! build_plugin bltztest \
    || ! build_plugin bltzbadprefix -DBAD_PREFIX \
    || ! build_plugin bltzabifuture -DABI_FUTURE \
+   || ! build_plugin bltzabipreview -DABI_PREVIEW \
    || ! build_plugin bltzrefuse -DREFUSE \
    || ! build_plugin bltzwrongname_x \
    || ! build_plugin bltztwin \
@@ -89,7 +90,7 @@ run_case fail            "$OUT" fail
 run_case missing_plugin  "$OUT" missing_plugin
 run_case missing_command "$OUT" missing_command
 run_case changed_command "$OUT" changed_command
-for p in bltzbadprefix bltzabifuture bltzrefuse bltzwrongname bltznoplugin bltzbadconst; do
+for p in bltzbadprefix bltzabifuture bltzabipreview bltzrefuse bltzwrongname bltznoplugin bltzbadconst; do
     run_case "bad_$p" "$OUT" bad "$p"
 done
 
