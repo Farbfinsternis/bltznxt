@@ -191,10 +191,14 @@ def add_samples(out):
 PLUGINS_README = """Plugins for every program
 =========================
 
-Put a plugin here as plugins/<name>/<name>.dll (on Linux <name>.so), for example
-plugins/myplugin/myplugin.dll. blitzcc finds it for every program; a plugins/ folder
-next to a program's source comes first. A library lying directly in this folder is
-not loaded.
+Put a plugin here as plugins/<name>/, with its library <name>.dll (on Linux <name>.so)
+and its description file <name>.bltzplug, for example plugins/myplugin/. blitzcc finds
+it for every program; a plugins/ folder next to a program's source comes first. A
+library lying directly in this folder is ignored.
+
+blitzcc and the IDE read only the description file and never run plugin code; that
+runs only in a program that uses the plugin. A plugin is a program like any other:
+install plugins only from people you trust.
 
 Writing plugins: PLUGIN_AUTHORS.md and sdk/plugin_template/ in the package.
 """

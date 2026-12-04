@@ -129,7 +129,7 @@ inline const char *version() {
 #ifdef BB_VERSION
   return BB_VERSION;
 #else
-  return "0.8.0";
+  return "0.9.0";
 #endif
 }
 inline const char *platform() {

@@ -1,5 +1,5 @@
-BLTZNXT @VERSION@  -  "The Network & IDE Update"  (Windows 64-bit)
-==================================================================
+BLTZNXT @VERSION@  -  "PLUGINS"  (Windows 64-bit)
+==================================================
 
 BlitzNext is the successor to Blitz3D: a compiler that turns Blitz3D (.bb) programs
 into native Windows executables, and now an IDE to write them in.
@@ -59,6 +59,9 @@ into plugins\<name>\ next to your source file, or into plugins\ of this package 
 every program; the IDE then colours and completes its commands. To write one, start
 with sdk\plugin_template (build.bat builds it with the compiler in this package) and
 read PLUGIN_AUTHORS.md.
+The compiler and the IDE read only the plugin's description file <name>.bltzplug and
+never run plugin code; that runs only in a program that uses the plugin. A plugin is
+a program like any other: install plugins only from people you trust.
 
 The compiler on its own
 -----------------------

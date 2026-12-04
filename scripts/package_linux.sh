@@ -12,7 +12,7 @@
 # The version is in ide/package.json; blitzcc must report the same (-v).
 #
 # Layout:
-#   bltznxt-v0.8.0-linux-x64/
+#   bltznxt-v0.9.0-linux-x64/
 #     bltznxt-ide            starts the IDE
 #     install-desktop.sh     menu entry and desktop icon for the IDE
 #     README.txt  LICENSES/
@@ -122,10 +122,14 @@ cat > "$OUT/plugins/README.txt" <<'EOF'
 Plugins for every program
 =========================
 
-Put a plugin here as plugins/<name>/<name>.so (on Windows <name>.dll), for example
-plugins/myplugin/myplugin.so. blitzcc finds it for every program; a plugins/ folder
-next to a program's source comes first. A library lying directly in this folder is
-not loaded.
+Put a plugin here as plugins/<name>/, with its library <name>.so (on Windows <name>.dll)
+and its description file <name>.bltzplug, for example plugins/myplugin/. blitzcc finds
+it for every program; a plugins/ folder next to a program's source comes first. A
+library lying directly in this folder is ignored.
+
+blitzcc and the IDE read only the description file and never run plugin code; that
+runs only in a program that uses the plugin. A plugin is a program like any other:
+install plugins only from people you trust.
 
 Writing plugins: PLUGIN_AUTHORS.md and sdk/plugin_template/ in the package.
 EOF

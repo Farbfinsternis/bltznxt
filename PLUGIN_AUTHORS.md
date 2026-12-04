@@ -24,7 +24,8 @@ Plugins replace the userlibs (`.decls`) of Blitz3D, which BLTZNXT does not suppo
 | `test.bb` | a program that uses it |
 
 1. Run `build.bat` (or `./build.sh`). It puts the library into `plugins/myplugin/` and runs
-   `blitzcc -plugin-check` on it.
+   `blitzcc -plugin-check --write` on it, which checks it and writes `myplugin.bltzplug`
+   (see [The description file](#the-description-file)).
 2. Open `test.bb` in the IDE and run it.
 3. Rename it: folder, file names, `PLUGIN_NAME`, `PREFIX` and every command and constant.
 
@@ -51,8 +52,9 @@ They never change.
 ## The description
 
 `bltz_plugin_entry(host)` returns a description of the plugin and **starts nothing**: no
-network, no files, no windows, no threads. The compiler and the IDE call it as well
-(`host->mode == BLTZ_DESCRIBE`); only a running program calls it with `BLTZ_RUN`.
+network, no files, no windows, no threads. `blitzcc -plugin-check` calls it with
+`host->mode == BLTZ_DESCRIBE` to check it and write the description file; a running program
+calls it with `BLTZ_RUN`.
 
 ```c
 static const bltz_plugin plugin = {
@@ -205,13 +207,42 @@ and offer commands to fetch them (`SteamNextEvent%()`, `SteamEventValue%()` …)
 
 ## Where plugins live
 
-`blitzcc` looks for `plugins/<name>/<name>.dll` next to the source file first, then in the
-`plugins/` folder of BLTZNXT. A library lying directly in `plugins/` is not loaded (blitzcc
-warns). When a program uses a plugin, `blitzcc -o` copies the plugin and its `ship_files`
+`blitzcc` looks for `plugins/<name>/` next to the source file first, then in the `plugins/`
+folder of BLTZNXT. The folder holds the library (`<name>.dll`, `<name>.so`) and its
+description file `<name>.bltzplug`. A library lying directly in `plugins/` is ignored
+(blitzcc warns). When a program uses a plugin, `blitzcc -o` copies the plugin and its `ship_files`
 next to the executable; a program without plugin commands does not depend on any plugin.
 
 A program looks for its plugins only in its own folder (not the working directory, not
 `PATH`). A missing plugin is a clear message naming it and the place it looked for it.
+
+## The description file
+
+BLTZNXT never runs plugin code while someone edits or compiles a program. The compiler and
+the IDE do not load your library; they read `plugins/<name>/<name>.bltzplug`, a JSON file
+with your commands, constants, hooks and `ship_files`, and the SHA-256 of the library it was
+made from. Your code runs only when a program that uses the plugin starts.
+
+Write it with
+
+```text
+blitzcc -plugin-check --write plugins/myplugin
+```
+
+after every build (the template's build scripts do it), and ship it with the plugin. This
+loads your library once, on your machine. If the library changes and the description file
+does not, blitzcc ignores the plugin with a warning that says how to fix it.
+
+- **Windows and Linux in one folder:** run `--write` on each system. The file keeps the hash
+  of the other system's library as long as the description stays the same.
+- **Don't edit it by hand.** The compiler checks it by the same rules as a description from
+  the library, and at start a program compares the commands it uses with the library's own
+  description: a file that does not match is an error message, not a crash.
+
+A plugin is a program: once a program that uses it runs, it can do whatever the user's
+account can do. Tell your users where your plugin comes from, and recommend that they
+install plugins only from people they trust. `-plugin-check` runs a plugin's code as well;
+use it on your own plugins.
 
 ## Dependencies
 
@@ -237,17 +268,16 @@ runtime DLLs. So:
 blitzcc -plugin-check plugins/myplugin
 ```
 
-loads the plugin the way the compiler does and shows its commands, constants, hooks and
-files. It reports what is wrong: a command without the prefix, a name that clashes with a
+loads the plugin (`BLTZ_DESCRIBE`, see [The description](#the-description)) and shows its commands,
+constants, hooks and files. It reports what is wrong: a command without the prefix, a name that clashes with a
 built-in command or a keyword, a missing help text, a file in `ship_files` that is not
 there. It also lists the libraries the plugin depends on and names the one that is missing,
-or the one that is in the folder but not in `ship_files`. The exit code is 1 when there are
-errors.
+or the one that is in the folder but not in `ship_files`. Last it says whether
+`<name>.bltzplug` is up to date; with `--write` it writes it. The exit code is 1 when there
+are errors.
 
-`blitzcc -plugin-list [file.bb]` prints all plugins it finds as JSON (the IDE reads it).
-
-When a library cannot be loaded at all, the compiler's warning names the missing dependency
-as well.
+`blitzcc -plugin-list [file.bb]` prints all plugins it finds as JSON (the IDE reads it). Like
+the compiler, it reads only the description files.
 
 ## Compatibility
 

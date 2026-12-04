@@ -2,8 +2,51 @@
 
 Stand: 2026-12-04 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
 Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL5 fertig 2026-12-02, PL6 fertig
-2026-12-04, PL7 technisch fertig 2026-12-04: ABI 1 eingefroren** (Abschnitte „Stand PL7“ bis
-„Stand PL1“). Offen: das Release selbst (Version, Logo, Veröffentlichen).
+2026-12-04, PL7 technisch fertig 2026-12-04: ABI 1 eingefroren, PL8 fertig 2026-12-04:
+Plugin-Code läuft erst im Programm** (Abschnitte „Stand PL8“ bis „Stand PL1“). Offen: das
+Release 0.9.0 „PLUGINS“ selbst (Veröffentlichen).
+
+## Stand PL8 (2026-12-04) — Plugin-Code läuft erst im Programm
+
+Anlass (Nutzer, 04.12.): Plugins öffnen eine Tür für bösartigen Code. Bis PL7 lud `blitzcc` jede
+Plugin-Bibliothek in `plugins/` zum Beschreiben — beim Übersetzen, bei `+k`/`-k` und bei
+`-plugin-list`. Die IDE ruft `+k` beim Start und `-plugin-list` bei jedem Wechsel der aktiven
+Datei. Ein Plugin-Ordner neben einer heruntergeladenen `.bb`-Datei hätte also Code ausgeführt,
+sobald man die Datei nur **öffnet**. Das ist mit PL8 vorbei.
+
+- **Beschreibungsdatei** `plugins/<name>/<name>.bltzplug` (JSON, `src/compiler/plugin_manifest.h`):
+  Name, Version, Präfix, ABI, Befehle (Name, Rückgabe, Parameter samt Vorgaben, Hilfe),
+  Konstanten, Hooks, `ship_files` und unter `libraries` der SHA-256 jeder Bibliothek, aus der
+  sie entstand (`src/compiler/sha256.h`, eigene Umsetzung von FIPS 180-4).
+- **Nur `blitzcc -plugin-check --write <ordner>` schreibt sie** und lädt dazu die Bibliothek —
+  einmal, beim Autor. Übersetzen, `+k`, `-k` und `-plugin-list` lesen nur noch die Datei; die
+  Host-Tabelle für `BLTZ_DESCRIBE` steht jetzt in `plugin_check.h`, `plugins.h` lädt nichts mehr.
+- **Hash zuerst:** passt der SHA-256 nicht zur Bibliothek (neu gebaut, ausgetauscht), wird das
+  Plugin mit Warnung übergangen, die sagt, wie es weitergeht. Fehlt die Datei, ebenso.
+- **Inhalt wie aus der Bibliothek geprüft:** `readManifest` baut eine `bltz_plugin` im Speicher
+  und gibt sie an `readPlugin` — Präfix, Namen, Typen, Parameter, `ship_files` ohne Pfade,
+  ABI. JSON mit nlohmann ohne Ausnahmen, höchstens 4 MiB.
+- **Eine lügende Datei** (Signatur anders als in der Bibliothek) fällt spätestens beim Start auf:
+  die Laufzeit vergleicht die Signaturen der benutzten Befehle mit der echten Beschreibung
+  („command … has changed“). Kein Absturz, kein falscher Aufruf.
+- **Windows und Linux in einem Ordner:** `--write` behält den Hash der anderen Bibliothek, solange
+  die Beschreibung gleich bleibt und die Bibliothek daliegt; sonst sagt es, welche nicht mehr gedeckt ist.
+- `-plugin-check` ohne `--write` sagt zuletzt, ob die Datei aktuell ist (fehlt/veraltet = Warnung).
+- Vorlage (`build.bat`, `build.sh`) und `samples/steam/build_plugin.sh` rufen `--write`; die IDE
+  nimmt `.bltzplug` in ihren Plugin-Stempel auf (neue Datei = Befehlsliste neu holen).
+- Doku: Abschnitt „The description file“ in `PLUGIN_AUTHORS.md` (samt Hinweis: ein Plugin ist ein
+  Programm, nur aus vertrauenswürdiger Quelle installieren), README, Kommentare in
+  `bltznxt_plugin.h` (nur Text, die ABI bleibt unverändert).
+
+Prüfstand: `bltzmarker` (`-DMARKER`) schreibt beim Laden eine Zeile in die Datei aus `BLTZ_MARKER`
+(Konstruktor, läuft vor jedem Einstieg). Übersetzen, `+k`, `-k` und `-plugin-list` dürfen sie
+nicht anlegen; Programm und `-plugin-check` müssen (Gegenprobe). Dazu: Datei fehlt, Bibliothek
+geändert, Inhalt verfälscht (Präfix), kaputtes JSON, lügende Signatur beim Start. `plug_window`
+gilt unter `SDL_VIDEO_DRIVER=offscreen` als übersprungen (dort gibt es kein Fenster des Systems).
+Ergebnis: Windows 54/54, Linux (WSL, offscreen) 54 bestanden + 1 übersprungen.
+
+Nicht Teil von PL8: Signaturen der Plugins (Code Signing) und eine Liste vertrauenswürdiger
+Plugins. Wer ein Programm mit Plugin startet, führt dessen Code aus — wie bei jeder Bibliothek.
 
 ## Stand PL7 (2026-12-04) — ABI 1 eingefroren
 
@@ -37,6 +80,13 @@ die Vorlage baut darin mit dem mitgelieferten gcc bei PATH = nur System32, beste
 `-plugin-check`, `test.bb` läuft; ein Plugin im `plugins/` des Pakets wird von einem Programm in
 einem fremden Ordner gefunden und neben die EXE kopiert. Das Linux-Paket selbst ist nicht gebaut
 (die Vorlage läuft unter Linux in der Testreihe).
+
+**Nachgezogen beim Release 0.9.0:** Die IDE fragte `-plugin-list` ohne Quelldatei ab und kannte
+deshalb nur die Plugins von BLTZNXT, nicht die in `plugins/` neben dem Programm (der empfohlene
+Ort, auch der der Vorlage). Jetzt holt sie die Liste zum Ordner der aktiven Datei, neu beim
+Wechsel des Ordners und beim Speichern; Befehle, die `+k` nicht kennt, ergänzt `mergePlugins` in
+derselben Form. Geprüft mit Unit-Test und gegen den echten Compiler (Vorlage: 5 Befehle, 2
+Konstanten mit Quelle, keine ohne); in der laufenden IDE nicht angesehen.
 
 **Nicht geprüft und bleibt offen:** ein mit MSVC gebautes Plugin (kein MSVC auf dem Rechner),
 macOS, Linux mit echtem Steam-Client. Kein `bltz.entity`/`bltz.mesh` (später als neuer Teil).
@@ -474,8 +524,8 @@ Vorschlag (Frage 1), so nah wie möglich an Blitz3D, wo Userlibs einfach da ware
   `plugins/` im Projekt- bzw. Programmordner (geht vor).
 - Ein Ordner enthält die Bibliothek je Plattform (`<name>.dll`, `<name>.so`, `<name>.dylib`, ohne `lib`-Vorsilbe), die Zusatzdateien
   aus `ship_files`, eine Lizenzdatei, optional Hilfe und Beispiele.
-- Der Compiler beschreibt beim Start alle gefundenen Plugins (`BLTZ_DESCRIBE`) und kennt damit
-  ihre Befehle. **Ins Programm kommt nur, was es benutzt**: ruft ein Programm keinen `Steam…`-Befehl
+- Der Compiler liest beim Start die Beschreibungsdateien aller gefundenen Plugins (seit PL8;
+  vorher lud er sie mit `BLTZ_DESCRIBE`) und kennt damit ihre Befehle. **Ins Programm kommt nur, was es benutzt**: ruft ein Programm keinen `Steam…`-Befehl
   auf, hängt seine EXE nicht von Steam ab.
 - Beim Bauen (`-o`) kopiert `blitzcc` die benutzten Plugins samt `ship_files` neben die EXE.
 - Fehlt ein Plugin beim Start der EXE, meldet das Programm, **welches** fehlt und wo es gesucht
@@ -556,6 +606,8 @@ In `tests/plugins/`, Teil der Testreihe unter Windows und Linux:
 | Plugin mit Vorschau-ABI 0 (PL7) | abgelehnt mit beiden Versionen und „must be rebuilt“ |
 | `bltz.window` mit Display (PL7) | mit Fenster System, Fenster und Display; ohne Fenster nichts davon |
 | `frame`-Hook | wird in `Flip`, `Delay`, `WaitKey` aufgerufen |
+| Kein Plugin-Code beim Übersetzen (PL8) | `bltzmarker` wird bei Übersetzen, `+k`, `-k`, `-plugin-list` nicht geladen |
+| Beschreibungsdatei (PL8) | fehlt, veraltet, verfälscht, kaputt: Plugin übergangen mit Warnung; Lüge fällt beim Start auf |
 
 ## Arbeitspakete
 
@@ -569,6 +621,7 @@ In `tests/plugins/`, Teil der Testreihe unter Windows und Linux:
 | PL5 | Steam-Versuch gegen App-ID 480 | Init, Rückrufe, Overlay, Errungenschaft laufen; Änderungsliste an der ABI |
 | PL6 | Änderungen aus PL5 einarbeiten, `-plugin-check`, Vorlage, `PLUGIN_AUTHORS.md` | Autor kann ohne BLTZNXT-Quelltext ein Plugin bauen |
 | PL7 | ABI 1 einfrieren, Release | Regeln gelten, Doku öffentlich |
+| PL8 | Beschreibungsdatei statt Laden beim Übersetzen (Sicherheit, vor dem Release) | Compiler und IDE führen keinen Plugin-Code aus |
 
 ## Fragenkatalog
 

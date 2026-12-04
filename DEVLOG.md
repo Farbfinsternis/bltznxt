@@ -1,5 +1,57 @@
 # BlitzNext Developer Log
 
+## 2026-12-04 — v0.9.0: PLUGINS
+
+Plugins add commands and constants to the language. They take the place of Blitz3D's userlibs
+(`.decls`), which BlitzNext does not support: 32-bit, `_stdcall`, raw pointers and no checks.
+A plugin is a 64-bit library for Windows or Linux with a plain C interface, so C, C++, Rust,
+Zig, FreePascal and others can build one, closed-source too. The concept is in
+[PLUGINS.md](PLUGINS.md), the guide for authors in [PLUGIN_AUTHORS.md](PLUGIN_AUTHORS.md).
+
+- **Like built-in commands.** A program calls `SteamInit(480)` or reads `SteamEventOverlay`
+  without declaring anything. The compiler checks the number and types of the arguments and
+  fills in defaults; the IDE colours and completes plugin commands and shows their help text.
+  A program that declares a constant's name itself keeps its own.
+- **Checked at the boundary.** Every command has the same C signature; the host converts the
+  arguments before the call. Plugins get handles for their own objects from the host, and a
+  wrong, freed or foreign handle becomes a runtime error ("SteamLobby does not exist") instead
+  of a crash. Banks come with their size. Strings are UTF-8 at the boundary and Windows-1252 in
+  the program, converted both ways.
+- **Found and shipped automatically.** `plugins/<name>/` next to the source or in BLTZNXT's
+  `plugins/` folder. A program depends only on the plugins whose commands it uses; `blitzcc -o`
+  copies them and the files they need next to the executable. A missing plugin, a missing
+  command or a plugin for a newer interface is a clear message at start, never a crash.
+- **Stable.** Plugin ABI 1 is frozen: a plugin built against it keeps working with every later
+  version, without being rebuilt. Every struct starts with its size and only grows at the end;
+  host services come as versioned interfaces (`bltz.core`, `bltz.bank`, `bltz.handle`,
+  `bltz.window`).
+- **Hooks** for services: `load`, `frame` (in every `Flip` and while the program waits) and
+  `unload` (also after `End` and a runtime error).
+- **No plugin code while you work.** The compiler and the IDE never load a plugin library. They
+  read its description file `<name>.bltzplug` (JSON), which holds the SHA-256 of the library it
+  was written for; a missing, outdated or invalid file means the plugin is skipped with a
+  warning. Plugin code runs only when a program that uses the plugin starts, and the program
+  compares the commands it was compiled with against the library's own description. Before
+  this, opening a source file in the IDE would have loaded the plugins next to it.
+- **For authors:** a template in `sdk/plugin_template` with build scripts for the bundled MinGW
+  and for Linux, and `blitzcc -plugin-check`, which loads a plugin, names what is wrong,
+  including a missing library it depends on (`-static`, `ship_files`, rpath), and with
+  `--write` writes the description file. `blitzcc -plugin-list` gives all plugins as JSON.
+- **Tested against a real service:** a Steam plugin against Valve's test app 480 started Steam,
+  received its callbacks every frame, opened the overlay in a BLTZNXT window, unlocked an
+  achievement and locked it again (`samples/steam/`; the Steamworks SDK is not included).
+
+New plugin test series (`tests/plugins/`, Windows and Linux) with a test plugin in plain C:
+every type, defaults, umlauts, banks, handles, hooks, errors from the plugin, broken plugins,
+name clashes, older and newer interfaces, shipping, dependencies, the template and the
+description file (a test plugin that leaves a mark when it is loaded proves that compiling,
+`+k` and `-plugin-list` run no plugin code).
+
+Also in this release: started from the BLTZNXT IDE, a graphics program that asks with `Input$`
+before `Graphics` (the BirdDemo of the AGore samples) attached to the IDE's invisible console
+and never showed a window. It now opens a console of its own (BUG-242). And the fix for issue #1
+below (`AddMesh`, loading a folder).
+
 ## 2026-12-02 — AddMesh keeps the brushes; loading a folder returns 0 (issue #1)
 
 Reported on GitHub with *SCP - Containment Breach* (`RMesh_Model_Viewer.bb`): the room meshes

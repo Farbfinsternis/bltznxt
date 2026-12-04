@@ -65,9 +65,22 @@ export default {
 		/** klein -> Schreibweise; leer, solange kein Compiler geantwortet hat */
 		let caseMap = new Map();
 
+		// Plugins neben der Quelldatei gelten für dieses Programm (PLUGINS.md):
+		// die Liste hängt am Ordner der aktiven Datei und wird neu geholt, wenn
+		// er wechselt oder dort gespeichert wird (ein neu gebautes Plugin).
+		const activeSource = () => {
+			const d = ctx.documents.active;
+			return d && d.kind === 'file' && d.uri && /\.bb$/i.test(d.uri) ? d.uri : '';
+		};
+		let sourceDir = null;
+		let seq = 0;
 		const refresh = async () => {
+			const source = activeSource();
+			sourceDir = dirOf(source);
+			const mine = ++seq;
 			try {
-				const symbols = await ctx.services.get('toolchain').symbols();
+				const symbols = await ctx.services.get('toolchain').symbols(source);
+				if (mine !== seq) return; // eine neuere Anfrage ist unterwegs
 				const constants = symbols.constants || [];
 				const count = setCommands(symbols.commands, constants);
 				caseMap = buildCaseMap([...symbols.keywords, ...symbols.commands.map((c) => c.name), ...constants.map((k) => k.name)]);
@@ -80,6 +93,11 @@ export default {
 		// Nicht abwarten: die Aktivierung soll nicht am Compiler hängen.
 		refresh();
 		ctx.subscriptions.add(ctx.events.on('toolchain:changed', refresh));
+		const refreshIfMoved = () => {
+			if (dirOf(activeSource()) !== sourceDir) refresh();
+		};
+		for (const name of ['activated', 'opened', 'renamed']) ctx.subscriptions.add(ctx.documents.on(name, refreshIfMoved));
+		ctx.subscriptions.add(ctx.documents.on('saved', refresh));
 
 		// Include-Dateien für IntelliSense lesen, auch wenn sie nicht offen sind
 		// (offene kennt der Editor ohnehin). Neu gelesen beim Öffnen, Speichern und

@@ -91,10 +91,14 @@ export default {
 				if (!platform.hasBackend) return [];
 				return platform.invoke('toolchain', 'listCommands', options());
 			},
-			/** Befehle und Schlüsselwörter (mit ihrer Schreibweise) aus `blitzcc +k`. */
-			async symbols() {
+			/**
+			 * Befehle und Schlüsselwörter (mit ihrer Schreibweise) aus `blitzcc +k`,
+			 * dazu die Plugins; mit `source` auch die neben dieser Quelldatei.
+			 * @param {string} [source]
+			 */
+			async symbols(source) {
 				if (!platform.hasBackend) return { commands: [], keywords: [] };
-				return platform.invoke('toolchain', 'listSymbols', options());
+				return platform.invoke('toolchain', 'listSymbols', { ...options(), source: source || undefined });
 			},
 			async compile(file, opts = {}) {
 				return platform.invoke('toolchain', 'compile', file, { ...opts, ...options() });

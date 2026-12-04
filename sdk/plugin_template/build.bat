@@ -14,4 +14,6 @@ rem -static: the plugin needs no MinGW runtime DLL next to the program
   -I "%ROOT%\src\compiler" "%HERE%%NAME%.c" -o "%OUT%\%NAME%.dll"
 if errorlevel 1 exit /b 1
 
-"%ROOT%\bin\blitzcc.exe" -plugin-check "%OUT%"
+rem --write: also write myplugin.bltzplug, the description the compiler and the
+rem IDE read (they never load the plugin itself)
+"%ROOT%\bin\blitzcc.exe" -plugin-check --write "%OUT%"

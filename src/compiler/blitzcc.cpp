@@ -35,7 +35,7 @@ namespace fs = std::filesystem;
 // ---- Version ---------------------------------------------------------------
 // Single source of truth for -h and -v output (Buglist BUG-02 / REFACTOR R12).
 
-static constexpr const char *kVersion = "0.8.0";
+static constexpr const char *kVersion = "0.9.0";
 
 // ---- Config ----------------------------------------------------------------
 
@@ -1297,7 +1297,10 @@ static void showHelp() {
       << "  -copyright <text>  Copyright (Windows version information)\n"
       << "  -k          List all known built-in command names\n"
       << "  +k          List keywords and commands with signatures (Blitz3D format)\n"
-      << "  -plugin-check <dir>  Check a plugin folder or library and its dependencies\n"
+      << "  -plugin-check [--write] <dir>\n"
+      << "              Check a plugin folder or library and its dependencies; this runs\n"
+      << "              the plugin's code. --write then writes <name>.bltzplug, the only\n"
+      << "              part of a plugin that compiling, +k and -plugin-list read\n"
       << "  -plugin-list [file]  List the plugins found (for file.bb: also its own) as JSON\n"
       << "\nEnvironment:\n"
       << "  BLITZPATH   Installation root fallback for toolchain lookup\n"
@@ -1321,7 +1324,9 @@ int main(int argc, char **argv) {
     else if (arg == "-k")                { listCommands(); return 0; }
     else if (arg == "+k")                { listCommandsBlitz(); return 0; }
     else if (arg == "-plugin-check") {
-      if (i + 1 >= argc) { std::cerr << "usage: blitzcc -plugin-check <plugin folder or library>\n"; return 2; }
+      const bool write = i + 1 < argc && std::string(argv[i + 1]) == "--write";
+      if (write) ++i;
+      if (i + 1 >= argc) { std::cerr << "usage: blitzcc -plugin-check [--write] <plugin folder or library>\n"; return 2; }
       const std::string target = ansiPath(argv[++i]).u8string();
       // Schluesselwort: der Lexer entscheidet, wie beim Uebersetzen
       auto isKeyword = [](const std::string &name) {
@@ -1335,7 +1340,7 @@ int main(int argc, char **argv) {
         for (const auto &c : kCommands) if (bltzplug::istarts(c.name, prefix)) ++n;
         return n;
       };
-      return bltzcheck::check(target, isKeyword, builtinsWithPrefix);
+      return bltzcheck::check(target, isKeyword, builtinsWithPrefix, write);
     }
     else if (arg == "-plugin-list") {
       // Ohne Quelldatei nur die Plugins von BLTZNXT, wie -k und +k

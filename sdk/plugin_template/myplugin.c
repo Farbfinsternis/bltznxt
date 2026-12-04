@@ -115,8 +115,8 @@ static const bltz_plugin plugin = {
   constants,
 };
 
-/* The only export. Describe yourself, start nothing here: the compiler and the
-   IDE call it too (host->mode == BLTZ_DESCRIBE). */
+/* The only export. Describe yourself, start nothing here: blitzcc -plugin-check
+   calls it too (host->mode == BLTZ_DESCRIBE). */
 BLTZ_PLUGIN_ENTRY {
   core   = (const bltz_core_v1 *)host->get_interface(BLTZ_CORE, 1);
   handle = (const bltz_handle_v1 *)host->get_interface(BLTZ_HANDLE, 1);

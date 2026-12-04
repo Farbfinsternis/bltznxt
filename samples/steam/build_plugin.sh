@@ -49,3 +49,9 @@ case "$(uname -s)" in
 esac
 
 echo "built: $(ls "$out")"
+
+# The description the compiler and the IDE read (bltzsteam.bltzplug); this
+# loads the plugin once, which needs steam_api next to it - copied above
+blitzcc="$root/bin/blitzcc"
+[ -x "$blitzcc.exe" ] && blitzcc="$blitzcc.exe"
+"$blitzcc" -plugin-check --write "$out"

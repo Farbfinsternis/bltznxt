@@ -43,3 +43,32 @@ test('Kaputtes JSON (älterer Compiler) lässt die Symbole, wie sie sind', () =>
 	assert.strictEqual(s.constants, undefined);
 	assert.strictEqual(s.commands.length, 3);
 });
+
+test('Befehle eines Plugins neben der Quelldatei kommen dazu, wie +k sie zeigen würde (PL7)', () => {
+	const local = JSON.stringify({
+		plugins: [{
+			name: 'myplugin', version: '1.0.0', prefix: 'MyPlug', abi: 1, dir: 'y',
+			commands: [
+				{ name: 'MyPlugAdd', ret: '%', params: 'a%,b%', help: 'Adds two numbers', conflict: '' },
+				{ name: 'MyPlugGreet', ret: '$', params: 'name$?', help: 'Returns a greeting', conflict: '' },
+				{ name: 'MyPlugFree', ret: '', params: 'counter%', help: '', conflict: '' },
+				{ name: 'MyPlugMix', ret: '#', params: 'a#,b%?,c$?', help: '', conflict: '' }
+			],
+			constants: []
+		}],
+		warnings: []
+	});
+	const s = mergePlugins(parseSymbols(plusK), local);
+	// dieselbe Form, die parseSymbols aus der +k-Zeile gemacht hätte
+	const same = (name, line) => {
+		const fromK = parseSymbols(line + '\n').commands[0];
+		const got = s.commands.find((c) => c.name === name);
+		for (const f of ['name', 'signature', 'params', 'call', 'ret']) assert.deepStrictEqual(got[f], fromK[f], `${name}.${f}`);
+		assert.strictEqual(got.plugin, 'myplugin');
+	};
+	same('MyPlugAdd', 'MyPlugAdd ( a,b )');
+	same('MyPlugGreet', 'MyPlugGreet$ ( [name$] )');
+	same('MyPlugFree', 'MyPlugFree counter');
+	same('MyPlugMix', 'MyPlugMix# ( a#[,b][,c$] )');
+	assert.strictEqual(s.commands.find((c) => c.name === 'MyPlugAdd').help, 'Adds two numbers');
+});

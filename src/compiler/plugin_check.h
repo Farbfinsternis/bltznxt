@@ -10,9 +10,18 @@
 //       aber nicht in ship_files steht (dann fehlt sie neben dem Programm).
 //       Beim Steam-Versuch hing ein Plugin an libwinpthread-1.dll, und das
 //       System sagte nur "Das angegebene Modul wurde nicht gefunden".
+//       Sagt auch, ob die Beschreibungsdatei <name>.bltzplug zur Bibliothek
+//       passt (PL8).
+//   blitzcc -plugin-check --write <ordner|bibliothek>
+//       dasselbe, und schreibt danach <name>.bltzplug neu. Nur so entsteht
+//       sie; Uebersetzen, +k und -plugin-list lesen nur sie.
 //   blitzcc -plugin-list [quelle.bb]
 //       alle gefundenen Plugins als JSON, fuer die IDE (Kurzhilfe,
 //       Konstanten).
+//
+// -plugin-check ist die einzige Stelle in blitzcc, die Plugin-Code ausfuehrt
+// (den Einstieg bltz_plugin_entry im Modus BLTZ_DESCRIBE). Der Autor ruft es
+// fuer sein eigenes Plugin auf.
 //
 // Die Abhaengigkeiten liest blitzcc selbst aus der Datei (PE-Importtabelle
 // bzw. DT_NEEDED im ELF), ohne sie zu laden: so laesst sich auch eine
@@ -31,6 +40,61 @@
 #include <optional>
 #include <set>
 #include <sstream>
+
+// Die Host-Tabelle fuer BLTZ_DESCRIBE. Ein Plugin fragt beim Einstieg nach
+// seinen Teilen und darf sich ablehnen, wenn einer fehlt; deshalb gibt es sie
+// auch hier - nur tun die Funktionen nichts, denn im Beschreibungsmodus darf
+// ein Plugin keine Befehle ausfuehren.
+namespace bltzdescribe {
+inline int32_t argInt(bltz_call *, int32_t) { return 0; }
+inline float argFloat(bltz_call *, int32_t) { return 0.0f; }
+inline const char *argString(bltz_call *, int32_t, int32_t *len) { if (len) *len = 0; return ""; }
+inline void returnInt(bltz_call *, int32_t) {}
+inline void returnFloat(bltz_call *, float) {}
+inline void returnString(bltz_call *, const char *, int32_t) {}
+inline void error(bltz_call *, const char *) {}
+inline void log(const char *) {}
+inline const char *version() { return "describe"; }
+inline const char *platform() {
+#if defined(_WIN32)
+  return "windows";
+#elif defined(__APPLE__)
+  return "macos";
+#else
+  return "linux";
+#endif
+}
+inline const bltz_core_v1 kCore = {
+  sizeof(bltz_core_v1), argInt, argFloat, argString, returnInt, returnFloat, returnString,
+  error, log, version, platform,
+};
+inline uint8_t *bankAccess(bltz_call *, int32_t, int32_t *size) { if (size) *size = 0; return nullptr; }
+inline int32_t bankCreate(bltz_call *, int32_t) { return 0; }
+inline const bltz_bank_v1 kBank = {sizeof(bltz_bank_v1), bankAccess, bankCreate};
+inline int32_t handleCreate(bltz_call *, const char *, void *) { return 0; }
+inline void *handleGet(bltz_call *, const char *, int32_t) { return nullptr; }
+inline void *handleFind(const char *, int32_t) { return nullptr; }
+inline const bltz_handle_v1 kHandle = {sizeof(bltz_handle_v1), handleCreate, handleGet, handleGet,
+                                       handleFind};
+inline void *windowNative(const char **system, void **display) {
+  if (system) *system = "";
+  if (display) *display = nullptr;
+  return nullptr;
+}
+inline const bltz_window_v1 kWindow = {sizeof(bltz_window_v1), windowNative};
+
+// Dieselben Teile wie im laufenden Programm (bb_plugin.h), damit ein Plugin
+// sich beim Beschreiben nicht anders entscheidet als beim Laufen
+inline const void *getInterface(const char *name, uint32_t version) {
+  if (!name || version != 1) return nullptr;
+  if (std::strcmp(name, BLTZ_CORE) == 0) return &kCore;
+  if (std::strcmp(name, BLTZ_BANK) == 0) return &kBank;
+  if (std::strcmp(name, BLTZ_HANDLE) == 0) return &kHandle;
+  if (std::strcmp(name, BLTZ_WINDOW) == 0) return &kWindow;
+  return nullptr;
+}
+inline const bltz_host kHost = {sizeof(bltz_host), BLTZ_PLUGIN_ABI, BLTZ_DESCRIBE, getInterface};
+} // namespace bltzdescribe
 
 namespace bltzcheck {
 
@@ -96,9 +160,12 @@ inline std::string constValue(const bltzplug::Constant &k) {
   return std::to_string(k.ival);
 }
 
-// blitzcc -plugin-check <ordner|bibliothek>; Rueckgabe 0 ohne Fehler
+// blitzcc -plugin-check [--write] <ordner|bibliothek>; Rueckgabe 0 ohne Fehler.
+// Mit `write` wird danach <name>.bltzplug geschrieben, sobald die
+// Beschreibung geladen werden konnte.
 inline int check(const std::string &arg, const std::function<bool(const std::string &)> &isKeyword,
-                 const std::function<size_t(const std::string &)> &builtinsWithPrefix) {
+                 const std::function<size_t(const std::string &)> &builtinsWithPrefix,
+                 bool write = false) {
   std::error_code ec;
   fs::path p = fs::u8path(arg);
   fs::path dir, file;
@@ -166,6 +233,24 @@ inline int check(const std::string &arg, const std::function<bool(const std::str
   }
   std::set<std::string> seen;
   checkDependencies(file, dir, info.shipFiles, seen, r, loaded);
+
+  // Die Beschreibungsdatei: nur sie liest blitzcc beim Uebersetzen (PL8)
+  if (loaded) {
+    const std::string mf = bltzplug::manifestFile(dir, name).filename().u8string();
+    const std::string again = "blitzcc -plugin-check --write " + dir.u8string();
+    if (write) {
+      std::string note, werr;
+      if (bltzplug::writeManifest(dir, name, info, note, werr)) r.line("wrote " + mf);
+      else r.error(werr);
+      if (!note.empty()) r.warning(note);
+    } else {
+      switch (bltzplug::manifestState(dir, name, info)) {
+        case 0: r.line(mf + " is up to date"); break;
+        case 1: r.warning("no " + mf + ": blitzcc ignores the plugin until you run " + again); break;
+        default: r.warning(mf + " is out of date: run " + again); break;
+      }
+    }
+  }
 
   std::cout << (r.errors ? std::to_string(r.errors) + " error(s)" : std::string("OK"));
   if (r.warnings) std::cout << ", " << r.warnings << " warning(s)";

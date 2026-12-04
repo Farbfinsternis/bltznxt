@@ -33,4 +33,6 @@ case "$(uname -s)" in
     ;;
 esac
 
-if [ -x "$blitzcc" ]; then "$blitzcc" -plugin-check "$out"; else echo "built: $(ls "$out")"; fi
+# --write: also write myplugin.bltzplug, the description the compiler and the
+# IDE read (they never load the plugin itself)
+if [ -x "$blitzcc" ]; then "$blitzcc" -plugin-check --write "$out"; else echo "built: $(ls "$out")"; fi

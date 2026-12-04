@@ -230,9 +230,9 @@ function parseSymbols(stdout) {
  * damit den Cache-Schlüssel.
  * @param {string} compilerDir
  */
-function pluginStamp(compilerDir) {
+function pluginStamp(compilerDir, dirs = [path.join(compilerDir, 'plugins'), path.join(compilerDir, '..', 'plugins')]) {
 	const parts = [];
-	for (const dir of [path.join(compilerDir, 'plugins'), path.join(compilerDir, '..', 'plugins')]) {
+	for (const dir of dirs) {
 		let entries;
 		try {
 			entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -241,7 +241,8 @@ function pluginStamp(compilerDir) {
 		}
 		for (const e of entries) {
 			if (!e.isDirectory()) continue;
-			for (const ext of ['.dll', '.so', '.dylib']) {
+			// Der Compiler liest die Beschreibungsdatei (PL8); sie zählt mit
+			for (const ext of ['.bltzplug', '.dll', '.so', '.dylib']) {
 				try {
 					parts.push(e.name + ext + '@' + fs.statSync(path.join(dir, e.name, e.name + ext)).mtimeMs);
 				} catch {
@@ -254,8 +255,21 @@ function pluginStamp(compilerDir) {
 	return parts.sort().join(',');
 }
 
-/** @returns {Promise<{ commands: Array<object>, keywords: string[] }>} */
-async function listSymbols({ compilerPath } = {}) {
+/** Plugin-Teil je Quellordner: { key, symbols } (PLUGINS.md, PL7) */
+let pluginCache = null;
+
+/**
+ * Befehle, Schlüsselwörter und Plugin-Konstanten für die Vervollständigung.
+ *
+ * `+k` nennt die eingebauten Befehle und die Plugins von BLTZNXT. Ein
+ * Programm sieht dazu die Plugins in `plugins/` neben seiner Quelldatei; die
+ * liefert `-plugin-list <source>`. Mit `source` (Pfad der aktiven Datei)
+ * kommen sie hinzu; ohne nur die von BLTZNXT.
+ *
+ * @param {{ compilerPath?: string, source?: string }} opts
+ * @returns {Promise<{ commands: Array<object>, keywords: string[], constants?: Array<object> }>}
+ */
+async function listSymbols({ compilerPath, source } = {}) {
 	const found = resolveCompiler(compilerPath);
 	if (!found.available) return { commands: [], keywords: [] };
 
@@ -266,23 +280,47 @@ async function listSymbols({ compilerPath } = {}) {
 		/* ohne mtime cachen wir nur über den Pfad */
 	}
 	key += ':' + pluginStamp(path.dirname(found.path));
-	if (commandCache && commandCache.key === key) return commandCache.symbols;
+	if (!commandCache || commandCache.key !== key) {
+		const res = await runCompiler(found.path, ['+k'], path.dirname(found.path));
+		if (res.exitCode !== 0) return { commands: [], keywords: [] };
+		commandCache = { key, symbols: parseSymbols(res.stdout) };
+		pluginCache = null;
+	}
 
-	const res = await runCompiler(found.path, ['+k'], path.dirname(found.path));
-	if (res.exitCode !== 0) return { commands: [], keywords: [] };
+	const srcDir = source ? path.dirname(source) : '';
+	const pkey = key + '|' + srcDir + ':' + (srcDir ? pluginStamp(srcDir, [path.join(srcDir, 'plugins')]) : '');
+	if (pluginCache && pluginCache.key === pkey) return pluginCache.symbols;
 
-	const symbols = parseSymbols(res.stdout);
 	// Kurzhilfe und Konstanten der Plugins (PLUGINS.md, PL6). Ein älterer
 	// Compiler kennt -plugin-list nicht; dann bleibt es bei +k.
-	const plugins = await runCompiler(found.path, ['-plugin-list'], path.dirname(found.path));
+	const symbols = structuredClone(commandCache.symbols);
+	const plugins = await runCompiler(found.path, source ? ['-plugin-list', source] : ['-plugin-list'], path.dirname(found.path));
 	if (plugins.exitCode === 0) mergePlugins(symbols, plugins.stdout);
-	commandCache = { key, symbols };
+	pluginCache = { key: pkey, symbols };
 	return symbols;
+}
+
+/** "a%,b#?,c$?" (Parameter einer Plugin-Liste) -> "a,[b#][,c$]" wie `+k` */
+function pluginSignature(params) {
+	let out = '';
+	let first = true;
+	for (let tok of String(params || '').split(',')) {
+		if (!tok) continue;
+		const optional = tok.endsWith('?');
+		if (optional) tok = tok.slice(0, -1);
+		if (tok.endsWith('%')) tok = tok.slice(0, -1);
+		const sep = first ? '' : ',';
+		out += optional ? `[${sep}${tok}]` : sep + tok;
+		first = false;
+	}
+	return out;
 }
 
 /**
  * Ergänzt die Symbole aus `+k` um das, was `blitzcc -plugin-list` über die
  * Plugins sagt: je Befehl die Kurzhilfe und das Plugin, dazu die Konstanten.
+ * Befehle, die `+k` nicht kennt (Plugins neben der Quelldatei), kommen dazu;
+ * einer mit Zusammenstoß nicht, wie bei `+k`.
  * @param {{ commands: Array<object>, keywords: string[], constants?: Array<object> }} symbols
  * @param {string} stdout  JSON von -plugin-list
  */
@@ -297,8 +335,15 @@ function mergePlugins(symbols, stdout) {
 	const constants = [];
 	for (const p of Array.isArray(data.plugins) ? data.plugins : []) {
 		for (const c of p.commands || []) {
-			const cmd = byName.get(String(c.name).toLowerCase());
-			if (!cmd) continue; // Zusammenstoß: +k nennt ihn nicht
+			let cmd = byName.get(String(c.name).toLowerCase());
+			if (!cmd) {
+				if (c.conflict) continue; // Zusammenstoß: auch +k nennt ihn nicht
+				const signature = pluginSignature(c.params);
+				const ret = c.ret === '#' || c.ret === '$' ? c.ret : '';
+				cmd = { name: c.name, signature, params: blitzParams(signature), call: Boolean(c.ret), ret };
+				symbols.commands.push(cmd);
+				byName.set(c.name.toLowerCase(), cmd);
+			}
 			cmd.plugin = p.name;
 			if (c.help) cmd.help = c.help;
 		}

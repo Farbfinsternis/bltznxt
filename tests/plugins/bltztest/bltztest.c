@@ -16,6 +16,9 @@
  *   OLD_LAYOUT         a description that ends before the constants (a
  *                      shorter struct, rule 3; PL6)
  *   NEEDS_DEP          depends on the library bltzdep (dependency checks, PL6)
+ *   MARKER             appends a line to the file named by BLTZ_MARKER as
+ *                      soon as the library is loaded: proves that compiling,
+ *                      +k and -plugin-list run no plugin code (PL8)
  */
 
 #include "bltznxt_plugin.h"
@@ -27,6 +30,15 @@
 
 #ifndef PLUGIN_NAME
 #define PLUGIN_NAME "bltztest"
+#endif
+
+#ifdef MARKER
+/* Runs when the library is loaded, before any entry point */
+__attribute__((constructor)) static void marker_loaded(void) {
+  const char *path = getenv("BLTZ_MARKER");
+  FILE *f = path ? fopen(path, "a") : NULL;
+  if (f) { fputs("loaded\n", f); fclose(f); }
+}
 #endif
 
 static const bltz_host    *g_host;

@@ -1,1 +1,1 @@
-warning: plugin "bltzbadprefix" ignored: command "OtherName" does not start with the prefix "TestPlug"
+warning: plugin "bltzbadprefix" ignored: no bltzbadprefix.bltzplug - the plugin's author creates it with: blitzcc -plugin-check --write <DIR>/plugins/bltzbadprefix

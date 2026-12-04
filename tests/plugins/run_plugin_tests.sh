@@ -53,6 +53,7 @@ if ! build_plugin bltztest \
    || ! build_plugin bltzclash -DBUILTIN_CLASH -Wno-unused-function \
    || ! build_plugin bltzbadconst -DBAD_CONST_PREFIX \
    || ! build_plugin bltzold -DOLD_LAYOUT \
+   || ! build_plugin bltzmarker -DMARKER \
    || ! EXTRA="$OUT/bltzdep$LIB $RPATH" build_plugin bltzneedsdep -DNEEDS_DEP \
    || ! EXTRA="$OUT/bltzdep$LIB" build_plugin bltznorpath -DNEEDS_DEP \
    || ! g++ -std=c++17 -I src/compiler $HFLAGS "$SRC/harness.cpp" -o "$OUT/harness$EXE"; then
@@ -115,6 +116,13 @@ plugin_into() {   # plugin_into <ordner> <plugin> [ohne-zusatzdatei]
     mkdir -p "$1/plugins/$2" && cp "$OUT/$2$LIB" "$1/plugins/$2/$2$LIB"
     # bltztest nennt bltztest.txt in ship_files (PL4)
     [ -z "$3" ] && cp "$SRC/bltztest/bltztest.txt" "$1/plugins/$2/"
+    write_manifest "$1/plugins/$2"
+}
+
+# Die Beschreibungsdatei <name>.bltzplug, wie der Autor sie schreibt (PL8).
+# Ohne sie uebergeht blitzcc das Plugin; ein kaputtes Plugin bekommt keine.
+write_manifest() {
+    "$BLITZCC" -plugin-check --write "$1" > /dev/null
     return 0
 }
 
@@ -181,7 +189,9 @@ else
 
     # Hook `frame` und bltz.window (PL4). plug_window oeffnet ein kleines Fenster.
     compile_run plug_frames "$D" plug_frames.bb
-    compile_run plug_window "$D" plug_window.bb
+    # offscreen (Linux ohne Bildschirm) hat kein Fenster des Systems
+    if [ "$SDL_VIDEO_DRIVER" = offscreen ]; then echo "SKIP: plugins/plug_window (offscreen)"; ((SKIP++))
+    else compile_run plug_window "$D" plug_window.bb; fi
 
     # -o in einen anderen Ordner; das Programm laeuft von woanders gestartet
     mkdir -p "$OUT/bb_out/sub"
@@ -230,7 +240,7 @@ else
     # Beschreibung der ersten Vorschau: laedt, hat keine Konstanten
     O="$OUT/bb_old"; mkdir -p "$O"
     mkdir -p "$O/plugins/bltzold" && cp "$OUT/bltzold$LIB" "$O/plugins/bltzold/" \
-        && cp "$SRC/bltztest/bltztest.txt" "$O/plugins/bltzold/"
+        && cp "$SRC/bltztest/bltztest.txt" "$O/plugins/bltzold/" && write_manifest "$O/plugins/bltzold"
     compile_run plug_old "$O" plug_old.bb
 
     # has_text <fall> <datei> <text>...: alle Texte muessen in der Datei stehen
@@ -248,15 +258,18 @@ else
     "$BLITZCC" -plugin-check "$K/plugins/bltztest" > "$OUT/check_ok.txt"; rc=$?
     echo "exit $rc" >> "$OUT/check_ok.txt"
     has_text check_ok "$OUT/check_ok.txt" "prefix TestPlug" "TestPlugAnswer% = 42" \
-        "TestPlugHalf# = 0.5" "hooks: load frame unload" "ships bltztest.txt" "exit 0"
+        "TestPlugHalf# = 0.5" "hooks: load frame unload" "ships bltztest.txt" \
+        "bltztest.bltzplug is up to date" "exit 0"
     # Abhaengigkeit fehlt: Name genannt, Rueckgabe 1
     P="$OUT/bb_dep"; mkdir -p "$P/plugins/bltzneedsdep"
     cp "$OUT/bltzneedsdep$LIB" "$SRC/bltztest/bltztest.txt" "$P/plugins/bltzneedsdep/"
     "$BLITZCC" -plugin-check "$P/plugins/bltzneedsdep" > "$OUT/check_missing.txt"; echo "exit $?" >> "$OUT/check_missing.txt"
     has_text check_missing_dep "$OUT/check_missing.txt" "bltzdep$LIB is missing" "exit 1"
-    # ... und beim Uebersetzen nennt die Warnung sie ebenfalls
+    # ... ohne ladbare Bibliothek gibt es keine Beschreibungsdatei, und beim
+    # Uebersetzen sagt die Warnung, wie sie entsteht
     compile_case plug_dep_warn "$P" plug_none.bb
-    has_text compile_names_missing_dep "$P/plug_dep_warn.cstderr" "plugin \"bltzneedsdep\" ignored" "bltzdep$LIB"
+    has_text compile_without_manifest "$P/plug_dep_warn.cstderr" "plugin \"bltzneedsdep\" ignored" \
+        "no bltzneedsdep.bltzplug" "blitzcc -plugin-check --write"
     # Abhaengigkeit im Ordner, aber nicht in ship_files
     cp "$OUT/bltzdep$LIB" "$P/plugins/bltzneedsdep/"
     "$BLITZCC" -plugin-check "$P/plugins/bltzneedsdep" > "$OUT/check_ship.txt"; echo "exit $?" >> "$OUT/check_ship.txt"
@@ -282,6 +295,64 @@ else
             && run_prog template "$T" || { echo "FAIL: plugins/template (compile)"; cat "$T/template.cstderr"; ((FAIL++)); }
     else
         echo "FAIL: plugins/template (build)"; cat "$T/build.txt"; ((FAIL++))
+    fi
+
+    # ---- Beschreibungsdatei (PL8) ------------------------------------------
+    #
+    # Uebersetzen, +k und -plugin-list fuehren keinen Plugin-Code aus. bltzmarker
+    # schreibt beim Laden eine Zeile in die Datei aus BLTZ_MARKER.
+    Z="$OUT/bb_marker"; mkdir -p "$Z"
+    plugin_into "$Z" bltzmarker
+    zabs=$(cd "$Z" && pwd -W 2>/dev/null || pwd)
+    mark="$(cd "$OUT" && (pwd -W 2>/dev/null || pwd))/marker.txt"; rm -f "$mark"
+    cp "$SRC/bb/plug_basic.bb" "$Z/"
+    BLTZ_MARKER="$mark" "$BLITZCC" -q "$Z/plug_basic.bb" -o "$Z/plug_marker" 2> "$Z/c.err" > /dev/null
+    BLTZ_MARKER="$mark" BLITZPATH="$zabs" "$BLITZCC" +k > /dev/null
+    BLTZ_MARKER="$mark" BLITZPATH="$zabs" "$BLITZCC" -k > /dev/null
+    BLTZ_MARKER="$mark" "$BLITZCC" -plugin-list "$Z/plug_basic.bb" > "$Z/list.json"
+    if [ ! -e "$mark" ] && [ -f "$Z/plug_marker$EXE" ] && grep -qF '"name":"bltzmarker"' "$Z/list.json"; then
+        echo "PASS: plugins/compile_runs_no_plugin_code"; ((PASS++))
+    else
+        echo "FAIL: plugins/compile_runs_no_plugin_code"; cat "$Z/c.err"; [ -e "$mark" ] && echo "(marker written)"; ((FAIL++))
+    fi
+    # Gegenprobe: das Programm und -plugin-check laden es wirklich
+    (cd "$Z" && BLTZ_MARKER="$mark" "./plug_marker$EXE" > /dev/null 2>&1 < /dev/null)
+    BLTZ_MARKER="$mark" "$BLITZCC" -plugin-check "$Z/plugins/bltzmarker" > /dev/null
+    if [ "$(grep -c loaded "$mark" 2>/dev/null)" = 2 ]; then echo "PASS: plugins/program_runs_plugin_code"; ((PASS++))
+    else echo "FAIL: plugins/program_runs_plugin_code"; cat "$mark" 2>/dev/null; ((FAIL++)); fi
+
+    # Bibliothek neu gebaut, Beschreibungsdatei nicht: uebergangen
+    V="$OUT/bb_stale"; mkdir -p "$V"; plugin_into "$V" bltztest
+    printf 'x' >> "$V/plugins/bltztest/bltztest$LIB"
+    compile_case plug_stale "$V" plug_none.bb
+    has_text manifest_stale "$V/plug_stale.cstderr" "plugin \"bltztest\" ignored" \
+        "bltztest$LIB has changed since bltztest.bltzplug was written"
+    "$BLITZCC" -plugin-check "$V/plugins/bltztest" > "$OUT/check_stale.txt"
+    has_text check_manifest_stale "$OUT/check_stale.txt" "bltztest.bltzplug is out of date"
+    # Ohne Beschreibungsdatei
+    rm "$V/plugins/bltztest/bltztest.bltzplug"
+    compile_case plug_nomanifest "$V" plug_none.bb
+    has_text manifest_missing "$V/plug_nomanifest.cstderr" "no bltztest.bltzplug"
+    "$BLITZCC" -plugin-check "$V/plugins/bltztest" > "$OUT/check_nomanifest.txt"
+    has_text check_manifest_missing "$OUT/check_nomanifest.txt" "no bltztest.bltzplug: blitzcc ignores the plugin"
+    # Inhalt wird geprueft wie eine Beschreibung aus der Bibliothek
+    E="$OUT/bb_edited"; mkdir -p "$E"; plugin_into "$E" bltztest
+    sed -i 's/"name": "TestPlugAdd"/"name": "EvilAdd"/' "$E/plugins/bltztest/bltztest.bltzplug"
+    compile_case plug_edited "$E" plug_none.bb
+    has_text manifest_checked "$E/plug_edited.cstderr" \
+        "bltztest.bltzplug: command \"EvilAdd\" does not start with the prefix \"TestPlug\""
+    printf '{"bltzplug": 1, "name": ' > "$E/plugins/bltztest/bltztest.bltzplug"
+    compile_case plug_badjson "$E" plug_none.bb
+    has_text manifest_bad_json "$E/plug_badjson.cstderr" "bltztest.bltzplug is not a valid plugin description"
+    # Eine Beschreibungsdatei, die bei einer Signatur luegt, faellt beim Start auf
+    F="$OUT/bb_lie"; mkdir -p "$F"; plugin_into "$F" bltztest
+    sed -i 's/"params": "a%,b%"/"params": "a%,b%,c%"/' "$F/plugins/bltztest/bltztest.bltzplug"
+    printf 'Print TestPlugAdd(1, 2, 3)\n' > "$F/lie.bb"
+    if "$BLITZCC" -q "$F/lie.bb" -o "$F/lie" 2> "$F/c.err" > /dev/null; then
+        (cd "$F" && "./lie$EXE" > lie.out 2> lie.err < /dev/null)
+        has_text manifest_lie_at_start "$F/lie.err" "command TestPlugAdd has changed"
+    else
+        echo "FAIL: plugins/manifest_lie_at_start (compile)"; cat "$F/c.err"; ((FAIL++))
     fi
 
     # -plugin-list: JSON mit Kurzhilfe und Konstanten (fuer die IDE)

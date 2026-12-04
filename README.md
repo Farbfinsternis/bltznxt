@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="network-ide-update.jpg" alt="BLTZNXT Network & IDE Update" width="720">
+  <img src="plugins-update.jpg" alt="BLTZNXT Plugins" width="720">
 </p>
 
 # BlitzNext
 
 **BlitzNext** is the successor to Blitz3D: a modern compiler that turns Blitz3D (`.bb`) source files into native Windows and Linux programs via a C++17 transpilation pipeline, using g++ (bundled on Windows) and SDL3 for audio and graphics. It aims to do everything the original could — and to run the programs written for it, unchanged.
 
-> **Status: active development — v0.8.0, "The Network & IDE Update": multiplayer is back, without DirectPlay, and the BLTZNXT IDE grows past the original.** There are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
+> **Status: active development — v0.9.0, "PLUGINS": plugins add commands to the language, the way userlibs did in Blitz3D, now 64-bit, checked and stable, on Windows and Linux.** There are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
 > **[KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists everything that does not yet behave like Blitz3D** — please check it before reporting a bug.
 > See [roadmap.md](roadmap.md) and [ROADMAP3D.md](ROADMAP3D.md) for the milestones and [DEVLOG.md](DEVLOG.md) for the changelog.
 
@@ -173,6 +173,7 @@ bin/blitzcc hello.bb
 | **Runtime** | Maths, strings, files, banks, timers, keyboard, mouse, joystick and gamepad, audio including 3D sound, TCP and UDP |
 | **Multiplayer** | The 14 DirectPlay commands on BlitzNext's own UDP protocol over IPv4 and IPv6, LAN search, list server for internet games, NAT hole punching, host migration — see [NETWORKING.md](NETWORKING.md) |
 | **2D** | Drawing, text and fonts, images with masks, handles and transforms, pixel buffers, image overlap tests |
+| **Plugins** | Commands and constants from 64-bit libraries (Windows, Linux) with a frozen interface, checked arguments and handles, IDE completion; template and guide included — see [Plugins](#plugins) |
 | **3D** | Entities, cameras, lights, textures, brushes, meshes and surfaces, `.x`/`.3ds`/`.b3d`/MD2/glTF loading, animation, sprites, mirrors, collisions, picking and projection, terrain |
 
 Where something exists but does not yet behave like Blitz3D, it is listed in
@@ -211,8 +212,9 @@ blitzcc [options] <file.bb>
   -copyright <text>  Copyright (Windows version information)
   -k          List all known built-in command names
   +k          List keywords and commands with signatures, in Blitz3D's format
-  -plugin-check <dir>  Load a plugin like the compiler does, list its commands,
-                       constants and dependencies, report what is wrong
+  -plugin-check [--write] <dir>
+                       Load a plugin, list its commands, constants and dependencies,
+                       report what is wrong; --write writes its <name>.bltzplug
   -plugin-list [file]  All plugins found, as JSON (for the IDE)
 
 Environment:
@@ -286,6 +288,10 @@ completes them, with their help text.
   [bltznxt_plugin.h](src/compiler/bltznxt_plugin.h) and the template are under the zlib license.
 - **Stable:** plugin ABI 1 is frozen. A plugin built against it keeps working with every later
   BLTZNXT version, without being rebuilt.
+- **No plugin code while you work:** the compiler and the IDE never load a plugin. They read its
+  description file `<name>.bltzplug`, which holds the SHA-256 of the library it describes. Plugin
+  code runs only when a program that uses the plugin starts. A plugin is a program like any
+  other, so install plugins only from people you trust.
 
 The design and its rules are in [PLUGINS.md](PLUGINS.md) (German).
 

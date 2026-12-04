@@ -67,8 +67,10 @@ extern "C" {
 
 /* What the host is doing when it calls bltz_plugin_entry(). */
 enum {
-  /* The compiler or the IDE only wants the description. The plugin must not
-     start anything: no network, no files, no windows, no threads. */
+  /* blitzcc -plugin-check only wants the description (to check the plugin
+     and write <name>.bltzplug; the compiler and the IDE read only that file).
+     The plugin must not start anything: no network, no files, no windows,
+     no threads. */
   BLTZ_DESCRIBE = 1,
   /* A program is running. The plugin starts its work in hooks->load. */
   BLTZ_RUN = 2
@@ -162,8 +164,8 @@ typedef struct bltz_plugin {
 } bltz_plugin;
 
 /*
- * The only export. Called once with mode BLTZ_DESCRIBE by the compiler and
- * the IDE, once with BLTZ_RUN by a program. Keep `host`, it stays valid for
+ * The only export. Called once with mode BLTZ_DESCRIBE by blitzcc
+ * -plugin-check, once with BLTZ_RUN by a program. Keep `host`, it stays valid for
  * as long as the plugin is loaded. Return NULL to refuse loading.
  *
  *   BLTZ_PLUGIN_ENTRY { ...; return &my_plugin; }
@@ -202,7 +204,7 @@ typedef struct bltz_core_v1 {
   /* A line for the debug log (like DebugLog). Any time, also in hooks. */
   void (*log)(const char *utf8);
 
-  /* "0.8.0" and "windows" / "linux" / "macos" */
+  /* "0.9.0" and "windows" / "linux" / "macos" */
   const char *(*version)(void);
   const char *(*platform)(void);
 } bltz_core_v1;
