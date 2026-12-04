@@ -107,6 +107,21 @@ inline void bb_gl_use_() {
 inline bool bb_console_own_  = false;   // von uns geoeffnet, Graphics schliesst
 inline bool bb_console_done_ = false;   // schon geprueft
 
+// An die Konsole des Aufrufers haengen - aber nur, wenn man sie sehen kann.
+// Die BLTZNXT-IDE startet blitzcc mit windowsHide, also mit einer Konsole
+// ohne Fenster; ein Grafikprogramm erbt von blitzcc keine Handles, haengte
+// sich an diese unsichtbare Konsole, und Input$ lieferte sofort "" - die
+// Moduswahl in samples/AGore/start.bb drehte sich ohne Fenster im Kreis
+// (BUG-242, wie BUG-188). Eine Konsole ohne Fenster loesen wir wieder.
+inline bool bb_attach_parent_console_() {
+#ifdef _WIN32
+  if (!AttachConsole(ATTACH_PARENT_PROCESS)) return false;
+  if (GetConsoleWindow()) return true;
+  FreeConsole();
+#endif
+  return false;
+}
+
 // Print und Input$ arbeiten mit ANSI-Bytes wie die Literale im Quelltext;
 // eine Konsole steht unter deutschem Windows aber auf OEM (850) - "\xe4" kam
 // als anderes Zeichen an (BUG-203). Deshalb die Codepage der Konsole fuer die
@@ -135,7 +150,7 @@ inline void bb_console_ensure_() {
   const bool out = missing(STD_OUTPUT_HANDLE), err = missing(STD_ERROR_HANDLE),
              in  = missing(STD_INPUT_HANDLE);
   if (!out && !in) return;
-  if (!GetConsoleWindow() && !AttachConsole(ATTACH_PARENT_PROCESS)) {
+  if (!GetConsoleWindow() && !bb_attach_parent_console_()) {
     if (!AllocConsole()) return;
     bb_console_own_ = true;
     SetForegroundWindow(GetConsoleWindow());

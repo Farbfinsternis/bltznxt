@@ -130,7 +130,9 @@ inline void bbInit(int argc = 0, char** argv = nullptr) {
     return !h || h == INVALID_HANDLE_VALUE || GetFileType(h) == FILE_TYPE_UNKNOWN;
   };
   const bool out_missing = no_out(STD_OUTPUT_HANDLE), err_missing = no_out(STD_ERROR_HANDLE);
-  if ((out_missing || err_missing) && AttachConsole(ATTACH_PARENT_PROCESS)) {
+  // Eine Konsole ohne Fenster (blitzcc aus der BLTZNXT-IDE) nimmt
+  // bb_attach_parent_console_ nicht: dort sieht niemand den Text (BUG-242).
+  if ((out_missing || err_missing) && bb_attach_parent_console_()) {
     if (out_missing) freopen("CONOUT$", "w", stdout);
     if (err_missing) freopen("CONOUT$", "w", stderr);
   }
