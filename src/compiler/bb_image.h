@@ -16,9 +16,13 @@
 //
 // Provides PNG, JPG, BMP, TGA, GIF, PSD, HDR, PIC loading.
 // STB_IMAGE_IMPLEMENTATION is defined here because bb_image.h is included
-// exactly once per generated translation unit (via bb_runtime.h).
+// exactly once per generated translation unit (via bb_runtime.h). With the
+// prebuilt runtime the implementation lives in bb_thirdparty.cpp (SPEED.md,
+// S1) and this is only the declarations.
 
+#ifndef BB_PREBUILT_RUNTIME
 #define STB_IMAGE_IMPLEMENTATION
+#endif
 #define STBI_FAILURE_USERMSG       // human-readable error messages
 #include "../thirdparty/stb/stb_image.h"
 

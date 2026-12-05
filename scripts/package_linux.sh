@@ -73,6 +73,10 @@ mkdir -p "$OUT/bin" "$OUT/src/compiler"
 cp "$ROOT/bin/blitzcc" "$OUT/bin/"
 strip "$OUT/bin/blitzcc" 2>/dev/null || true
 cp "$ROOT"/src/compiler/*.h "$OUT/src/compiler/"
+# Sources of the prebuilt runtime (SPEED.md); not blitzcc.cpp
+for f in "$ROOT"/src/compiler/*.cpp; do
+    [ "$(basename "$f")" = blitzcc.cpp ] || cp "$f" "$OUT/src/compiler/"
+done
 cp -r "$ROOT/src/thirdparty" "$OUT/src/"
 
 log "... libraries"
@@ -82,6 +86,13 @@ for lib in sdl3 sdl3_ttf; do
     # only the shared libraries, symlinks kept
     cp -a "$ROOT/libs/linux/$lib/lib/"*.so* "$OUT/libs/linux/$lib/lib/"
 done
+
+log "... runtime"
+# The prebuilt runtime (SPEED.md), built by the package's own blitzcc so its
+# stamp matches the package. A user with another g++ gets it rebuilt once.
+(cd "$OUT" && env -u BLITZPATH -u BLTZNXT_RUNTIME_DIR "$OUT/bin/blitzcc" -build-runtime) ||
+    fail "blitzcc -build-runtime failed"
+[ -f "$OUT/libs/runtime/libbltzrt.a" ] || fail "libs/runtime/libbltzrt.a missing after -build-runtime"
 
 log "... ide"
 cp -r "$ROOT/ide/node_modules/electron/dist" "$OUT/ide"
@@ -182,6 +193,10 @@ if [ "$VERIFY" = 1 ]; then
     run() { (cd "$work" && env -u BLITZPATH -u blitzide PATH=/usr/bin:/bin "$@"); }
     r="$(run "$P/bin/blitzcc" -v || true)"
     check "blitzcc -v reports the version" "$([[ "$r" == *"$VER"* ]] && echo 1 || echo 0)" "$r"
+    # The runtime that came with the package fits: no rebuild (SPEED.md)
+    r="$(run "$P/bin/blitzcc" -build-runtime 2>&1 || true)"
+    check "prebuilt runtime fits without a rebuild" \
+        "$([[ "$r" != *"Building runtime"* && "$r" == *"$P/libs/runtime/libbltzrt.a"* ]] && echo 1 || echo 0)" "$r"
     printf 'Print "Hallo aus dem Paket"\r\nEnd\r\n' > "$work/text.bb"
     r="$(run "$P/bin/blitzcc" -q text.bb 2>&1 || true)"
     check "text program compiles" "$([ -x "$work/text" ] && echo 1 || echo 0)" "${r:0:300}"

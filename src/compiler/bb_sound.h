@@ -18,10 +18,17 @@
 #include <cstdio>
 
 // ---- dr_mp3 (single-header MP3 decoder, public domain, David Reid) ----
+// Mit fertig uebersetzter Laufzeit steckt die Implementierung in
+// bb_thirdparty.cpp (SPEED.md, S1); hier dann nur die Deklarationen.
+#ifndef BB_PREBUILT_RUNTIME
 #define DR_MP3_IMPLEMENTATION
+#endif
 #include "../thirdparty/dr_libs/dr_mp3.h"
 
 // ---- stb_vorbis (single-file OGG Vorbis decoder, public domain, Sean Barrett) ----
+#ifdef BB_PREBUILT_RUNTIME
+#define STB_VORBIS_HEADER_ONLY
+#endif
 #include "../thirdparty/stb/stb_vorbis.c"
 // stb_vorbis leaks single-char macros L/C/R (channel routing flags) — undefine
 // them immediately so they don't corrupt stb_image.h which uses L as a variable.

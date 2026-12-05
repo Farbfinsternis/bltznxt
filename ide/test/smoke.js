@@ -101,7 +101,9 @@ function check(label, ok, detail) {
 	check('build run: Fortschritt, "Executing", Ende 0 (blitzcc wartet auf das Programm)',
 		/^progress(,progress)*,running,exit$/.test(types(ran)) && ran.at(-1).code === 0, types(ran));
 
-	const phases = ran.filter((e) => e.type === 'progress').map((e) => e.text);
+	// "Building runtime (once)..." kommt nur, wenn blitzcc seine fertige Laufzeit
+	// gerade neu baut (SPEED.md) - nach einer Aenderung an ihr, nicht in jedem Lauf
+	const phases = ran.filter((e) => e.type === 'progress' && e.text !== 'Building runtime (once)...').map((e) => e.text);
 	check('build run: Fortschritt je Phase des Compilers (Parsing, Checking, Generating C++, Compiling C++)',
 		JSON.stringify(phases) === JSON.stringify(['Compiling...', 'Parsing...', 'Checking...', 'Generating C++...', 'Compiling C++...']),
 		phases.join(' | '));

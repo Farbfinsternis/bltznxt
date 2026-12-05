@@ -91,7 +91,24 @@ def add_compiler(out):
     # Laufzeit-Header (das erzeugte C++ bindet sie ein) und Drittbibliotheken
     for header in (ROOT / "src" / "compiler").glob("*.h"):
         copy_file(header, out / "src" / "compiler" / header.name)
+    # Quellen der fertig uebersetzten Laufzeit (SPEED.md); blitzcc.cpp nicht
+    for source in (ROOT / "src" / "compiler").glob("*.cpp"):
+        if source.name != "blitzcc.cpp":
+            copy_file(source, out / "src" / "compiler" / source.name)
     copy_tree(ROOT / "src" / "thirdparty", out / "src" / "thirdparty")
+
+
+def add_runtime(out):
+    """Die fertig uebersetzte Laufzeit (SPEED.md): das Paket bringt sie mit,
+    der Nutzer wartet nie auf sie. Gebaut vom blitzcc und g++ des Pakets selbst,
+    damit der Stempel genau zu diesem Paket passt."""
+    env = {k: v for k, v in os.environ.items()
+           if k.upper() not in ("BLITZPATH", "BLITZIDE", "BLTZNXT_RUNTIME_DIR")}
+    env["PATH"] = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    r = run([str(out / "bin" / "blitzcc.exe"), "-build-runtime"], out, env, timeout=900)
+    lib = out / "libs" / "runtime" / "libbltzrt.a"
+    if r.returncode != 0 or not lib.exists():
+        raise SystemExit(f"blitzcc -build-runtime ist fehlgeschlagen:\n{r.stdout}\n{r.stderr}")
 
 
 def add_libs(out):
@@ -107,7 +124,8 @@ def add_toolchain(out):
     """g++ ohne alles, was BLTZNXT nicht braucht (clang, gdb, python, cmake, ...)."""
     t = out / "tools" / "mingw64"
     # Treiber, Assembler, Linker; windres fuer Icon und Versionsangaben (blitzcc -icon/-version)
-    for name in ["g++.exe", "gcc.exe", "as.exe", "ld.exe", "windres.exe"]:
+    # ar packt die fertige Laufzeit (blitzcc -build-runtime, SPEED.md)
+    for name in ["g++.exe", "gcc.exe", "as.exe", "ld.exe", "windres.exe", "ar.exe"]:
         copy_file(TOOLS / "bin" / name, t / "bin" / name)
     # Bibliotheken der Programme im Treiberordner (winpthread, iconv, ...)
     for dll in (TOOLS / "bin").glob("*.dll"):
@@ -260,6 +278,13 @@ def verify(out):
     r = run([str(blitzcc), "-v"], work, env)
     check("blitzcc -v meldet die Version", version() in r.stdout, r.stdout.strip())
 
+    # Die mitgebrachte Laufzeit passt: blitzcc baut sie nicht neu (SPEED.md)
+    r = run([str(blitzcc), "-build-runtime"], work, env)
+    expected = str(out / "libs" / "runtime" / "libbltzrt.a")
+    check("fertige Laufzeit passt ohne Neubau",
+          r.returncode == 0 and "Building runtime" not in r.stdout and
+          os.path.normcase(expected) in os.path.normcase(r.stdout), r.stdout.strip())
+
     (work / "text.bb").write_text('Print "Hallo aus dem Paket"\r\nEnd\r\n', encoding="ascii")
     r = run([str(blitzcc), "-q", "text.bb"], work, env)
     exe = work / "text.exe"
@@ -354,7 +379,7 @@ def main():
         if r.returncode != 0:
             raise SystemExit(f"npm run build ist fehlgeschlagen:\n{r.stdout}\n{r.stderr}")
 
-    for step in (add_compiler, add_libs, add_toolchain, add_ide, add_samples, add_plugins):
+    for step in (add_compiler, add_libs, add_toolchain, add_runtime, add_ide, add_samples, add_plugins):
         log(f"... {step.__name__}")
         step(out)
     add_docs(out, ver)

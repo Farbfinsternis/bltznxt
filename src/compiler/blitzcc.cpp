@@ -7,6 +7,7 @@
 #include <functional>
 #include <iostream>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -29,6 +30,7 @@
 #include "host.h"
 #include "plugin_loader_os.h"   // windows.h: erst nach host.h, siehe dort
 #include "plugin_check.h"       // -plugin-check, -plugin-list (PL6)
+#include "sha256.h"             // Stempel der fertigen Laufzeit (SPEED.md)
 
 namespace fs = std::filesystem;
 
@@ -64,6 +66,9 @@ struct Config {
   bool        debugMode   = false;
   bool        quiet       = false;
   bool        veryQuiet   = false;
+  // Alles in einer Uebersetzungseinheit wie vor dem Speed-Update, ohne die
+  // fertige Laufzeit (SPEED.md, Notausgang und Vergleich)
+  bool        monolithic  = false;
   // Aufruf aus der Original-IDE von Blitz3D: sie setzt die Umgebungsvariable
   // `blitzide` (blitzide/mainframe.cpp). Dann antwortet blitzcc so, wie die
   // IDE es vom Original-Compiler erwartet - siehe transpileIde.
@@ -946,12 +951,269 @@ static bool prepareResources(const AppResources &res, const std::string &outputP
   return true;
 }
 
+// ---- Werkzeuge und Header-Pfade --------------------------------------------
+//
+// g++, ar und die Schalter, mit denen Programm und fertige Laufzeit gleich
+// uebersetzt werden muessen (Header-Pfade, SDL3_ttf).
+struct Toolchain {
+  fs::path   gpp, ar;
+  host::Args includes;   // -I... und -D..., ohne g++ selbst
+  fs::path   sdlBase, ttfBase;
+  bool       haveTtf = false;
+#ifndef _WIN32
+  bool       ownSdl = false, ownTtf = false;
+#endif
+};
+
+static bool findToolchain(Toolchain &tc) {
+  using host::arg;
+  tc.includes = {arg("-I", resolvePath("src/compiler"))};
+#ifdef _WIN32
+  tc.gpp = resolvePath("tools/mingw64/bin/g++.exe");
+  if (!fs::exists(tc.gpp)) {
+    std::cerr << "[ERROR] g++ not found at \"" << ansiString(tc.gpp) << "\"\n";
+    return false;
+  }
+  tc.ar = tc.gpp.parent_path() / "ar.exe";
+  tc.sdlBase = resolvePath("libs/sd3/x86_64-w64-mingw32");
+  // SDL3_ttf (optional — present after build_windows.bat has run)
+  tc.ttfBase = resolvePath("libs/sdl3_ttf/x86_64-w64-mingw32");
+  tc.haveTtf = fs::exists(tc.ttfBase / "lib" / "libSDL3_ttf.dll.a");
+  tc.includes.push_back(arg("-I", tc.sdlBase / "include"));
+  if (tc.haveTtf) tc.includes.push_back(arg("-I", tc.ttfBase / "include"));
+#else
+  // Unter Linux: g++ aus dem PATH; SDL3 aus build_linux.sh (libs/linux/)
+  // oder vom System.
+  tc.gpp = host::findInPath("g++");
+  if (tc.gpp.empty()) {
+    std::cerr << "[ERROR] g++ not found in PATH\n";
+    return false;
+  }
+  tc.ar = host::findInPath("ar");
+  tc.sdlBase = resolvePath("libs/linux/sdl3");
+  tc.ttfBase = resolvePath("libs/linux/sdl3_ttf");
+  tc.ownSdl  = fs::exists(tc.sdlBase / "include" / "SDL3" / "SDL.h");
+  tc.ownTtf  = fs::exists(tc.ttfBase / "include" / "SDL3_ttf" / "SDL_ttf.h");
+  tc.haveTtf = tc.ownTtf || systemHeader("SDL3_ttf/SDL_ttf.h");
+  if (tc.ownSdl) tc.includes.push_back(arg("-I", tc.sdlBase / "include"));
+  if (tc.ownTtf) tc.includes.push_back(arg("-I", tc.ttfBase / "include"));
+#endif
+  if (tc.haveTtf) tc.includes.push_back(arg("-DBB_HAS_SDL3_TTF"));
+  return true;
+}
+
+// ---- Fertig uebersetzte Laufzeit (SPEED.md) --------------------------------
+//
+// Was nicht vom Programm abhaengt, uebersetzt blitzcc einmal und linkt es als
+// Archiv libbltzrt.a zu jedem Programm (S1: die Fremdbibliotheken stb_image,
+// dr_mp3, stb_vorbis aus bb_thirdparty.cpp). Ein Stempel - SHA-256 ueber die
+// Quellen der Laufzeit, die Schalter und den Compiler - sagt, ob das Archiv
+// noch passt; sonst baut blitzcc es vor dem Programm neu. Abgelegt wird es in
+// libs/runtime/ von BLTZNXT (das Paket bringt es dort fertig mit), ist das
+// nicht beschreibbar, im Zwischenspeicher des Nutzers. BLTZNXT_RUNTIME_DIR
+// ersetzt den Ort (Tests). -monolithic baut alles wie bisher in einer Einheit.
+
+static const char *const kRuntimeSources[] = {"bb_thirdparty.cpp"};
+static const char *const kRuntimeArchive   = "libbltzrt.a";
+static const char *const kRuntimeStampFile = "libbltzrt.stamp";
+
+// Optimierung wie beim Release-Programm (Begruendung bei compile); auch ein
+// Debug-Build linkt diese Laufzeit (SPEED.md, Frage 5)
+static host::Args runtimeFlags() {
+  using host::arg;
+  host::Args f = {arg("-std=c++17"), arg("-O2"), arg("-fwrapv"), arg("-fno-strict-aliasing")};
+#ifdef _WIN32
+  f.push_back(arg("-Wa,-mbig-obj"));
+#endif
+  return f;
+}
+
+static std::string runtimeStamp(const Toolchain &tc) {
+  bltzsha::Sha256 s;
+  auto add = [&s](const void *p, size_t n) { s.update(p, n); s.update("\n", 1); };
+  auto addStr = [&add](const std::string &t) { add(t.data(), t.size()); };
+  auto addArg = [&add](const host::Arg &a) { add(a.data(), a.size() * sizeof(a[0])); };
+  // Nichts davon haengt vom Ort ab: ein Paket bringt die Laufzeit fertig mit,
+  // und der Stempel muss auch in einem anderen Ordner noch passen (keine
+  // absoluten Pfade, keine Dateizeiten - ein ZIP stellt sie nicht genau her)
+  addStr("bltzrt 1");
+  for (const auto &a : runtimeFlags()) addArg(a);
+  addStr(tc.haveTtf ? "ttf" : "no-ttf");
+#ifndef _WIN32
+  addStr(std::string(tc.ownSdl ? "own-sdl" : "system-sdl") + (tc.ownTtf ? " own-ttf" : ""));
+#endif
+  // Der Compiler: Name und Groesse von g++ (unter Linux das eigentliche
+  // Programm hinter dem Link, z. B. g++-13); ein anderes MinGW oder ein
+  // Update des System-g++ baut die Laufzeit neu
+  std::error_code ec;
+  const fs::path gppReal = fs::weakly_canonical(tc.gpp, ec);
+  addStr(gppReal.filename().u8string());
+  addStr(std::to_string(fs::file_size(gppReal, ec)));
+  // Die Quellen der Laufzeit: alles, was ihre Uebersetzungseinheiten und die
+  // Header des Programms ueber #include "..." erreichen. Die Header nur des
+  // Compilers (emitter.h, parser.h, ...) gehoeren nicht dazu - eine Aenderung
+  // am Compiler baut die Laufzeit nicht neu.
+  const fs::path compilerDir = resolvePath("src/compiler").lexically_normal();
+  std::vector<fs::path> todo;
+  for (const char *name : kRuntimeSources) todo.push_back(compilerDir / name);
+  todo.push_back(compilerDir / "bb_runtime.h");
+  todo.push_back(compilerDir / "bb_plugin.h");
+  std::set<fs::path> files;
+  static const std::regex include(R"re(^\s*#\s*include\s*"([^"]+)")re");
+  while (!todo.empty()) {
+    const fs::path f = todo.back().lexically_normal();
+    todo.pop_back();
+    if (!files.insert(f).second) continue;
+    std::ifstream in(f, std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+      std::smatch m;
+      if (std::regex_search(line, m, include)) {
+        const fs::path next = f.parent_path() / fs::u8path(m[1].str());
+        if (fs::is_regular_file(next, ec)) todo.push_back(next);
+      }
+    }
+  }
+  for (const auto &f : files) {   // std::set: feste Reihenfolge
+    addStr(f.lexically_relative(compilerDir.parent_path()).generic_u8string());
+    addStr(bltzsha::fileHex(f));
+  }
+  return s.hex();
+}
+
+static std::string readSmallFile(const fs::path &p) {
+  std::ifstream in(p, std::ios::binary);
+  std::string s((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+  return s;
+}
+
+static bool runtimeReady(const fs::path &dir, const std::string &stamp) {
+  std::error_code ec;
+  return fs::is_regular_file(dir / kRuntimeArchive, ec) &&
+         readSmallFile(dir / kRuntimeStampFile) == stamp;
+}
+
+static fs::path userRuntimeCache() {
+#ifdef _WIN32
+  if (const wchar_t *p = _wgetenv(L"LOCALAPPDATA"); p && *p)
+    return fs::path(p) / "BLTZNXT" / "runtime";
+#else
+  if (const char *x = std::getenv("XDG_CACHE_HOME"); x && *x)
+    return fs::path(x) / "bltznxt" / "runtime";
+  if (const char *h = std::getenv("HOME"); h && *h)
+    return fs::path(h) / ".cache" / "bltznxt" / "runtime";
+#endif
+  return fs::temp_directory_path() / "bltznxt-runtime";
+}
+
+// Uebersetzt die Quellen in work/ und packt sie zu work/libbltzrt.a
+static bool buildRuntimeIn(const Toolchain &tc, const fs::path &work) {
+  using host::arg;
+  host::RunOptions opt;
+  opt.noConsole = g_noConsole_;
+  host::Args ar = {arg(tc.ar), arg("rcs"), arg(work / kRuntimeArchive)};
+  for (const char *name : kRuntimeSources) {
+    const fs::path src = resolvePath("src/compiler") / name;
+    const fs::path obj = work / fs::path(name).replace_extension(".o");
+    host::Args args = {arg(tc.gpp)};
+    for (const auto &a : runtimeFlags()) args.push_back(a);
+    for (const auto &a : tc.includes) args.push_back(a);
+    args.push_back(arg("-DBB_PREBUILT_RUNTIME"));
+    for (const auto &a : {arg("-c"), arg(src), arg("-o"), arg(obj)}) args.push_back(a);
+    if (host::run(args, opt) != 0) {
+      std::cerr << "[ERROR] cannot compile the runtime (" << name << ")\n";
+      return false;
+    }
+    ar.push_back(arg(obj));
+  }
+  if (host::run(ar, opt) != 0) {
+    std::cerr << "[ERROR] cannot pack the runtime library\n";
+    return false;
+  }
+  return true;
+}
+
+// Pfad zum passenden Archiv; leer bei einem Fehler (Meldung auf stderr).
+// Baut es, wenn keins passt, und meldet das ueber progress bzw. stdout.
+static fs::path ensureRuntime(const Toolchain &tc,
+                              const std::function<void(const std::string &)> &progress,
+                              bool quiet) {
+  const std::string stamp = runtimeStamp(tc);
+  std::vector<fs::path> dirs;
+  if (const char *d = std::getenv("BLTZNXT_RUNTIME_DIR"); d && *d) {
+    dirs.push_back(ansiPath(d));
+  } else {
+    // libs/ neben den Quellen der Laufzeit (src/compiler/../../libs), nicht
+    // resolvePath("libs"): das saehe zuerst im Arbeitsordner nach, und ein
+    // Projekt mit eigenem libs/-Ordner bekaeme die Laufzeit hineingelegt
+    const fs::path libs =
+        (resolvePath("src/compiler").lexically_normal().parent_path().parent_path() / "libs")
+            .lexically_normal();
+    std::error_code ec;
+    if (fs::is_directory(libs, ec)) dirs.push_back(libs / "runtime");
+    // im gemeinsamen Zwischenspeicher je Stand ein eigener Ordner: mehrere
+    // BLTZNXT-Ordner auf einem Rechner nehmen sich nichts weg
+    dirs.push_back(userRuntimeCache() / stamp.substr(0, 16));
+  }
+  for (const auto &d : dirs)
+    if (runtimeReady(d, stamp)) return d / kRuntimeArchive;
+
+  if (progress) progress("Building runtime (once)...");
+  else if (!quiet) std::cout << "Building runtime (once)...\n";
+
+  for (const auto &d : dirs) {
+    std::error_code ec;
+    fs::create_directories(d, ec);
+    const fs::path work = d / ("build-" + std::to_string(host::processId()));
+    fs::remove_all(work, ec);
+    if (!fs::create_directories(work, ec) || ec) continue;   // nicht beschreibbar
+    if (!buildRuntimeIn(tc, work)) {
+      fs::remove_all(work, ec);
+      return {};
+    }
+    // Einsetzen: erst den alten Stempel weg, dann das Archiv, zuletzt der
+    // neue Stempel - ein Stempel steht nie neben einem fremden Archiv
+    fs::remove(d / kRuntimeStampFile, ec);
+    fs::remove(d / kRuntimeArchive, ec);
+    ec.clear();
+    fs::rename(work / kRuntimeArchive, d / kRuntimeArchive, ec);
+    if (ec) {
+      // Ein anderes blitzcc linkt gerade mit dem alten Archiv (Windows sperrt
+      // es) oder hat inzwischen selbst eingesetzt
+      if (runtimeReady(d, stamp)) { fs::remove_all(work, ec); return d / kRuntimeArchive; }
+      return work / kRuntimeArchive;   // die eigene Kopie; raeumt der naechste Bau weg
+    }
+    {
+      std::ofstream out(work / kRuntimeStampFile, std::ios::binary);
+      out << stamp << "\n";
+    }
+    fs::rename(work / kRuntimeStampFile, d / kRuntimeStampFile, ec);
+    // Reste abgebrochener oder gesperrter Bauten - nur alte: ein anderes
+    // blitzcc kann im Nachbarordner gerade selbst bauen
+    std::vector<fs::path> stale;
+    const auto cutoff = fs::file_time_type::clock::now() - std::chrono::hours(1);
+    for (const auto &e : fs::directory_iterator(d, ec)) {
+      std::error_code tec;
+      if (e.path().filename().u8string().rfind("build-", 0) == 0 && e.path() != work &&
+          fs::last_write_time(e.path(), tec) < cutoff && !tec)
+        stale.push_back(e.path());
+    }
+    for (const auto &p : stale) fs::remove_all(p, ec);
+    fs::remove_all(work, ec);
+    return d / kRuntimeArchive;
+  }
+  std::cerr << "[ERROR] no writable folder for the runtime library\n";
+  return {};
+}
+
 class Transpiler {
 public:
+  // runtimeLib: die fertige Laufzeit (ensureRuntime); leer = -monolithic,
+  // alles in einer Einheit wie vor dem Speed-Update
   bool compile(const std::string &cppPath, const std::string &outputPath,
-               bool debug, bool debugMode, const AppResources &res = {}) const {
+               bool debug, bool debugMode, const AppResources &res,
+               const Toolchain &tc, const fs::path &runtimeLib) const {
     using host::arg;
-    const fs::path includeDir = resolvePath("src/compiler");
 
     // Die Befehlszeile ist eine Liste von Argumenten in der Zeichenbreite des
     // Systems (host::Args), gestartet ohne Shell. Bis BUG-201 wurde sie als
@@ -965,45 +1227,24 @@ public:
     // {Quelle, Name daneben}
     std::vector<std::pair<fs::path, std::string>> beside;
 
+    host::Args args = {arg(tc.gpp), arg("-std=c++17")};
 #ifdef _WIN32
-    const fs::path gppPath = resolvePath("tools/mingw64/bin/g++.exe");
-    if (!fs::exists(gppPath)) {
-      std::cerr << "[ERROR] g++ not found at \"" << ansiString(gppPath) << "\"\n";
-      return false;
-    }
-    const fs::path sdlBase   = resolvePath("libs/sd3/x86_64-w64-mingw32");
+    args.push_back(arg("-static"));
+#endif
+    for (const auto &a : tc.includes) args.push_back(a);
+    if (!runtimeLib.empty()) args.push_back(arg("-DBB_PREBUILT_RUNTIME"));
+#ifdef _WIN32
+    const fs::path &sdlBase  = tc.sdlBase;
+    const fs::path &ttfBase  = tc.ttfBase;
     const fs::path sdlImport = sdlBase / "lib" / "libSDL3.dll.a";
-    // SDL3_ttf (optional — present after build_windows.bat has run)
-    const fs::path ttfBase   = resolvePath("libs/sdl3_ttf/x86_64-w64-mingw32");
     const fs::path ttfImport = ttfBase / "lib" / "libSDL3_ttf.dll.a";
-    const bool haveTtf = fs::exists(ttfImport);
-
-    host::Args args = {arg(gppPath), arg("-std=c++17"), arg("-static"),
-                       arg("-I", includeDir), arg("-I", sdlBase / "include")};
-    if (haveTtf) {
-      args.push_back(arg("-I", ttfBase / "include"));
-      args.push_back(arg("-DBB_HAS_SDL3_TTF"));
-    }
+    const bool haveTtf = tc.haveTtf;
     beside.push_back({sdlBase / "bin" / "SDL3.dll", "SDL3.dll"});
     beside.push_back({ttfBase / "bin" / "SDL3_ttf.dll", "SDL3_ttf.dll"});
 #else
-    // Unter Linux: g++ aus dem PATH; SDL3 aus build_linux.sh (libs/linux/)
-    // oder vom System.
-    const fs::path gppPath = host::findInPath("g++");
-    if (gppPath.empty()) {
-      std::cerr << "[ERROR] g++ not found in PATH\n";
-      return false;
-    }
-    const fs::path sdlBase = resolvePath("libs/linux/sdl3");
-    const fs::path ttfBase = resolvePath("libs/linux/sdl3_ttf");
-    const bool ownSdl  = fs::exists(sdlBase / "include" / "SDL3" / "SDL.h");
-    const bool ownTtf  = fs::exists(ttfBase / "include" / "SDL3_ttf" / "SDL_ttf.h");
-    const bool haveTtf = ownTtf || systemHeader("SDL3_ttf/SDL_ttf.h");
-
-    host::Args args = {arg(gppPath), arg("-std=c++17"), arg("-I", includeDir)};
-    if (ownSdl) args.push_back(arg("-I", sdlBase / "include"));
-    if (ownTtf) args.push_back(arg("-I", ttfBase / "include"));
-    if (haveTtf) args.push_back(arg("-DBB_HAS_SDL3_TTF"));
+    const fs::path &sdlBase = tc.sdlBase;
+    const fs::path &ttfBase = tc.ttfBase;
+    const bool ownSdl = tc.ownSdl, ownTtf = tc.ownTtf, haveTtf = tc.haveTtf;
     // Die eigene SDL liegt wie unter Windows neben dem Programm; das Programm
     // sucht sie dort ($ORIGIN), so laeuft der Ordner auch auf einem anderen
     // Rechner. Kopiert wird die Datei unter ihrem soname.
@@ -1019,6 +1260,8 @@ public:
     args.push_back(arg(finalCpp));
     args.push_back(arg("-o"));
     args.push_back(arg(finalOut));
+    // Die fertige Laufzeit nach dem Programm, vor SDL und den Systembibliotheken
+    if (!runtimeLib.empty()) args.push_back(arg(runtimeLib));
 
 #ifdef _WIN32
     // Link SDL3 (required for graphics/audio/input) and SDL3_ttf when available
@@ -1304,9 +1547,22 @@ public:
       return 0;
     }
 
+    // Die fertige Laufzeit (SPEED.md); beim ersten Bau oder nach einer
+    // Aenderung an ihren Quellen wird sie hier einmal uebersetzt
+    Toolchain tc;
+    if (!findToolchain(tc)) return 2;
+    fs::path runtimeLib;
+    if (!cfg.monolithic) {
+      runtimeLib = ensureRuntime(tc, cfg.progress, cfg.quiet);
+      if (runtimeLib.empty()) {
+        std::cerr << cfg.inputPath << ":0:0: error: runtime library could not be built\n";
+        return 2;
+      }
+    }
+
     // Compile with MinGW
     step("Compiling C++...");
-    if (compile(output + ".cpp", output, cfg.debug, cfg.debugMode, cfg.res)) {
+    if (compile(output + ".cpp", output, cfg.debug, cfg.debugMode, cfg.res, tc, runtimeLib)) {
       if (!cfg.quiet)
         std::cout << "Success: " << output << host::kExeSuffix << " created.\n";
       if (!cfg.debug) {
@@ -1332,6 +1588,10 @@ static void showHelp() {
       << "  -c          Transpile only (no compile step)\n"
       << "  -d          Debug build: debug info (-g), no optimisation\n"
       << "  -release    Release build, optimised (-O2; alias for default)\n"
+      << "  -monolithic Compile the whole runtime into the program, as before the\n"
+      << "              prebuilt runtime library (slower; for comparison)\n"
+      << "  -build-runtime  Build the prebuilt runtime library if it is missing or\n"
+      << "              out of date, print where it is, and stop\n"
       << "  -v          Show version\n"
       << "  -o <name>   Output executable name (without .exe)\n"
       << "  -icon <file>       Program icon, .ico or .png (window; Windows: also the .exe)\n"
@@ -1351,6 +1611,8 @@ static void showHelp() {
       << "  -untrust-plugin <dir>  Take that back\n"
       << "\nEnvironment:\n"
       << "  BLITZPATH   Installation root fallback for toolchain lookup\n"
+      << "  BLTZNXT_RUNTIME_DIR  Folder for the prebuilt runtime library (default:\n"
+      << "              libs/runtime, else the user's cache folder)\n"
       << "  blitzide    Set by the Blitz3D IDE: run after compiling, errors in\n"
       << "              its format, program arguments after the source file\n";
 }
@@ -1406,6 +1668,16 @@ int main(int argc, char **argv) {
     else if (arg == "-c")                  cfg.compileOnly = true;
     else if (arg == "-d")                  cfg.debug       = true;
     else if (arg == "-release")            cfg.debug       = false;
+    else if (arg == "-monolithic")         cfg.monolithic  = true;
+    else if (arg == "-build-runtime") {
+      // Nur die fertige Laufzeit bauen bzw. pruefen (Paketbau, SPEED.md)
+      Toolchain tc;
+      if (!findToolchain(tc)) return 2;
+      const fs::path lib = ensureRuntime(tc, nullptr, cfg.quiet);
+      if (lib.empty()) return 2;
+      if (!cfg.quiet) std::cout << "Runtime: " << ansiString(lib) << "\n";
+      return 0;
+    }
     else if (arg == "-v") { std::cout << "BlitzNext v" << kVersion << "\n"; return 0; }
     else if (arg == "-o" && i + 1 < argc)  cfg.outputName  = argv[++i];
     else if (arg == "-icon" && i + 1 < argc)      cfg.res.icon      = argv[++i];
