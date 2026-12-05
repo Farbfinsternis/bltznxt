@@ -25,7 +25,7 @@ Nutzer 2026-12-05: Speed-Update → Debugger → Debugger in der IDE → Steam. 
   `bb_system.h`/`bb_bank.h` und damit `windows.h`/SDL nach — in S4 in die Laufzeit holen,
   dann auch `BB_VERSION` als Wert.
 
-## Stand S2 (2026-12-05) — die Schalter werden Werte (in Arbeit)
+## Stand S2 (2026-12-05) — die Schalter werden Werte
 
 - `BB_DEBUG` → `inline bool bb_debug_build_` (`bb_graphics2d.h`); das erzeugte `main()` setzt
   `bb_debug_build_ = BB_DEBUG;` (Vorgabe 0 im Header), `BB_DEBUG` gibt blitzcc nur dem
@@ -34,6 +34,7 @@ Nutzer 2026-12-05: Speed-Update → Debugger → Debugger in der IDE → Steam. 
   `bb_set_app_icon_` (nicht `inline`, genau eine Definition) aus der Icon-Einheit beim Start
   (statische Initialisierung). Gegentest: mit Icon-Einheit 4 Bytes angemeldet, ohne leer.
 - `BB_VERSION` bleibt bis S4 (siehe oben).
+- Suite 513/513 (Windows).
 
 ## Stand S1 (2026-12-05) — Fremdbibliotheken fertig übersetzt
 

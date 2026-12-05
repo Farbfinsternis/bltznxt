@@ -12,11 +12,7 @@
 // Programm-Icon (blitzcc -icon datei.png/.ico, ide/PLAN.md P9): nach dem Oeffnen
 // des Fensters gesetzt. Die Umsetzung braucht stb_image und steht deshalb in
 // bb_image.h; ohne -icon tut der Aufruf nichts.
-#ifdef BB_APP_ICON
 inline void bb_apply_app_icon_(SDL_Window *window);
-#else
-inline void bb_apply_app_icon_(SDL_Window *) {}
-#endif
 
 // ---- AppTitle integration ----
 //
@@ -73,9 +69,15 @@ inline int bb_vsync_mode_ = -1;
 // BLTZNXT_WINDOWED=1 in der Umgebung haelt jedes Programm im Fenster und
 // ohne Anhalten (0 und 1 wie 2, 6 wie 2, 7 wie 3) - fuer die Testsuite und
 // fuer Vergleichslaeufe, die das Programm im Hintergrund laufen lassen.
+//
+// Ob mit -d gebaut wurde, steht als Wert in bb_debug_build_, nicht als
+// Schalter in der Laufzeit: die fertig uebersetzte Laufzeit (SPEED.md) dient
+// beiden Bauarten. Das erzeugte main() setzt ihn aus BB_DEBUG, das blitzcc
+// nur dem Programm mitgibt.
 #ifndef BB_DEBUG
 #define BB_DEBUG 0
 #endif
+inline bool bb_debug_build_ = false;
 
 struct bb_GfxKind_ {
   bool full = false;      // Vollbild
@@ -92,7 +94,7 @@ inline bool bb_gfx_windowed_env_() {
 inline bb_GfxKind_ bb_gfx_mode_(int mode, bool three_d) {
   bb_GfxKind_ m;
   switch (mode) {
-    case 0: m.full = !BB_DEBUG; break;   // Graphics3D: und Windowed3D(), bei uns immer 1
+    case 0: m.full = !bb_debug_build_; break;   // Graphics3D: und Windowed3D(), bei uns immer 1
     case 1: m.full = true; break;
     case 2: break;
     case 3: m.stretch = true; break;

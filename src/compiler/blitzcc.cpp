@@ -882,16 +882,19 @@ static bool prepareResources(const AppResources &res, const std::string &outputP
 #endif
   if (!windowIcon.empty()) {
     std::ostringstream cpp;
+    // Meldet sich beim Start bei der Laufzeit (bb_image.h); die braucht dafuer
+    // keinen Schalter und bleibt fuer alle Programme dieselbe (SPEED.md)
     cpp << "// Erzeugt von blitzcc -icon: das Fenster-Icon des Programms (PNG oder BMP)\n"
-        << "extern const unsigned char bb_app_icon_data_[] = {";
+        << "void bb_set_app_icon_(const unsigned char *data, unsigned int size);\n"
+        << "static const unsigned char bb_app_icon_bytes_[] = {";
     for (size_t i = 0; i < windowIcon.size(); ++i) {
       if (i % 24 == 0) cpp << "\n";
       cpp << unsigned(uint8_t(windowIcon[i])) << ",";
     }
-    cpp << "\n};\nextern const unsigned int bb_app_icon_size_ = " << windowIcon.size() << ";\n";
+    cpp << "\n};\nstatic const bool bb_app_icon_set_ = (bb_set_app_icon_(bb_app_icon_bytes_, "
+        << windowIcon.size() << "u), true);\n";
     const fs::path src = tmp.dir / "app_icon.cpp";
     if (!writeAllBytes(src, cpp.str())) return false;
-    args.push_back(arg("-DBB_APP_ICON"));
     args.push_back(arg(src));
   }
 

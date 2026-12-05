@@ -148,6 +148,9 @@ public:
         n->accept(this);
 
     output << "int main(int argc, char** argv) {\n";
+    // -d steht als Wert in der Laufzeit, nicht als Schalter (SPEED.md, S2):
+    // BB_DEBUG gibt blitzcc nur dem Programm mit
+    output << "    bb_debug_build_ = BB_DEBUG;\n";
     output << "    bbInit(argc, argv);\n";
     output << kPluginStartMark;
     // Ruecksprungstapel fuer Gosub: im Original ein x86-"call" mit "ret",

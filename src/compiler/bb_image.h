@@ -28,14 +28,23 @@
 
 // ---- Programm-Icon (blitzcc -icon datei.png/.ico) ---------------------------
 // blitzcc legt das Bild (PNG; ausserhalb von Windows auch der groesste
-// Eintrag einer ICO als PNG oder BMP) als Byte-Feld in eine eigene Uebersetzungseinheit und
-// baut mit -DBB_APP_ICON. Ein Icon, das sich nicht lesen laesst, laesst das
-// Fenster beim Vorgabe-Icon - kein Grund, das Programm anzuhalten.
-#ifdef BB_APP_ICON
-extern const unsigned char bb_app_icon_data_[];
-extern const unsigned int bb_app_icon_size_;
+// Eintrag einer ICO als PNG oder BMP) als Byte-Feld in eine eigene
+// Uebersetzungseinheit, die es beim Start ueber bb_set_app_icon_ meldet. Ohne
+// -icon bleibt der Zeiger leer. Kein Schalter in der Laufzeit: die fertig
+// uebersetzte Laufzeit (SPEED.md) dient Programmen mit und ohne Icon. Ein
+// Icon, das sich nicht lesen laesst, laesst das Fenster beim Vorgabe-Icon -
+// kein Grund, das Programm anzuhalten.
+inline const unsigned char *bb_app_icon_data_ = nullptr;
+inline unsigned int bb_app_icon_size_ = 0;
+// Nicht inline: die Icon-Einheit deklariert und ruft sie selbst, ohne die
+// Laufzeit-Header. Es gibt sie genau einmal - im Programm oder in der
+// fertigen Laufzeit, die nur eine Uebersetzungseinheit hat.
+void bb_set_app_icon_(const unsigned char *data, unsigned int size) {
+  bb_app_icon_data_ = data;
+  bb_app_icon_size_ = size;
+}
 inline void bb_apply_app_icon_(SDL_Window *window) {
-  if (!window) return;
+  if (!window || !bb_app_icon_data_) return;
   int w = 0, h = 0, n = 0;
   unsigned char *px = stbi_load_from_memory(bb_app_icon_data_, (int)bb_app_icon_size_, &w, &h, &n, 4);
   if (!px) return;
@@ -45,7 +54,6 @@ inline void bb_apply_app_icon_(SDL_Window *window) {
   }
   stbi_image_free(px);
 }
-#endif
 
 // ==========================================================================
 // BUG-67 — BMP mit Lauflaengenkodierung (BI_RLE8 / BI_RLE4)
