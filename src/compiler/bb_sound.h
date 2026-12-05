@@ -500,7 +500,7 @@ inline int bb_store_mp3_pcm_(float* pcm, drmp3_uint64 frameCount, const drmp3_co
 }
 
 // Load a sound file (WAV or MP3); returns a sound handle (1-based, 0 on failure).
-inline int bb_LoadSound(const bbString& file) {
+int bb_LoadSound(const bbString& file) {
   bb_snd_ensure_();
   if (!bb_snd_dev_) return 0;
 
@@ -533,14 +533,14 @@ inline int bb_LoadSound(const bbString& file) {
 // in space (bb_listener.h). PlaySound and LoopSound play it as usual. FMOD
 // laedt ihn im Original als Mono (FSOUND_FORCEMONO); hier bleibt er, wie er
 // ist - das Panorama gilt fuer beide Seiten gleich.
-inline int bb_Load3DSound(const bbString& file) {
+int bb_Load3DSound(const bbString& file) {
   const int snd = bb_LoadSound(file);
   if (snd) bb_snd_sounds_[snd].is3d = true;
   return snd;
 }
 
 // Free a sound and stop any channels currently playing it.
-inline void bb_FreeSound(int snd) {
+void bb_FreeSound(int snd) {
   if (snd < 1 || snd >= BB_MAX_SOUNDS || !bb_snd_sounds_[snd].data) return;
   for (int i = 1; i < BB_MAX_CHANNELS; ++i)
     if (bb_snd_channels_[i].snd_id == snd && bb_snd_channels_[i].stream)
@@ -590,7 +590,7 @@ inline int bb_play_sound_(int snd, bool loop, bool paused = false) {
   return bb_snd_handle_(slot);
 }
 
-inline int bb_PlaySound(int snd) {
+int bb_PlaySound(int snd) {
   const bool loop = snd >= 1 && snd < BB_MAX_SOUNDS && bb_snd_sounds_[snd].loop;
   return bb_play_sound_(snd, loop);
 }
@@ -599,13 +599,13 @@ inline int bb_PlaySound(int snd) {
 // Kanal, den PlaySound oder EmitSound danach startet, wiederholt ihn bis
 // StopChannel (bbaudio.cpp: sound->setLoop(true), FSOUND_LOOP_NORMAL am
 // Sample, BUG-184). Eine Anweisung ohne Wert wie im Original (BUG-44).
-inline void bb_LoopSound(int snd) {
+void bb_LoopSound(int snd) {
   if (snd < 1 || snd >= BB_MAX_SOUNDS || !bb_snd_sounds_[snd].data) return;
   bb_snd_sounds_[snd].loop = true;
 }
 
 // Stop playback and release the channel slot immediately.
-inline void bb_StopChannel(int ch) {
+void bb_StopChannel(int ch) {
   if (ch == BB_MIDI_CH_) { bb_midi_stop_(); return; }
   if (!(ch = bb_snd_slot_(ch))) return;
   bb_snd_free_channel_(ch);
@@ -614,7 +614,7 @@ inline void bb_StopChannel(int ch) {
 // ---- Channel control (M35) ----
 
 // Pause: the mixer skips the channel, its position stays.
-inline void bb_PauseChannel(int ch) {
+void bb_PauseChannel(int ch) {
   if (ch == BB_MIDI_CH_) {
     if (bb_midi_on_ && !bb_midi_paused_) {
       bb_midi_cmd_(L"pause bb_midi");
@@ -628,7 +628,7 @@ inline void bb_PauseChannel(int ch) {
   bb_snd_channels_[ch].paused = true;
 }
 
-inline void bb_ResumeChannel(int ch) {
+void bb_ResumeChannel(int ch) {
   if (ch == BB_MIDI_CH_) {
     if (bb_midi_on_ && bb_midi_paused_) {
       bb_midi_cmd_(L"resume bb_midi");
@@ -643,14 +643,14 @@ inline void bb_ResumeChannel(int ch) {
 }
 
 // Returns 1 while the channel has an active stream (playing or paused), 0 when done.
-inline int bb_ChannelPlaying(int ch) {
+int bb_ChannelPlaying(int ch) {
   if (ch == BB_MIDI_CH_) return bb_midi_channel_playing_() ? 1 : 0;   // BUG-235
   if (!(ch = bb_snd_slot_(ch))) return 0;
   return !bb_snd_done_(bb_snd_channels_[ch]) ? 1 : 0;
 }
 
 // Volume: 0.0 (silent) to 1.0 (full).
-inline void bb_ChannelVolume(int ch, float vol) {
+void bb_ChannelVolume(int ch, float vol) {
   if (!(ch = bb_snd_slot_(ch))) return;
   bb_snd_channels_[ch].gain = vol;
   bb_snd_apply_(ch);
@@ -658,7 +658,7 @@ inline void bb_ChannelVolume(int ch, float vol) {
 
 // Pan: -1.0 (left), 0.0 (center), 1.0 (right). Bei einem 3D-Kanal legt der
 // Listener das Panorama fest.
-inline void bb_ChannelPan(int ch, float pan) {
+void bb_ChannelPan(int ch, float pan) {
   if (!(ch = bb_snd_slot_(ch))) return;
   bb_SndLock_ lock;
   bb_snd_channels_[ch].pan = pan;
@@ -667,7 +667,7 @@ inline void bb_ChannelPan(int ch, float pan) {
 // Pitch: frequency in Hz.  Ratio = hz / original_src_freq.
 // Die Frequenz ist im Original int ("ChannelPitch channel,pitch"); ein Float
 // wandelt an der Aufrufgrenze wie bei jedem int-Parameter (BUG-62).
-inline void bb_ChannelPitch(int ch, int hz) {
+void bb_ChannelPitch(int ch, int hz) {
   if (!(ch = bb_snd_slot_(ch))) return;
   int snd = bb_snd_channels_[ch].snd_id;
   if (snd < 1 || snd >= BB_MAX_SOUNDS || hz <= 0) return;
@@ -686,7 +686,7 @@ inline int bb_snd_music_snd_ = 0;  // sound slot occupied by current music (0 = 
 inline int bb_snd_music_ch_  = 0;  // channel handle of the current music (0 = none)
 
 // Stop and free the currently-playing music track (if any).
-inline void bb_StopMusic() {
+void bb_StopMusic() {
   bb_midi_stop_();
   if (bb_snd_music_ch_) {
     bb_StopChannel(bb_snd_music_ch_);   // nach StopChannel ungueltig, BUG-236
@@ -709,7 +709,7 @@ inline void bb_StopMusic() {
 //    meldet ChannelPlaying 0. BlitzPlus wertet bei Streams nur Flag 2 aus
 //    (playStream), Flag 1 wiederholt dort keinen Stream.
 //  - MIDI siehe bb_midi_play_: Blitz3D wiederholt, BlitzPlus nur mit Flag 1.
-inline int bb_PlayMusic(const bbString& file, int flags = -1) {
+int bb_PlayMusic(const bbString& file, int flags) {
   bb_StopMusic();  // stop previous track first
   const bool b3d    = flags < 0;
   const bool paused = !b3d && (flags & 2);
@@ -728,7 +728,7 @@ inline int bb_PlayMusic(const bbString& file, int flags = -1) {
 // Returns 1 while music is playing (the channel has an active stream), else 0.
 // Eine verklungene Musik gibt ihren Platz frei; ihre Nummer meldet dann 0
 // (BUG-236).
-inline int bb_MusicPlaying() {
+int bb_MusicPlaying() {
   if (bb_midi_on_) return bb_midi_channel_playing_() ? 1 : 0;
   return bb_ChannelPlaying(bb_snd_music_ch_);
 }
@@ -736,7 +736,7 @@ inline int bb_MusicPlaying() {
 // CD audio is deprecated hardware — log a warning and do nothing.
 // Der Modus ist optional und wird noch nicht ausgewertet - im Original
 // `PlayCDTrack ( track[,mode] )` (BUG-44).
-inline int bb_PlayCDTrack(int track, int mode = 1) {
+int bb_PlayCDTrack(int track, int mode) {
   (void)mode;
   (void)track;
   std::cerr << "[runtime] PlayCDTrack: CD audio is not supported\n";
@@ -746,19 +746,19 @@ inline int bb_PlayCDTrack(int track, int mode = 1) {
 
 // ---- Sound-level defaults (applied when new channels are spawned) ----
 
-inline void bb_SoundVolume(int snd, float vol) {
+void bb_SoundVolume(int snd, float vol) {
   if (snd < 1 || snd >= BB_MAX_SOUNDS || !bb_snd_sounds_[snd].data) return;
   bb_snd_sounds_[snd].vol = vol;
 }
 
-inline void bb_SoundPan(int snd, float pan) {
+void bb_SoundPan(int snd, float pan) {
   if (snd < 1 || snd >= BB_MAX_SOUNDS || !bb_snd_sounds_[snd].data) return;
   bb_snd_sounds_[snd].pan = pan;
 }
 
 // Pitch in Hz; stored as default for future PlaySound/LoopSound calls.
 // int wie im Original ("SoundPitch sound,pitch", BUG-62).
-inline void bb_SoundPitch(int snd, int hz) {
+void bb_SoundPitch(int snd, int hz) {
   if (snd < 1 || snd >= BB_MAX_SOUNDS || !bb_snd_sounds_[snd].data) return;
   bb_snd_sounds_[snd].pitch = (float)hz;
 }

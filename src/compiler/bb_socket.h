@@ -262,14 +262,14 @@ inline const bool bb_sock_hooks_reg_ = [] {
 // ============================================================
 
 // DottedIP schreibt die vier Bytes von oben nach unten (bbDottedIP).
-inline bbString bb_DottedIP(int ip) {
+bbString bb_DottedIP(int ip) {
   char buf[32];
   std::snprintf(buf, sizeof(buf), "%d.%d.%d.%d",
                 (ip >> 24) & 255, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
   return bbString(buf);
 }
 
-inline int bb_CountHostIPs(const bbString& host_name) {
+int bb_CountHostIPs(const bbString& host_name) {
   bb_host_ips_.clear();
   if (!bb_sockets_ready_()) return 0;
   addrinfo hints{};
@@ -286,7 +286,7 @@ inline int bb_CountHostIPs(const bbString& host_name) {
 }
 
 // 1-basiert, wie bbHostIP.
-inline int bb_HostIP(int host_index) {
+int bb_HostIP(int host_index) {
   if (host_index < 1 || host_index > static_cast<int>(bb_host_ips_.size())) return 0;
   return bb_host_ips_[host_index - 1];
 }
@@ -331,7 +331,7 @@ static inline int bb_tcp_register_(bb_socket_t s, int server_handle) {
   return h;
 }
 
-inline int bb_OpenTCPStream(const bbString& server, int server_port, int local_port = 0) {
+int bb_OpenTCPStream(const bbString& server, int server_port, int local_port) {
   if (!bb_sockets_ready_()) return 0;
   const int ip = bb_find_host_ip_(server);
   if (ip == -1) return 0;
@@ -357,7 +357,7 @@ inline int bb_OpenTCPStream(const bbString& server, int server_port, int local_p
   return bb_tcp_register_(s, 0);
 }
 
-inline void bb_CloseTCPStream(int tcp_stream) {
+void bb_CloseTCPStream(int tcp_stream) {
   auto it = bb_tcp_streams_.find(tcp_stream);
   if (it == bb_tcp_streams_.end()) return;
   if (it->second.server) {
@@ -371,7 +371,7 @@ inline void bb_CloseTCPStream(int tcp_stream) {
   bb_tcp_streams_.erase(it);
 }
 
-inline int bb_CreateTCPServer(int port) {
+int bb_CreateTCPServer(int port) {
   if (!bb_sockets_ready_()) return 0;
   bb_socket_t s = socket(AF_INET, SOCK_STREAM, 0);
   if (s == BB_INVALID_SOCKET) return 0;
@@ -390,7 +390,7 @@ inline int bb_CreateTCPServer(int port) {
   return h;
 }
 
-inline void bb_CloseTCPServer(int tcp_server) {
+void bb_CloseTCPServer(int tcp_server) {
   auto it = bb_tcp_servers_.find(tcp_server);
   if (it == bb_tcp_servers_.end()) return;
   // Der Server nimmt seine angenommenen Streams mit (TCPServer::~TCPServer).
@@ -400,7 +400,7 @@ inline void bb_CloseTCPServer(int tcp_server) {
   bb_tcp_servers_.erase(it);
 }
 
-inline int bb_AcceptTCPStream(int tcp_server) {
+int bb_AcceptTCPStream(int tcp_server) {
   auto it = bb_tcp_servers_.find(tcp_server);
   if (it == bb_tcp_servers_.end() || it->second.e) return 0;
   fd_set fd;
@@ -419,17 +419,17 @@ inline int bb_AcceptTCPStream(int tcp_server) {
   return h;
 }
 
-inline int bb_TCPStreamIP(int tcp_stream) {
+int bb_TCPStreamIP(int tcp_stream) {
   bb_TcpStream_* p = bb_tcp_get_(tcp_stream);
   return p ? p->ip : 0;
 }
 
-inline int bb_TCPStreamPort(int tcp_stream) {
+int bb_TCPStreamPort(int tcp_stream) {
   bb_TcpStream_* p = bb_tcp_get_(tcp_stream);
   return p ? p->port : 0;
 }
 
-inline void bb_TCPTimeouts(int read_millis, int accept_millis) {
+void bb_TCPTimeouts(int read_millis, int accept_millis) {
   bb_tcp_read_timeout_   = read_millis;
   bb_tcp_accept_timeout_ = accept_millis;
 }
@@ -456,7 +456,7 @@ inline void bb_TCPTimeouts(int read_millis, int accept_millis) {
 // als Lesefehler, wenn eine Nachricht an einen geschlossenen Port ging
 // (SIO_UDP_CONNRESET aus).
 
-inline int bb_CreateUDPStream(int port = 0) {
+int bb_CreateUDPStream(int port) {
   if (!bb_sockets_ready_()) return 0;
   bb_socket_t s = socket(AF_INET, SOCK_DGRAM, 0);
   if (s == BB_INVALID_SOCKET) return 0;
@@ -486,7 +486,7 @@ inline int bb_CreateUDPStream(int port = 0) {
   return h;
 }
 
-inline void bb_CloseUDPStream(int udp_stream) {
+void bb_CloseUDPStream(int udp_stream) {
   bb_UdpStream_& p = bb_udp_get_(udp_stream);
   closesocket(p.sock);
   bb_udp_streams_.erase(udp_stream);
@@ -495,7 +495,7 @@ inline void bb_CloseUDPStream(int udp_stream) {
 // Holt die naechste Nachricht in den Lesepuffer und liefert die IP des
 // Absenders; ohne Nachricht (nach UDPTimeouts Millisekunden) 0, und der
 // Lesepuffer bleibt, wie er war.
-inline int bb_RecvUDPMsg(int udp_stream) {
+int bb_RecvUDPMsg(int udp_stream) {
   bb_UdpStream_& p = bb_udp_get_(udp_stream);
   fd_set fd;
   FD_ZERO(&fd);
@@ -524,7 +524,7 @@ inline int bb_RecvUDPMsg(int udp_stream) {
 // Schickt, was in den Stream geschrieben wurde, als eine Nachricht an
 // dest_ip:dest_port (Vorgabe: der Port, mit dem der Stream erstellt wurde).
 // Ob sie ankommt, erfaehrt man nicht.
-inline void bb_SendUDPMsg(int udp_stream, int dest_ip, int dest_port = 0) {
+void bb_SendUDPMsg(int udp_stream, int dest_ip, int dest_port) {
   bb_UdpStream_& p = bb_udp_get_(udp_stream);
   sockaddr_in to{};
   to.sin_family      = AF_INET;
@@ -535,12 +535,12 @@ inline void bb_SendUDPMsg(int udp_stream, int dest_ip, int dest_port = 0) {
   p.out.clear();
 }
 
-inline int bb_UDPStreamIP(int udp_stream) {
+int bb_UDPStreamIP(int udp_stream) {
   bb_udp_get_(udp_stream);
   return 0;
 }
 
-inline int bb_UDPStreamPort(int udp_stream) {
+int bb_UDPStreamPort(int udp_stream) {
   bb_UdpStream_& p = bb_udp_get_(udp_stream);
   sockaddr_in a{};
 #ifdef _WIN32
@@ -552,10 +552,10 @@ inline int bb_UDPStreamPort(int udp_stream) {
   return ntohs(a.sin_port);
 }
 
-inline int bb_UDPMsgIP(int udp_stream)   { return bb_udp_get_(udp_stream).msg_ip; }
-inline int bb_UDPMsgPort(int udp_stream) { return bb_udp_get_(udp_stream).msg_port; }
+int bb_UDPMsgIP(int udp_stream)   { return bb_udp_get_(udp_stream).msg_ip; }
+int bb_UDPMsgPort(int udp_stream) { return bb_udp_get_(udp_stream).msg_port; }
 
-inline void bb_UDPTimeouts(int recv_timeout) { bb_udp_timeout_ = recv_timeout; }
+void bb_UDPTimeouts(int recv_timeout) { bb_udp_timeout_ = recv_timeout; }
 
 // ============================================================
 // CopyStream
@@ -567,7 +567,7 @@ inline void bb_UDPTimeouts(int recv_timeout) { bb_udp_timeout_ = recv_timeout; }
 // laesst sich nicht mehr beschreiben); in TCP- und UDP-Streams kopiert es, wenn
 // sie nicht am Ende sind. Hier wird ohne diese Pruefung kopiert.
 
-inline void bb_CopyStream(int src_stream, int dest_stream, int buffer_size = 1024) {
+void bb_CopyStream(int src_stream, int dest_stream, int buffer_size) {
   if (!bb_stream_exists_(src_stream) || !bb_stream_exists_(dest_stream))
     bb_RuntimeError("Stream does not exist");
   if (buffer_size < 1 || buffer_size > 1024 * 1024) bb_RuntimeError("Illegal buffer size");

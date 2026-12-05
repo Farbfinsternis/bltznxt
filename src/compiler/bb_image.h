@@ -39,6 +39,7 @@ inline unsigned int bb_app_icon_size_ = 0;
 // Nicht inline: die Icon-Einheit deklariert und ruft sie selbst, ohne die
 // Laufzeit-Header. Es gibt sie genau einmal - im Programm oder in der
 // fertigen Laufzeit, die nur eine Uebersetzungseinheit hat.
+void bb_set_app_icon_(const unsigned char *data, unsigned int size);
 void bb_set_app_icon_(const unsigned char *data, unsigned int size) {
   bb_app_icon_data_ = data;
   bb_app_icon_size_ = size;
@@ -341,7 +342,7 @@ inline void bb_img_reupload_frame_(int handle, bb_FrameData_* fd) {
 
 // ---- LoadImage(file) → handle ----
 
-inline int bb_LoadImage(const bbString& file) {
+int bb_LoadImage(const bbString& file) {
     int w = 0, h = 0, ch = 0;
     unsigned char* data = bb_load_rgba_(file.c_str(), &w, &h, &ch);
     if (!data) {
@@ -382,7 +383,7 @@ inline int bb_LoadImage(const bbString& file) {
 
 // ---- CreateImage(w, h [,frames=1]) → handle ----
 
-inline int bb_CreateImage(int w, int h, int nframes = 1) {
+int bb_CreateImage(int w, int h, int nframes) {
     if (w <= 0 || h <= 0 || nframes < 1) return 0;
 
     bb_Image_ img;
@@ -413,7 +414,7 @@ inline int bb_CreateImage(int w, int h, int nframes = 1) {
 
 // ---- FreeImage(handle) ----
 
-inline void bb_FreeImage(int handle) {
+void bb_FreeImage(int handle) {
     if (!bb_img_ok_(handle)) return;
     for (auto& fd : bb_images_[handle].frames) {
         if (fd.tex) { SDL_DestroyTexture(fd.tex); fd.tex = nullptr; }
@@ -426,10 +427,10 @@ inline void bb_FreeImage(int handle) {
 // Ohne frame-Parameter: im Original `ImageWidth ( image )`. Alle Frames eines
 // Bildes haben ohnehin dieselbe Groesse - der Parameter wurde hier auch schon
 // vorher ignoriert (BUG-44).
-inline int bb_ImageWidth(int handle) {
+int bb_ImageWidth(int handle) {
     return bb_img_ok_(handle) ? bb_images_[handle].width : 0;
 }
-inline int bb_ImageHeight(int handle) {
+int bb_ImageHeight(int handle) {
     return bb_img_ok_(handle) ? bb_images_[handle].height : 0;
 }
 
@@ -439,7 +440,7 @@ inline bool bb_canvas_draw_image_(int handle, int x, int y, int frame,
                                   int sx, int sy, int sw, int sh, bool whole, bool solid);
 inline bool bb_canvas_tile_(int handle, int x, int y, int frame, bool solid);
 
-inline void bb_DrawImage(int handle, int x, int y, int frame = 0) {
+void bb_DrawImage(int handle, int x, int y, int frame) {
     if (bb_canvas_draw_image_(handle, x, y, frame, 0, 0, 0, 0, true, false)) return;
     if (!bb_renderer_ || !bb_img_ok_(handle)) return;
     const bb_FrameData_* fd = bb_img_frame_(handle, frame);
@@ -465,9 +466,9 @@ inline void bb_DrawImage(int handle, int x, int y, int frame = 0) {
 
 // ---- DrawImageRect(handle, x, y, sx, sy, sw, sh [,frame=0]) ----
 
-inline void bb_DrawImageRect(int handle, int x, int y,
+void bb_DrawImageRect(int handle, int x, int y,
                               int sx, int sy, int sw, int sh,
-                              int frame = 0) {
+                              int frame) {
     if (bb_canvas_draw_image_(handle, x, y, frame, sx, sy, sw, sh, false, false)) return;
     if (!bb_renderer_ || !bb_img_ok_(handle)) return;
     const bb_FrameData_* fd = bb_img_frame_(handle, frame);
@@ -485,7 +486,7 @@ inline void bb_DrawImageRect(int handle, int x, int y,
 // (gxCanvas::blit zieht handle_x/y ab); bis 2026-10-04 liess der Weg auf den
 // Bildschirm ihn hier und bei DrawImageRect/DrawBlockRect weg (BUG-200).
 
-inline void bb_DrawBlock(int handle, int x, int y, int frame = 0) {
+void bb_DrawBlock(int handle, int x, int y, int frame) {
     if (bb_canvas_draw_image_(handle, x, y, frame, 0, 0, 0, 0, true, true)) return;
     if (!bb_renderer_ || !bb_img_ok_(handle)) return;
     const bb_FrameData_* fd = bb_img_frame_(handle, frame);
@@ -515,9 +516,9 @@ inline void bb_DrawBlock(int handle, int x, int y, int frame = 0) {
 
 // ---- DrawBlockRect(handle, x, y, sx, sy, sw, sh [,frame=0]) ----
 
-inline void bb_DrawBlockRect(int handle, int x, int y,
+void bb_DrawBlockRect(int handle, int x, int y,
                               int sx, int sy, int sw, int sh,
-                              int frame = 0) {
+                              int frame) {
     if (bb_canvas_draw_image_(handle, x, y, frame, sx, sy, sw, sh, false, true)) return;
     bb_FrameData_* fd = bb_img_frame_(handle, frame);
     if (!fd || !fd->tex) return;
@@ -534,7 +535,7 @@ inline void bb_DrawBlockRect(int handle, int x, int y,
 
 // Ohne frame-Parameter: im Original `HandleImage image,x,y`. Der Griffpunkt
 // gilt dort dem ganzen Bild, also allen Frames (BUG-44).
-inline void bb_HandleImage(int handle, int hx, int hy) {
+void bb_HandleImage(int handle, int hx, int hy) {
     if (!bb_img_ok_(handle)) return;
     for (auto& fd : bb_images_[handle].frames) {
         fd.handle_x = hx;
@@ -543,7 +544,7 @@ inline void bb_HandleImage(int handle, int hx, int hy) {
 }
 
 // Ohne frame-Parameter: im Original `MidHandle image` (BUG-44).
-inline void bb_MidHandle(int handle) {
+void bb_MidHandle(int handle) {
     if (!bb_img_ok_(handle)) return;
     auto& img = bb_images_[handle];
     for (auto& fd : img.frames) {
@@ -552,7 +553,7 @@ inline void bb_MidHandle(int handle) {
     }
 }
 
-inline void bb_AutoMidHandle(int on) {
+void bb_AutoMidHandle(int on) {
     bb_auto_mid_handle_ = (on != 0);
 }
 
@@ -560,11 +561,11 @@ inline void bb_AutoMidHandle(int on) {
 
 // Ohne frame-Parameter: im Original `ImageXHandle ( image )`. Der Griffpunkt
 // ist fuer alle Frames derselbe, seit HandleImage ihn ueberall setzt (BUG-44).
-inline int bb_ImageXHandle(int handle) {
+int bb_ImageXHandle(int handle) {
     const bb_FrameData_* fd = bb_img_frame_(handle, 0);
     return fd ? fd->handle_x : 0;
 }
-inline int bb_ImageYHandle(int handle) {
+int bb_ImageYHandle(int handle) {
     const bb_FrameData_* fd = bb_img_frame_(handle, 0);
     return fd ? fd->handle_y : 0;
 }
@@ -587,7 +588,7 @@ inline int bb_ImageYHandle(int handle) {
 // ersetzte den ersten, statt ihn fortzusetzen.
 
 
-inline void bb_TFormFilter(int enable) { bb_tform_filter_ = (enable != 0); }
+void bb_TFormFilter(int enable) { bb_tform_filter_ = (enable != 0); }
 
 // gxCanvas::getPixel: ausserhalb der Vorlage Schwarz.
 static inline uint32_t bb_img_rgb_at_(const std::vector<uint8_t>& px, int w, int h,
@@ -617,7 +618,7 @@ static inline uint32_t bb_img_rgb_filtered_(const std::vector<uint8_t>& px, int 
            uint32_t(int(ch(0) + .5f));
 }
 
-inline void bb_TFormImage(int handle, float a, float b, float c, float d) {
+void bb_TFormImage(int handle, float a, float b, float c, float d) {
     if (!bb_img_ok_(handle)) return;
     auto& img = bb_images_[handle];
     // Ist ein Frame der aktuelle Puffer, schaltet das Original auf den
@@ -694,11 +695,11 @@ inline void bb_TFormImage(int handle, float a, float b, float c, float d) {
 // Ohne frame-Parameter: im Original `ScaleImage image,xscale#,yscale#`,
 // `ResizeImage image,width#,height#` und `RotateImage image,angle#` - alle
 // wirken auf das ganze Bild (BUG-44).
-inline void bb_ScaleImage(int handle, float sx, float sy) {
+void bb_ScaleImage(int handle, float sx, float sy) {
     bb_TFormImage(handle, sx, 0, 0, sy);
 }
 
-inline void bb_ResizeImage(int handle, float width, float height) {
+void bb_ResizeImage(int handle, float width, float height) {
     if (!bb_img_ok_(handle)) return;
     const auto& img = bb_images_[handle];
     bb_TFormImage(handle, width / static_cast<float>(img.width), 0, 0,
@@ -707,7 +708,7 @@ inline void bb_ResizeImage(int handle, float width, float height) {
 
 // d *= -dtor; cos und sin in float wie im Original (MSVC waehlt fuer ein
 // float-Argument die float-Fassung).
-inline void bb_RotateImage(int handle, float deg) {
+void bb_RotateImage(int handle, float deg) {
     const float dtor = 3.14159265359f / 180.0f;
     const float d = deg * -dtor;
     bb_TFormImage(handle, cosf(d), -sinf(d), sinf(d), cosf(d));
@@ -718,7 +719,7 @@ inline void bb_RotateImage(int handle, float deg) {
 // Ohne frame-Parameter: im Original `MaskImage image,red,green,blue`. Die
 // Maskenfarbe gilt dem ganzen Bild, also jedem Frame (BUG-44).
 
-inline void bb_MaskImage(int handle, int r, int g, int b) {
+void bb_MaskImage(int handle, int r, int g, int b) {
     if (!bb_img_ok_(handle)) return;
     auto& img = bb_images_[handle];
     img.mask = ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
@@ -777,20 +778,20 @@ inline void bb_screen_tile_(int handle, int x, int y, int frame, bool solid) {
 }
 
 // x und y sind optional: im Original `TileImage image[,x][,y][,frame]` (BUG-44).
-inline void bb_TileImage(int handle, int x = 0, int y = 0, int frame = 0) {
+void bb_TileImage(int handle, int x, int y, int frame) {
     if (bb_canvas_tile_(handle, x, y, frame, false)) return;
     bb_screen_tile_(handle, x, y, frame, false);
 }
 
-inline void bb_TileBlock(int handle, int x = 0, int y = 0, int frame = 0) {
+void bb_TileBlock(int handle, int x, int y, int frame) {
     if (bb_canvas_tile_(handle, x, y, frame, true)) return;
     bb_screen_tile_(handle, x, y, frame, true);
 }
 
 // ---- DrawImageEllipse(handle, x, y, rx, ry [,frame=0]) ----
 
-inline void bb_DrawImageEllipse(int handle, int x, int y, int rx, int ry,
-                                 int frame = 0) {
+void bb_DrawImageEllipse(int handle, int x, int y, int rx, int ry,
+                                 int frame) {
     if (!bb_renderer_ || !bb_img_ok_(handle)) return;
     const bb_FrameData_* fd = bb_img_frame_(handle, frame);
     const auto& img = bb_images_[handle];
@@ -844,21 +845,21 @@ inline bool bb_aabb_overlap_(const bb_AABB_& a, const bb_AABB_& b) {
 
 // RectsOverlap wie bbRectsOverlap: Kanten, die sich nur beruehren, zaehlen
 // nicht (BUG-195).
-inline int bb_RectsOverlap(int x1, int y1, int width1, int height1,
+int bb_RectsOverlap(int x1, int y1, int width1, int height1,
                            int x2, int y2, int width2, int height2) {
     if (x1 + width1 <= x2 || x1 >= x2 + width2 ||
         y1 + height1 <= y2 || y1 >= y2 + height2) return 0;
     return 1;
 }
 
-inline int bb_ImagesOverlap(int h1, int x1, int y1,
+int bb_ImagesOverlap(int h1, int x1, int y1,
                              int h2, int x2, int y2) {
     if (!bb_img_ok_(h1) || !bb_img_ok_(h2)) return 0;
     return bb_aabb_overlap_(bb_img_aabb_(h1, x1, y1),
                             bb_img_aabb_(h2, x2, y2)) ? 1 : 0;
 }
 
-inline int bb_ImageRectOverlap(int handle, int x, int y,
+int bb_ImageRectOverlap(int handle, int x, int y,
                                 int rx, int ry, int rw, int rh) {
     if (!bb_img_ok_(handle)) return 0;
     bb_AABB_ img  = bb_img_aabb_(handle, x, y);
@@ -866,12 +867,12 @@ inline int bb_ImageRectOverlap(int handle, int x, int y,
     return bb_aabb_overlap_(img, rect) ? 1 : 0;
 }
 
-inline int bb_ImagesColl(int h1, int x1, int y1,
+int bb_ImagesColl(int h1, int x1, int y1,
                           int h2, int x2, int y2) {
     return bb_ImagesOverlap(h1, x1, y1, h2, x2, y2);
 }
 
-inline int bb_ImageXColl(int h1, int x1, int y1,
+int bb_ImageXColl(int h1, int x1, int y1,
                           int h2, int x2, int y2) {
     if (!bb_img_ok_(h1) || !bb_img_ok_(h2)) return 0;
     bb_AABB_ a = bb_img_aabb_(h1, x1, y1);
@@ -882,7 +883,7 @@ inline int bb_ImageXColl(int h1, int x1, int y1,
     return (ox1 + ox2) / 2;
 }
 
-inline int bb_ImageYColl(int h1, int x1, int y1,
+int bb_ImageYColl(int h1, int x1, int y1,
                           int h2, int x2, int y2) {
     if (!bb_img_ok_(h1) || !bb_img_ok_(h2)) return 0;
     bb_AABB_ a = bb_img_aabb_(h1, x1, y1);
@@ -915,7 +916,7 @@ inline bool bb_img_solid_(const bb_Image_& img, const bb_FrameData_& fd, int x, 
     return rgb != (img.mask & 0xFFFFFF);
 }
 
-inline int bb_ImagesCollide(int h1, int x1, int y1, int f1,
+int bb_ImagesCollide(int h1, int x1, int y1, int f1,
                              int h2, int x2, int y2, int f2) {
     if (!bb_img_ok_(h1) || !bb_img_ok_(h2)) return 0;
     const bb_FrameData_* a = bb_img_frame_(h1, f1);
@@ -935,7 +936,7 @@ inline int bb_ImagesCollide(int h1, int x1, int y1, int f1,
     return 0;
 }
 
-inline int bb_ImageRectCollide(int handle, int x, int y, int frame,
+int bb_ImageRectCollide(int handle, int x, int y, int frame,
                                 int rx, int ry, int rw, int rh) {
     if (!bb_img_ok_(handle)) return 0;
     const bb_FrameData_* fd = bb_img_frame_(handle, frame);
@@ -963,7 +964,7 @@ inline int bb_ImageRectCollide(int handle, int x, int y, int frame,
 //
 // bb_BufLock_ stores both img_h and img_frame for correct UnlockBuffer flush.
 
-inline int bb_ImageBuffer(int img, int frame = 0) {
+int bb_ImageBuffer(int img, int frame) {
     if (!bb_img_ok_(img)) return 0;
     const auto& image = bb_images_[img];
     if (frame < 0 || frame >= static_cast<int>(image.frames.size())) frame = 0;
@@ -1003,7 +1004,7 @@ inline void bb_canvas_unlock_copy_(int buf, const std::vector<uint8_t>& px);
 
 // Der Buffer ist optional; ohne Angabe gilt der zuletzt mit SetBuffer
 // gesetzte. Im Original sind das `LockBuffer [buffer]` (BUG-44).
-inline void bb_LockBuffer(int buf = bb_active_buffer_) {
+void bb_LockBuffer(int buf) {
     bb_BufLock_& lock = bb_buf_locks_[buf];
     lock = bb_BufLock_{};
 
@@ -1101,7 +1102,7 @@ inline void bb_LockBuffer(int buf = bb_active_buffer_) {
 
 // ---- bb_UnlockBuffer(buf) ----
 
-inline void bb_UnlockBuffer(int buf = bb_active_buffer_) {
+void bb_UnlockBuffer(int buf) {
     auto it = bb_buf_locks_.find(buf);
     if (it == bb_buf_locks_.end() || !it->second.locked) return;
     bb_BufLock_& lock = it->second;
@@ -1204,7 +1205,7 @@ inline int bb_pixel_read_(const uint8_t* p) {
 
 // Der Buffer ist optional; ohne Angabe gilt der zuletzt mit SetBuffer
 // gesetzte. Im Original sind das `ReadPixel ( x,y[,buffer] )` (BUG-44).
-inline int bb_ReadPixel(int x, int y, int buf = bb_active_buffer_) {
+int bb_ReadPixel(int x, int y, int buf) {
     auto it = bb_buf_locks_.find(buf);
     if (it == bb_buf_locks_.end() || !it->second.locked) {
         // Ohne LockBuffer sperrt ReadPixel im Original selbst (lock, getPixel,
@@ -1228,7 +1229,7 @@ inline int bb_ReadPixel(int x, int y, int buf = bb_active_buffer_) {
     return p ? bb_pixel_read_(p) : 0;
 }
 
-inline void bb_WritePixel(int x, int y, int color, int buf = bb_active_buffer_) {
+void bb_WritePixel(int x, int y, int color, int buf) {
     auto it = bb_buf_locks_.find(buf);
     if (it == bb_buf_locks_.end() || !it->second.locked) {
         // Wie ReadPixel: ungesperrt sperrt WritePixel selbst (BUG-63). Auf dem
@@ -1250,14 +1251,14 @@ inline void bb_WritePixel(int x, int y, int color, int buf = bb_active_buffer_) 
     it->second.dirty = true;
 }
 
-inline int bb_ReadPixelFast(int x, int y, int buf = bb_active_buffer_) {
+int bb_ReadPixelFast(int x, int y, int buf) {
     auto it = bb_buf_locks_.find(buf);
     if (it == bb_buf_locks_.end() || !it->second.locked) return 0;
     const uint8_t* p = bb_buf_pixel_fast_(it->second, x, y);
     return p ? bb_pixel_read_(p) : 0;
 }
 
-inline void bb_WritePixelFast(int x, int y, int color, int buf = bb_active_buffer_) {
+void bb_WritePixelFast(int x, int y, int color, int buf) {
     auto it = bb_buf_locks_.find(buf);
     if (it == bb_buf_locks_.end() || !it->second.locked) return;
     uint8_t* p = bb_buf_pixel_fast_(it->second, x, y);
@@ -1268,8 +1269,8 @@ inline void bb_WritePixelFast(int x, int y, int color, int buf = bb_active_buffe
 
 // Der Buffer ist optional; ohne Angabe gilt der zuletzt mit SetBuffer
 // gesetzte. Im Original sind das `CopyPixel src_x,src_y,src_buffer,dest_x,dest_y[,dest_buffer]` (BUG-44).
-inline void bb_CopyPixel(int sx, int sy, int sbuf,
-                          int dx, int dy, int dbuf = bb_active_buffer_) {
+void bb_CopyPixel(int sx, int sy, int sbuf,
+                          int dx, int dy, int dbuf) {
     auto sit = bb_buf_locks_.find(sbuf);
     auto dit = bb_buf_locks_.find(dbuf);
     if (sit == bb_buf_locks_.end() || !sit->second.locked) return;
@@ -1281,8 +1282,8 @@ inline void bb_CopyPixel(int sx, int sy, int sbuf,
     dit->second.dirty = true;
 }
 
-inline void bb_CopyPixelFast(int sx, int sy, int sbuf,
-                               int dx, int dy, int dbuf = bb_active_buffer_) {
+void bb_CopyPixelFast(int sx, int sy, int sbuf,
+                               int dx, int dy, int dbuf) {
     auto sit = bb_buf_locks_.find(sbuf);
     auto dit = bb_buf_locks_.find(dbuf);
     if (sit == bb_buf_locks_.end() || !sit->second.locked) return;
@@ -1360,7 +1361,7 @@ inline bool bb_save_bmp_(const bbString& file, const std::vector<uint8_t>& px,
     return (std::fclose(f) == 0) && ok;
 }
 
-inline int bb_SaveBuffer(int buf, const bbString& file) {
+int bb_SaveBuffer(int buf, const bbString& file) {
     std::vector<uint8_t> px;
     int w = 0, h = 0;
     if (!bb_buf_snapshot_(buf, px, w, h)) return 0;
@@ -1370,7 +1371,7 @@ inline int bb_SaveBuffer(int buf, const bbString& file) {
 // ---- SaveImage(handle, file [,frame=0]) → 1 / 0 ----
 // Im Original saveCanvas auf das Frame - dieselbe BMP wie SaveBuffer.
 // Bis 2026-09-23 schrieb es hier PNG.
-inline int bb_SaveImage(int handle, const bbString& file, int frame = 0) {
+int bb_SaveImage(int handle, const bbString& file, int frame) {
     if (!bb_img_ok_(handle)) return 0;
     if (!bb_img_frame_(handle, frame)) return 0;
     return bb_SaveBuffer(bb_ImageBuffer(handle, frame), file);
@@ -1378,7 +1379,7 @@ inline int bb_SaveImage(int handle, const bbString& file, int frame = 0) {
 
 inline int bb_canvas_size_(int buf, bool width);
 
-inline int bb_BufferWidth(int buf) {
+int bb_BufferWidth(int buf) {
     auto it = bb_buf_locks_.find(buf);
     if (it != bb_buf_locks_.end() && (it->second.locked || it->second.width > 0))
         return it->second.width;
@@ -1390,7 +1391,7 @@ inline int bb_BufferWidth(int buf) {
     return bb_img_ok_(img_h) ? bb_images_[img_h].width : 0;
 }
 
-inline int bb_BufferHeight(int buf) {
+int bb_BufferHeight(int buf) {
     auto it = bb_buf_locks_.find(buf);
     if (it != bb_buf_locks_.end() && (it->second.locked || it->second.height > 0))
         return it->second.height;
@@ -1413,7 +1414,7 @@ inline int bb_BufferHeight(int buf) {
 // `first` is the 0-based index of the first cell to include.
 // Returns 0 on failure (file not found, invalid dimensions).
 
-inline int bb_LoadAnimImage(const bbString& file,
+int bb_LoadAnimImage(const bbString& file,
                              int fw, int fh, int first, int count) {
     if (fw <= 0 || fh <= 0 || count <= 0) return 0;
 
@@ -1479,7 +1480,7 @@ inline int bb_LoadAnimImage(const bbString& file,
 // Copies ImageWidth×ImageHeight pixels from the current back buffer at (x,y)
 // into the specified frame's pixel store and texture.
 
-inline void bb_GrabImage(int handle, int x, int y, int frame = 0) {
+void bb_GrabImage(int handle, int x, int y, int frame) {
     if (!bb_img_ok_(handle)) return;
     bb_FrameData_* fd = bb_img_frame_(handle, frame);
     if (!fd) return;
@@ -1511,7 +1512,7 @@ inline void bb_GrabImage(int handle, int x, int y, int frame = 0) {
 //
 // Deep-copies the entire image (all frames) into a new image handle.
 
-inline int bb_CopyImage(int handle) {
+int bb_CopyImage(int handle) {
     if (!bb_img_ok_(handle)) return 0;
     const auto& src = bb_images_[handle];
 
@@ -1581,7 +1582,7 @@ inline int bb_CopyImage(int handle) {
 //
 // Vertical flip (top↔bottom) in-place on the specified frame.
 
-inline void bb_FlipImage(int handle, int frame = 0) {
+void bb_FlipImage(int handle, int frame) {
     if (!bb_img_ok_(handle)) return;
     bb_FrameData_* fd = bb_img_frame_(handle, frame);
     if (!fd || fd->pixels.empty()) return;
@@ -1604,7 +1605,7 @@ inline void bb_FlipImage(int handle, int frame = 0) {
 //
 // Horizontal mirror (left↔right) in-place on the specified frame.
 
-inline void bb_MirrorImage(int handle, int frame = 0) {
+void bb_MirrorImage(int handle, int frame) {
     if (!bb_img_ok_(handle)) return;
     bb_FrameData_* fd = bb_img_frame_(handle, frame);
     if (!fd || fd->pixels.empty()) return;

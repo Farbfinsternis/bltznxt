@@ -7,9 +7,16 @@ WEAK-17: Die Befehlstabelle war handgepflegt und wich von der Runtime ab —
 für den semantischen Pass unbrauchbar.
 
 Einzige Wahrheit ist jetzt die Runtime selbst: dieses Skript liest die
-`inline`-Signaturen aus `src/compiler/bb_*.h` und schreibt daraus die Tabelle.
-Was der Compiler über einen Befehl weiß, ist damit per Konstruktion das, was
-der erzeugte C++-Code tatsächlich aufruft.
+Signaturen aus `src/compiler/bb_*.h` und schreibt daraus die Tabelle. Was der
+Compiler über einen Befehl weiß, ist damit per Konstruktion das, was der
+erzeugte C++-Code tatsächlich aufruft.
+
+Seit dem Speed-Update (SPEED.md) sieht das Programm nur `bb_api.h`: die
+leichten Header ganz (`inline`), von allen anderen Befehlen die Deklaration
+mit Vorgabewerten. Gelesen werden deshalb `inline`-Signaturen und
+Deklarationen (`...);`); die Definitionen ohne `inline` und ohne Vorgaben in
+den übrigen Headern nicht - jede hat ihre Deklaration in `bb_api.h`, dafür
+sorgt -Werror=missing-declarations beim Bau der Laufzeit.
 
 Aufruf aus dem Projektwurzelverzeichnis:
 
@@ -37,7 +44,7 @@ PARAM_MAP = {"int": "%", "bool": "%", "float": "#", "double": "#",
 # dazugekommen.
 SKIP = {"Main", "IntegerContext", "ToInt", "ToFloat", "ToNum", "CaseEq"}
 
-SIG_RE = re.compile(r"^inline\s+(void|int|float|double|bool|bbString|bb_Ext)\s+"
+SIG_RE = re.compile(r"^(inline\s+)?(void|int|float|double|bool|bbString|bb_Ext)\s+"
                     r"bb_([A-Z][A-Za-z0-9_]*)\s*\(", re.MULTILINE)
 
 # Print, Write, Min und Max nehmen in der Runtime jeden Typ (Templates). Der
@@ -105,7 +112,7 @@ def scan_header(path):
     src = io.open(path, encoding="utf-8", newline="").read()
     found = []
     for m in SIG_RE.finditer(src):
-        name = m.group(2)
+        name = m.group(3)
         if name in SKIP or name.endswith("_"):
             continue
         # Parameterliste bis zur passenden schliessenden Klammer einlesen
@@ -119,6 +126,9 @@ def scan_header(path):
                 if depth == 0:
                     break
             j += 1
+        # Ohne inline nur Deklarationen (bb_api.h), keine Definitionen
+        if not m.group(1) and not src[j + 1:].lstrip().startswith(";"):
+            continue
         params = []
         ok = True
         for idx, p in enumerate(split_params(src[i + 1:j]), 1):
@@ -129,7 +139,7 @@ def scan_header(path):
             params.append(parsed)
         if not ok:
             continue
-        found.append((name, RET_MAP[m.group(1)], params, False))
+        found.append((name, RET_MAP[m.group(2)], params, False))
 
     for m in TEMPLATE_RE.finditer(src):
         name = m.group(2)

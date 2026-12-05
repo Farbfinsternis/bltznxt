@@ -651,7 +651,7 @@ inline std::vector<int> bb_tform_scale_(const unsigned char* src, int sw, int sh
   return out;
 }
 
-inline int bb_LoadBuffer(int buf, const bbString& file) {
+int bb_LoadBuffer(int buf, const bbString& file) {
   int sw = 0, sh = 0, ch = 0;
   unsigned char* data = bb_load_rgba_(file.c_str(), &sw, &sh, &ch);
   if (!data) return 0;

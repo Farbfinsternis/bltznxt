@@ -517,7 +517,7 @@ inline void bb_gl_fullscreen_overhang_(int gw, int gh) {
 // bb_Graphics3D
 // ============================================================
 
-inline void bb_Graphics3D(int w, int h, int depth = 32, int mode = 0) {
+void bb_Graphics3D(int w, int h, int depth, int mode) {
   const bb_GfxKind_ m = bb_gfx_mode_(mode, true);   // BUG-208, siehe bb_graphics2d.h
   bb_console_release_();   // das Grafikfenster ersetzt das Textfenster (bb_sdl.h)
   bb_gfx_width_  = w;

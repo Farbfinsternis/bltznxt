@@ -119,7 +119,7 @@ inline const std::unordered_map<std::string, bb_LoaderMat_> bb_loader_mats_defau
 inline const bool bb_loader_reset_reg_ =
     (bb_loader_reset_hook_ = [] { bb_loader_mats_ = bb_loader_mats_default_; }, true);
 
-inline void bb_LoaderMatrix(const bbString& file_ext,
+void bb_LoaderMatrix(const bbString& file_ext,
                             float xx, float xy, float xz,
                             float yx, float yy, float yz,
                             float zx, float zy, float zz) {
@@ -1450,7 +1450,7 @@ inline int bb_load_gltf_tree_(const bbString& file, int parent, bool animonly = 
   return bb_load_gltf_(file, lm.m, parent, animonly);
 }
 
-inline int bb_LoadMesh(const bbString& file, int parent = 0) {
+int bb_LoadMesh(const bbString& file, int parent) {
   bb_parent_chk_(parent);   // vor dem Laden, wie bbLoadMesh (BUG-170)
   const bbString ext = bb_file_ext_lower_(file);
   if (ext == ".3ds") return bb_load_3ds_(file, parent);
@@ -1494,7 +1494,7 @@ inline int bb_load_anim_(const bbString& file, int parent, bool animonly) {
 // LoadAnimMesh behaelt die Hierarchie und die Animation. Danach steht das
 // Modell auf Bild 0 der ersten Sequenz, ohne zu laufen - bbLoadAnimMesh ruft
 // animate(1,0,0,0).
-inline int bb_LoadAnimMesh(const bbString& file, int parent = 0) {
+int bb_LoadAnimMesh(const bbString& file, int parent) {
   bb_parent_chk_(parent);
   const bbString ext = bb_file_ext_lower_(file);
   if (ext != ".x" && ext != ".3ds" && ext != ".b3d" && !bb_is_gltf_ext_(ext))
@@ -1511,7 +1511,7 @@ inline int bb_LoadAnimMesh(const bbString& file, int parent = 0) {
 // Die Sequenzen einer zweiten Datei anhaengen, ohne ihre Netze zu laden
 // (HINT_ANIMONLY). Zugeordnet wird ueber die Namen der Entities. Ohne
 // Animator an der Entity: -1, und die Datei wird gar nicht erst gelesen.
-inline int bb_LoadAnimSeq(int entity, const bbString& file) {
+int bb_LoadAnimSeq(int entity, const bbString& file) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e->animator) return -1;
   if (const int t = bb_load_anim_(file, 0, true)) {

@@ -111,7 +111,7 @@ inline int bb_brush_register_(const bb_Brush_& b) {
 
 // Vorgabe 255,255,255 - laut Doku und laut Signatur des Originals
 // ("%CreateBrush#red=255#green=255#blue=255").
-inline int bb_CreateBrush(float r = 255.0f, float g = 255.0f, float b = 255.0f) {
+int bb_CreateBrush(float r, float g, float b) {
   bb_Brush_ br;
   br.r = r; br.g = g; br.b = b;
   return bb_brush_register_(br);
@@ -121,8 +121,8 @@ inline int bb_CreateBrush(float r = 255.0f, float g = 255.0f, float b = 255.0f) 
 // Im Original genau diese Reihenfolge, und die Skalierung ist dieselbe
 // Rechnung wie bei ScaleTexture (dort `t->setScale( 1/u, 1/v )`).
 // Laesst sich die Textur nicht laden, kommt 0 heraus - kein leerer Brush.
-inline int bb_LoadBrush(const bbString& file, int flags = 1,
-                        float u_scale = 1.0f, float v_scale = 1.0f) {
+int bb_LoadBrush(const bbString& file, int flags,
+                        float u_scale, float v_scale) {
   int t = bb_LoadTexture(file, flags);
   if (!t) return 0;
   if (u_scale != 1.0f || v_scale != 1.0f) bb_ScaleTexture(t, u_scale, v_scale);
@@ -132,24 +132,24 @@ inline int bb_LoadBrush(const bbString& file, int flags = 1,
   return bb_brush_register_(br);
 }
 
-inline void bb_FreeBrush(int brush) { bb_brushes_.erase(brush); }
+void bb_FreeBrush(int brush) { bb_brushes_.erase(brush); }
 
-inline void bb_BrushColor(int brush, float r, float g, float b) {
+void bb_BrushColor(int brush, float r, float g, float b) {
   if (auto* br = bb_brush_get_(brush)) { br->r = r; br->g = g; br->b = b; }
 }
 
-inline void bb_BrushAlpha(int brush, float alpha) {
+void bb_BrushAlpha(int brush, float alpha) {
   if (auto* br = bb_brush_get_(brush)) br->alpha = alpha;
 }
 
-inline void bb_BrushShininess(int brush, float shininess) {
+void bb_BrushShininess(int brush, float shininess) {
   if (auto* br = bb_brush_get_(brush)) br->shininess = shininess;
 }
 
 // Bis zu acht Lagen. Die Doku nennt bei BrushTexture vier (0-3) und bei
 // GetBrushTexture acht (0-7); das Original haelt gxScene::MAX_TEXTURES
 // Lagen, gezeichnet werden die ersten vier.
-inline void bb_BrushTexture(int brush, int texture, int frame = 0, int index = 0) {
+void bb_BrushTexture(int brush, int texture, int frame, int index) {
   auto* br = bb_brush_get_(brush);
   if (!br || index < 0 || index >= BB_TEX_SLOTS) return;
   br->tex.tex[index]   = bb_texture_ref_(texture);
@@ -162,7 +162,7 @@ inline void bb_BrushTexture(int brush, int texture, int frame = 0, int index = 0
 // seine Textur nicht weg. Auch eine leere Lage bekommt ein Handle, das auf
 // keine Textur zeigt: TextureName liefert darauf "", EntityTexture nimmt die
 // Textur weg - gemessen build/bug223_20261027, wie im Original (BUG-223).
-inline int bb_GetBrushTexture(int brush, int index = 0) {
+int bb_GetBrushTexture(int brush, int index) {
   auto* br = bb_brush_get_(brush);
   if (!br || index < 0 || index >= BB_TEX_SLOTS) return 0;
   return bb_texture_register_(br->tex.tex[index]);
@@ -170,11 +170,11 @@ inline int bb_GetBrushTexture(int brush, int index = 0) {
 
 // 1 = Alpha, 2 = Multiply, 3 = Add. 0 heisst "nicht gesetzt" und ueberlaesst
 // die Entscheidung dem Flaechenbrush.
-inline void bb_BrushBlend(int brush, int blend) {
+void bb_BrushBlend(int brush, int blend) {
   if (auto* br = bb_brush_get_(brush)) br->blend = blend;
 }
 
-inline void bb_BrushFX(int brush, int fx) {
+void bb_BrushFX(int brush, int fx) {
   if (auto* br = bb_brush_get_(brush)) br->fx = fx;
 }
 

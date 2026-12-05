@@ -122,7 +122,10 @@ for f in tests/neg_*.bb; do
 done
 
 # ---- Mehrprozess-Tests der Net-Befehle (tests/net/) ----
-net_result=$(bash tests/net/run_net_tests.sh | tee /dev/stderr | tail -1)
+# Ausgabe erst sammeln, dann zeigen: "tee /dev/stderr" oeffnet unter Git Bash
+# eine umgeleitete Logdatei neu und leert sie dabei
+net_out=$(bash tests/net/run_net_tests.sh); echo "$net_out"
+net_result=$(tail -1 <<< "$net_out")
 net_re="([0-9]+) passed, ([0-9]+) failed, ([0-9]+) skipped"
 if [[ "$net_result" =~ $net_re ]]; then
     ((PASS += BASH_REMATCH[1])); ((FAIL += BASH_REMATCH[2])); ((SKIP += BASH_REMATCH[3]))
@@ -131,7 +134,8 @@ else
 fi
 
 # ---- Plugin-System (tests/plugins/, PLUGINS.md) ----
-plug_result=$(bash tests/plugins/run_plugin_tests.sh | tee /dev/stderr | tail -1)
+plug_out=$(bash tests/plugins/run_plugin_tests.sh); echo "$plug_out"
+plug_result=$(tail -1 <<< "$plug_out")
 if [[ "$plug_result" =~ $net_re ]]; then
     ((PASS += BASH_REMATCH[1])); ((FAIL += BASH_REMATCH[2])); ((SKIP += BASH_REMATCH[3]))
 else

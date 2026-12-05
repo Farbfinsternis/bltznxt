@@ -79,7 +79,7 @@ inline void bb_surface_touch_(int h) {
 // ============================================================
 
 // 1-basiert. Ausserhalb des Bereichs 0 - siehe die Anmerkung oben.
-inline int bb_GetSurface(int mesh, int surface_index) {
+int bb_GetSurface(int mesh, int surface_index) {
   auto* me = bb_mesh_chk_(mesh);
   if (!me) return 0;
   if (surface_index < 1 ||
@@ -87,7 +87,7 @@ inline int bb_GetSurface(int mesh, int surface_index) {
   return bb_surface_handle_(mesh, surface_index - 1);
 }
 
-inline int bb_CreateSurface(int mesh, int brush = 0) {
+int bb_CreateSurface(int mesh, int brush) {
   auto* me = bb_mesh_chk_(mesh);
   if (!me) return 0;
   me->surfaces().emplace_back();
@@ -95,7 +95,7 @@ inline int bb_CreateSurface(int mesh, int brush = 0) {
   return bb_surface_handle_(mesh, static_cast<int>(me->surfaces().size()) - 1);
 }
 
-inline int bb_FindSurface(int mesh, int brush) {
+int bb_FindSurface(int mesh, int brush) {
   auto* me = bb_mesh_chk_(mesh);
   auto* b  = bb_brush_get_(brush);
   if (!me || !b) return 0;
@@ -106,21 +106,21 @@ inline int bb_FindSurface(int mesh, int brush) {
 }
 
 // Wie GetEntityBrush eine Kopie, kein Verweis.
-inline int bb_GetSurfaceBrush(int surface) {
+int bb_GetSurfaceBrush(int surface) {
   auto* s = bb_surface_get_(surface);
   if (!s) return 0;
   return bb_brush_register_(s->brush);
 }
 
-inline void bb_PaintSurface(int surface, int brush) {
+void bb_PaintSurface(int surface, int brush) {
   auto* s = bb_surface_get_(surface);
   auto* b = bb_brush_get_(brush);
   if (!s || !b) return;
   s->brush = *b;
 }
 
-inline void bb_ClearSurface(int surface, int clear_vertices = 1,
-                            int clear_triangles = 1) {
+void bb_ClearSurface(int surface, int clear_vertices,
+                            int clear_triangles) {
   auto* s = bb_surface_get_(surface);
   if (!s) return;
   if (clear_vertices)  s->vertices.clear();
@@ -134,12 +134,12 @@ inline void bb_ClearSurface(int surface, int clear_vertices = 1,
 // Zaehlen
 // ============================================================
 
-inline int bb_CountVertices(int surface) {
+int bb_CountVertices(int surface) {
   auto* s = bb_surface_get_(surface);
   return s ? static_cast<int>(s->vertices.size()) / BB_VF : 0;
 }
 
-inline int bb_CountTriangles(int surface) {
+int bb_CountTriangles(int surface) {
   auto* s = bb_surface_get_(surface);
   return s ? static_cast<int>(s->indices.size()) / 3 : 0;
 }
@@ -150,8 +150,8 @@ inline int bb_CountTriangles(int surface) {
 
 // Das dritte Texturmass wird verworfen - im Original genauso, siehe oben.
 // Beide Koordinatensaetze bekommen dasselbe Paar, die Farbe deckendes Weiss.
-inline int bb_AddVertex(int surface, float x, float y, float z,
-                        float u = 0.0f, float v = 0.0f, float w = 1.0f) {
+int bb_AddVertex(int surface, float x, float y, float z,
+                        float u, float v, float w) {
   (void)w;
   auto* s = bb_surface_get_(surface);
   if (!s) return 0;
@@ -161,7 +161,7 @@ inline int bb_AddVertex(int surface, float x, float y, float z,
   return static_cast<int>(s->vertices.size()) / BB_VF - 1;
 }
 
-inline int bb_AddTriangle(int surface, int v0, int v1, int v2) {
+int bb_AddTriangle(int surface, int v0, int v1, int v2) {
   auto* s = bb_surface_get_(surface);
   if (!s) return 0;
   s->indices.push_back(static_cast<unsigned>(v0));
@@ -181,14 +181,14 @@ inline float* bb_vertex_at_(int surface, int index) {
   return &s->vertices[static_cast<size_t>(index) * BB_VF];
 }
 
-inline void bb_VertexCoords(int surface, int index, float x, float y, float z) {
+void bb_VertexCoords(int surface, int index, float x, float y, float z) {
   float* p = bb_vertex_at_(surface, index);
   if (!p) return;
   p[0] = x; p[1] = y; p[2] = z;
   bb_surface_touch_(surface);
 }
 
-inline void bb_VertexNormal(int surface, int index,
+void bb_VertexNormal(int surface, int index,
                             float nx, float ny, float nz) {
   float* p = bb_vertex_at_(surface, index);
   if (!p) return;
@@ -198,8 +198,8 @@ inline void bb_VertexNormal(int surface, int index,
 
 // r, g, b werden auf 0-255 geklemmt, Alpha auf 0-1 und dann in ein Byte
 // gerechnet - deshalb kommt aus 0.5 spaeter 0.498039 zurueck.
-inline void bb_VertexColor(int surface, int index, float red, float green,
-                           float blue, float alpha = 1.0f) {
+void bb_VertexColor(int surface, int index, float red, float green,
+                           float blue, float alpha) {
   float* p = bb_vertex_at_(surface, index);
   if (!p) return;
   auto clamp255 = [](float x) {
@@ -215,8 +215,8 @@ inline void bb_VertexColor(int surface, int index, float red, float green,
 }
 
 // coord_set 0 oder 1; anders als AddVertex wird nur der angegebene gesetzt.
-inline void bb_VertexTexCoords(int surface, int index, float u, float v,
-                               float w = 1.0f, int coord_set = 0) {
+void bb_VertexTexCoords(int surface, int index, float u, float v,
+                               float w, int coord_set) {
   (void)w;
   float* p = bb_vertex_at_(surface, index);
   if (!p) return;
@@ -229,56 +229,56 @@ inline void bb_VertexTexCoords(int surface, int index, float u, float v,
 // Lesen
 // ============================================================
 
-inline float bb_VertexX(int surface, int index) {
+float bb_VertexX(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index); return p ? p[0] : 0.0f;
 }
-inline float bb_VertexY(int surface, int index) {
+float bb_VertexY(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index); return p ? p[1] : 0.0f;
 }
-inline float bb_VertexZ(int surface, int index) {
+float bb_VertexZ(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index); return p ? p[2] : 0.0f;
 }
-inline float bb_VertexNX(int surface, int index) {
+float bb_VertexNX(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index); return p ? p[3] : 0.0f;
 }
-inline float bb_VertexNY(int surface, int index) {
+float bb_VertexNY(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index); return p ? p[4] : 0.0f;
 }
-inline float bb_VertexNZ(int surface, int index) {
+float bb_VertexNZ(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index); return p ? p[5] : 0.0f;
 }
-inline float bb_VertexRed(int surface, int index) {
+float bb_VertexRed(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index);
   return p ? p[10] * 255.0f : 0.0f;
 }
-inline float bb_VertexGreen(int surface, int index) {
+float bb_VertexGreen(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index);
   return p ? p[11] * 255.0f : 0.0f;
 }
-inline float bb_VertexBlue(int surface, int index) {
+float bb_VertexBlue(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index);
   return p ? p[12] * 255.0f : 0.0f;
 }
-inline float bb_VertexAlpha(int surface, int index) {
+float bb_VertexAlpha(int surface, int index) {
   const float* p = bb_vertex_at_(surface, index); return p ? p[13] : 0.0f;
 }
-inline float bb_VertexU(int surface, int index, int coord_set = 0) {
+float bb_VertexU(int surface, int index, int coord_set) {
   const float* p = bb_vertex_at_(surface, index);
   return p ? p[(coord_set == 1) ? 8 : 6] : 0.0f;
 }
-inline float bb_VertexV(int surface, int index, int coord_set = 0) {
+float bb_VertexV(int surface, int index, int coord_set) {
   const float* p = bb_vertex_at_(surface, index);
   return p ? p[(coord_set == 1) ? 9 : 7] : 0.0f;
 }
 // Immer 1 - das Original gibt bedingungslos 1 zurueck, weil es das dritte
 // Mass gar nicht erst speichert.
-inline float bb_VertexW(int surface, int index, int coord_set = 0) {
+float bb_VertexW(int surface, int index, int coord_set) {
   (void)surface; (void)index; (void)coord_set;
   return 1.0f;
 }
 
 // vertex ist die Ecke 0, 1 oder 2.
-inline int bb_TriangleVertex(int surface, int index, int vertex) {
+int bb_TriangleVertex(int surface, int index, int vertex) {
   auto* s = bb_surface_get_(surface);
   if (!s || vertex < 0 || vertex > 2 || index < 0) return 0;
   const size_t k = static_cast<size_t>(index) * 3 + vertex;

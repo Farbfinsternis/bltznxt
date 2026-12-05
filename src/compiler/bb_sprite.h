@@ -66,13 +66,13 @@ static inline bb_SpriteEntity_* bb_sprite_chk_(int h) {
   return bb_sprite_ent_(h);
 }
 
-inline int bb_CreateSprite(int parent = 0) {
+int bb_CreateSprite(int parent) {
   auto s = std::make_unique<bb_SpriteEntity_>();
   s->brush.fx = 1;               // setFX( FX_FULLBRIGHT )
   return bb_entity_register_(std::move(s), parent);
 }
 
-inline int bb_LoadSprite(const bbString& file, int texture_flags = 1, int parent = 0) {
+int bb_LoadSprite(const bbString& file, int texture_flags, int parent) {
   bb_parent_chk_(parent);   // vor dem Laden (BUG-170)
   int th = bb_LoadTexture(file, texture_flags);
   if (!th) return 0;
@@ -90,19 +90,19 @@ inline int bb_LoadSprite(const bbString& file, int texture_flags = 1, int parent
   return bb_entity_register_(std::move(s), parent);
 }
 
-inline void bb_RotateSprite(int sprite, float angle) {
+void bb_RotateSprite(int sprite, float angle) {
   if (auto* s = bb_sprite_chk_(sprite)) s->rot = angle * BB_D2R_;
 }
 
-inline void bb_ScaleSprite(int sprite, float x_scale, float y_scale) {
+void bb_ScaleSprite(int sprite, float x_scale, float y_scale) {
   if (auto* s = bb_sprite_chk_(sprite)) { s->xscale = x_scale; s->yscale = y_scale; }
 }
 
-inline void bb_HandleSprite(int sprite, float x_handle, float y_handle) {
+void bb_HandleSprite(int sprite, float x_handle, float y_handle) {
   if (auto* s = bb_sprite_chk_(sprite)) { s->xhandle = x_handle; s->yhandle = y_handle; }
 }
 
-inline void bb_SpriteViewMode(int sprite, int view_mode) {
+void bb_SpriteViewMode(int sprite, int view_mode) {
   if (auto* s = bb_sprite_chk_(sprite)) s->viewMode = view_mode;
 }
 

@@ -71,7 +71,7 @@ static inline bb_CameraEntity_* bb_cam_chk_(int h) {
 // Wie bbCreateCamera: die neue Kamera uebernimmt den aktuellen Viewport des
 // Zeichenpuffers (gx_canvas->getViewport) - ohne Viewport-Befehl ist das die
 // volle Grafikgroesse (BUG-166).
-inline int bb_CreateCamera(int parent = 0) {
+int bb_CreateCamera(int parent) {
   auto cam = std::make_unique<bb_CameraEntity_>();
   if (bb_viewport_active_) {
     cam->vpX = bb_viewport_rect_.x;
@@ -89,27 +89,27 @@ inline int bb_CreateCamera(int parent = 0) {
 // Camera settings
 // ============================================================
 
-inline void bb_CameraRange(int h, float near_clip, float far_clip) {
+void bb_CameraRange(int h, float near_clip, float far_clip) {
   if (auto* c = bb_cam_chk_(h)) { c->near_ = near_clip; c->far_ = far_clip; }
 }
 
 // zoom=1 → 90° HFOV.  zoom=2 → ~53° HFOV.  Standard Blitz3D convention.
-inline void bb_CameraZoom(int h, float zoom) {
+void bb_CameraZoom(int h, float zoom) {
   if (auto* c = bb_cam_chk_(h); c && zoom > 0.0f) c->zoom = zoom;
 }
 
-inline void bb_CameraProjMode(int h, int mode) {
+void bb_CameraProjMode(int h, int mode) {
   if (auto* c = bb_cam_chk_(h)) c->projMode = mode;
 }
 
 // Viewport in Blitz3D pixel coords (y=0 is top-left).
-inline void bb_CameraViewport(int h, int x, int y, int w, int hh) {
+void bb_CameraViewport(int h, int x, int y, int w, int hh) {
   if (auto* c = bb_cam_chk_(h)) { c->vpX = x; c->vpY = y; c->vpW = w; c->vpH = hh; }
 }
 
 // Per-camera cls mode. Ohne gueltige Kamera wirkungslos (BUG-137: der
 // fruehere Ersatzzustand fuer RenderWorld ohne Kamera ist entfallen).
-inline void bb_CameraClsMode(int h, int cls_color, int cls_zbuf) {
+void bb_CameraClsMode(int h, int cls_color, int cls_zbuf) {
   if (auto* c = bb_cam_chk_(h)) {
     c->clsColor = (cls_color != 0);
     c->clsZbuf  = (cls_zbuf  != 0);
@@ -119,7 +119,7 @@ inline void bb_CameraClsMode(int h, int cls_color, int cls_zbuf) {
 // Die Farbe ist im Original Float: "CameraClsColor%camera#red#green#blue",
 // bbCameraClsColor rechnet r*ctof (1/255). Bis BUG-62 stand hier int, und
 // ein "127.5" verlor still seinen Nachkommateil.
-inline void bb_CameraClsColor(int h, float r, float g, float b) {
+void bb_CameraClsColor(int h, float r, float g, float b) {
   if (auto* c = bb_cam_chk_(h)) {
     c->clsR = r; c->clsG = g; c->clsB = b;
   }
@@ -129,16 +129,16 @@ inline void bb_CameraClsColor(int h, float r, float g, float b) {
 // und far, der Abstand eben entlang der Blickachse - der Bildrand bekommt bei
 // gleicher Tiefe genau so viel Nebel wie die Mitte. Modus 2 und andere Werte
 // zeichnen ohne Nebel. Gerechnet wird er je Bildpunkt im Shader (bb_fog).
-inline void bb_CameraFogMode(int h, int mode) {
+void bb_CameraFogMode(int h, int mode) {
   if (auto* c = bb_cam_chk_(h)) c->fogMode = mode;
 }
 
-inline void bb_CameraFogRange(int h, float near_, float far_) {
+void bb_CameraFogRange(int h, float near_, float far_) {
   if (auto* c = bb_cam_chk_(h)) { c->fogNear = near_; c->fogFar = far_; }
 }
 
 // Float 0..255 wie CameraClsColor (BUG-62).
-inline void bb_CameraFogColor(int h, float r, float g, float b) {
+void bb_CameraFogColor(int h, float r, float g, float b) {
   if (auto* c = bb_cam_chk_(h)) { c->fogR = r; c->fogG = g; c->fogB = b; }
 }
 

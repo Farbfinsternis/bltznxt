@@ -22,7 +22,7 @@
 typedef std::string bbString;
 
 // Steht in bb_system.h, das erst nach diesem Header kommt.
-inline void bb_RuntimeError(const bbString &msg);
+[[noreturn]] void bb_RuntimeError(const bbString &msg);   // bb_system.h; endet mit exit(1)
 
 // Pruefungen aus bbruntime/bbstring.cpp (CHKPOS, CHKOFF). Das Original
 // wirft sie auch ohne Debug; das Programm endet dort mit dieser Meldung

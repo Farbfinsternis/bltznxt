@@ -622,11 +622,11 @@ struct bb_CollInfo_ { int dstType, method, response; };
 
 inline std::vector<bb_CollInfo_> bb_coll_rules_[1000];
 
-inline void bb_ClearCollisions() {
+void bb_ClearCollisions() {
   for (int k = 0; k < 1000; ++k) bb_coll_rules_[k].clear();
 }
 
-inline void bb_Collisions(int src_type, int dest_type, int method, int response) {
+void bb_Collisions(int src_type, int dest_type, int method, int response) {
   if (src_type < 0 || src_type > 999 || dest_type < 0 || dest_type > 999) return;
   bb_coll_rules_[src_type].push_back({ dest_type, method, response });
 }
@@ -642,7 +642,7 @@ static inline void bb_entity_type_rec_(bb_Entity_* e, int type) {
     if (bb_Entity_* c = bb_entity_get_(k)) bb_entity_type_rec_(c, type);
 }
 
-inline void bb_EntityType(int entity, int type, int recursive = 0) {
+void bb_EntityType(int entity, int type, int recursive) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e || type < 0 || type > 999) return;
   if (recursive) { bb_entity_type_rec_(e, type); return; }
@@ -650,13 +650,13 @@ inline void bb_EntityType(int entity, int type, int recursive = 0) {
   bb_ResetEntity(entity);
 }
 
-inline int bb_GetEntityType(int entity) {
+int bb_GetEntityType(int entity) {
   bb_Entity_* e = bb_ent_chk_(entity);
   return e ? e->collType : 0;
 }
 
 // Der Obscurer ist im Original vorbelegt: EntityPickMode%...%obscurer=1.
-inline void bb_EntityPickMode(int entity, int mode, int obscurer = 1) {
+void bb_EntityPickMode(int entity, int mode, int obscurer) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e) return;
   e->pickMode = mode;
@@ -664,14 +664,14 @@ inline void bb_EntityPickMode(int entity, int mode, int obscurer = 1) {
 }
 
 // EntityRadius y=0 bedeutet "wie x" (bbEntityRadius).
-inline void bb_EntityRadius(int entity, float x_radius, float y_radius = 0) {
+void bb_EntityRadius(int entity, float x_radius, float y_radius) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e) return;
   e->collRadX = x_radius;
   e->collRadY = y_radius ? y_radius : x_radius;
 }
 
-inline void bb_EntityBox(int entity, float x, float y, float z, float w, float h, float d) {
+void bb_EntityBox(int entity, float x, float y, float z, float w, float h, float d) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e) return;
   const float ax = x, ay = y, az = z, bx = x + w, by = y + h, bz = z + d;
@@ -687,7 +687,7 @@ inline void bb_EntityBox(int entity, float x, float y, float z, float w, float h
 // Abfragen nach dem UpdateWorld
 // ============================================================
 
-inline int bb_CountCollisions(int entity) {
+int bb_CountCollisions(int entity) {
   bb_Entity_* e = bb_ent_chk_(entity);
   return e ? static_cast<int>(e->colls.size()) : 0;
 }
@@ -700,7 +700,7 @@ static inline const bb_ObjColl_* bb_coll_at_(int entity, int index) {
   return &e->colls[index - 1];
 }
 
-inline int bb_EntityCollided(int entity, int type) {
+int bb_EntityCollided(int entity, int type) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e) return 0;
   for (const auto& c : e->colls) {
@@ -710,19 +710,19 @@ inline int bb_EntityCollided(int entity, int type) {
   return 0;
 }
 
-inline float bb_CollisionX(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->coords[0] : 0; }
-inline float bb_CollisionY(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->coords[1] : 0; }
-inline float bb_CollisionZ(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->coords[2] : 0; }
-inline float bb_CollisionNX(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->normal[0] : 0; }
-inline float bb_CollisionNY(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->normal[1] : 0; }
-inline float bb_CollisionNZ(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->normal[2] : 0; }
-inline float bb_CollisionTime(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->time : 0; }
-inline int   bb_CollisionEntity(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->with : 0; }
-inline int   bb_CollisionTriangle(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->index : 0; }
+float bb_CollisionX(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->coords[0] : 0; }
+float bb_CollisionY(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->coords[1] : 0; }
+float bb_CollisionZ(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->coords[2] : 0; }
+float bb_CollisionNX(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->normal[0] : 0; }
+float bb_CollisionNY(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->normal[1] : 0; }
+float bb_CollisionNZ(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->normal[2] : 0; }
+float bb_CollisionTime(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->time : 0; }
+int   bb_CollisionEntity(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->with : 0; }
+int   bb_CollisionTriangle(int entity, int index) { auto* c = bb_coll_at_(entity, index); return c ? c->index : 0; }
 
 // CollisionSurface liefert im Original den Zeiger auf die Surface; bei uns
 // ist es das Handle, unter dem GetSurface sie meldet (bb_surface.h).
-inline int bb_CollisionSurface(int entity, int index) {
+int bb_CollisionSurface(int entity, int index) {
   auto* c = bb_coll_at_(entity, index);
   return c ? c->surface : 0;
 }
@@ -949,12 +949,12 @@ static inline int bb_trace_ray_(const bb_Line_& line, float radius) {
   return hit->handle;
 }
 
-inline int bb_LinePick(float x, float y, float z, float dx, float dy, float dz,
-                       float radius = 0) {
+int bb_LinePick(float x, float y, float z, float dx, float dy, float dz,
+                       float radius) {
   return bb_trace_ray_({ { x, y, z }, { dx, dy, dz } }, radius);
 }
 
-inline int bb_EntityPick(int entity, float range) {
+int bb_EntityPick(int entity, float range) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e) return 0;
   const float* w = bb_entity_world_(e);
@@ -963,20 +963,20 @@ inline int bb_EntityPick(int entity, float range) {
   return bb_trace_ray_(l, 0);
 }
 
-inline float bb_PickedX()  { return bb_picked_.coords[0]; }
-inline float bb_PickedY()  { return bb_picked_.coords[1]; }
-inline float bb_PickedZ()  { return bb_picked_.coords[2]; }
-inline float bb_PickedNX() { return bb_picked_.normal[0]; }
-inline float bb_PickedNY() { return bb_picked_.normal[1]; }
-inline float bb_PickedNZ() { return bb_picked_.normal[2]; }
-inline float bb_PickedTime()   { return bb_picked_.time; }
-inline int   bb_PickedEntity() { return bb_picked_.with; }
-inline int   bb_PickedTriangle() { return bb_picked_.index; }
-inline int   bb_PickedSurface() { return bb_picked_.surface; }
+float bb_PickedX()  { return bb_picked_.coords[0]; }
+float bb_PickedY()  { return bb_picked_.coords[1]; }
+float bb_PickedZ()  { return bb_picked_.coords[2]; }
+float bb_PickedNX() { return bb_picked_.normal[0]; }
+float bb_PickedNY() { return bb_picked_.normal[1]; }
+float bb_PickedNZ() { return bb_picked_.normal[2]; }
+float bb_PickedTime()   { return bb_picked_.time; }
+int   bb_PickedEntity() { return bb_picked_.with; }
+int   bb_PickedTriangle() { return bb_picked_.index; }
+int   bb_PickedSurface() { return bb_picked_.surface; }
 
 // EntityVisible: freie Sichtlinie zwischen zwei Entities (World::checkLOS).
 // Nur Entities mit Pickmodus **und** Obscurer-Flag stehen im Weg.
-inline int bb_EntityVisible(int src, int dest) {
+int bb_EntityVisible(int src, int dest) {
   bb_Entity_* a = bb_ent_chk_(src);
   bb_Entity_* b = bb_ent_chk_(dest);
   if (!a || !b) return 0;

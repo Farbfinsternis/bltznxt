@@ -38,7 +38,7 @@ inline char** bb_argv_ = nullptr;
 // jedem Start fast denselben Wert. Wie im Original ein 32-Bit-Wert, der nach
 // 24,8 Tagen Laufzeit negativ wird und nach 49,7 Tagen umlaeuft; Abstaende
 // (MilliSecs() - t0) stimmen trotzdem.
-inline int bb_MilliSecs() {
+int bb_MilliSecs() {
 #ifdef _WIN32
   return static_cast<int>(timeGetTime());
 #else
@@ -50,7 +50,7 @@ inline int bb_MilliSecs() {
 }
 
 // Returns current date as "DD Mon YYYY" (e.g. "23 Feb 2026")
-inline bbString bb_CurrentDate() {
+bbString bb_CurrentDate() {
   std::time_t t = std::time(nullptr);
   char buf[32];
   std::strftime(buf, sizeof(buf), "%d %b %Y", std::localtime(&t));
@@ -58,7 +58,7 @@ inline bbString bb_CurrentDate() {
 }
 
 // Returns current time as "HH:MM:SS" (e.g. "14:30:45")
-inline bbString bb_CurrentTime() {
+bbString bb_CurrentTime() {
   std::time_t t = std::time(nullptr);
   char buf[16];
   std::strftime(buf, sizeof(buf), "%H:%M:%S", std::localtime(&t));
@@ -79,7 +79,7 @@ struct bb_Timer_ {
 inline std::unordered_map<int, bb_Timer_> bb_timers_;
 inline int                                bb_timer_next_id_ = 1;
 
-inline int bb_CreateTimer(int hz) {
+int bb_CreateTimer(int hz) {
   if (hz <= 0) hz = 1;
   int id = bb_timer_next_id_++;
   bb_Timer_ t;
@@ -91,7 +91,7 @@ inline int bb_CreateTimer(int hz) {
 
 // Returns number of ticks elapsed since previous call (≥1).
 // If already past one or more tick deadlines, catches up and returns that count.
-inline int bb_WaitTimer(int handle) {
+int bb_WaitTimer(int handle) {
   auto it = bb_timers_.find(handle);
   if (it == bb_timers_.end()) return 0;
   auto &t = it->second;
@@ -111,7 +111,7 @@ inline int bb_WaitTimer(int handle) {
   return ticks;
 }
 
-inline void bb_FreeTimer(int handle) {
+void bb_FreeTimer(int handle) {
   bb_timers_.erase(handle);
 }
 
@@ -137,7 +137,7 @@ inline void (*bb_idle_hook_)() = nullptr;
 // Wie gxRuntime::delay: in Schritten von hoechstens 100 ms schlafen und
 // davor jeweils Nachrichten abholen. Erst dabei erscheint, was in den
 // Frontpuffer gezeichnet wurde (BUG-219).
-inline void bb_Delay(int ms) {
+void bb_Delay(int ms) {
   if (!bb_idle_hook_ && !bb_plugin_frame_hook_) { if (ms > 0) bb_sleep_ms_(ms); return; }
   const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
   for (;;) {
@@ -162,14 +162,14 @@ inline void (*bb_title_update_hook_)(const char*) = nullptr;
 // wird sie noch nicht, weil unsere SDL-Schicht das Fenster ohne Rueckfrage
 // schliesst (BUG-44).
 inline bbString bb_app_close_prompt_;
-inline void bb_AppTitle(const bbString &title, const bbString &close_prompt = "") {
+void bb_AppTitle(const bbString &title, const bbString &close_prompt) {
   bb_app_title_ = title;
   bb_app_close_prompt_ = close_prompt;
   if (bb_title_update_hook_) bb_title_update_hook_(title.c_str());
 }
 
 // Returns argv[1..] joined by spaces, as Blitz3D CommandLine() does.
-inline bbString bb_CommandLine() {
+bbString bb_CommandLine() {
   bbString result;
   for (int i = 1; i < bb_argc_; ++i) {
     if (i > 1) result += " ";
@@ -187,7 +187,7 @@ inline bbString bb_CommandLine() {
 // Dokumente und Webadressen ("ExecFile \"http://...\""). Bis dahin hielt
 // std::system das Spiel an, bis das Programm endete, und oeffnete ein
 // Konsolenfenster.
-inline void bb_ExecFile(const bbString &command) {
+void bb_ExecFile(const bbString &command) {
   bbString cmd = command, params;
   while (!cmd.empty() && cmd[0] == ' ') cmd.erase(0, 1);
   if (cmd.empty()) return;
@@ -265,7 +265,7 @@ inline void bb_ExecFile(const bbString &command) {
 // Sichtbares und das Programm laeuft weiter. Einen Debugger gibt es hier
 // nicht, die Zeile geht deshalb auf stderr - wie RuntimeError - und die
 // Programmausgabe auf stdout bleibt unberuehrt.
-inline void bb_DebugLog(const bbString &text) {
+void bb_DebugLog(const bbString &text) {
   std::cerr << text << "\n";
 }
 
@@ -276,22 +276,22 @@ inline void bb_DebugLog(const bbString &text) {
 // 2026-10-04, spaeter Haltepunkt fuer die IDE). RuntimeStats oeffnet
 // im Debug-Build die Laufzeitstatistik des Debuggers. Einen Debugger gibt es
 // hier nicht, beide sind darum leer (BUG-195).
-inline void bb_Stop() {}
-inline void bb_RuntimeStats() {}
+void bb_Stop() {}
+void bb_RuntimeStats() {}
 
 // Prints an error message to stderr and terminates the program.
-inline void bb_RuntimeError(const bbString &msg) {
+void bb_RuntimeError(const bbString &msg) {
   std::cerr << "Runtime Error: " << msg << "\n";
   std::exit(1);
 }
 
 // Environment variable access.
-inline bbString bb_GetEnv(const bbString &key) {
+bbString bb_GetEnv(const bbString &key) {
   const char *val = std::getenv(key.c_str());
   return val ? bbString(val) : bbString("");
 }
 
-inline void bb_SetEnv(const bbString &key, const bbString &val) {
+void bb_SetEnv(const bbString &key, const bbString &val) {
 #ifdef _WIN32
   _putenv_s(key.c_str(), val.c_str());
 #else
@@ -307,7 +307,7 @@ inline void bb_SetEnv(const bbString &key, const bbString &val) {
 // ohne Grafik "0". Die gibt es hier nicht, sie bleiben "0".
 inline void *bb_window_hwnd_();   // bb_sdl.h - das HWND des Programmfensters
 
-inline bbString bb_SystemProperty(const bbString &prop) {
+bbString bb_SystemProperty(const bbString &prop) {
   bbString t = prop;
   for (auto &c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   auto toDir = [](bbString d) {
@@ -409,8 +409,8 @@ inline bbString bb_SystemProperty(const bbString &prop) {
 // ShowPointer / HidePointer stehen in bb_input.h (BUG-124).
 
 // CallDLL — advanced stub: logs the call and returns 0.
-inline int bb_CallDLL(const bbString &dll, const bbString &func,
-                      int /*in_bank*/ = 0, int /*out_bank*/ = 0) {
+int bb_CallDLL(const bbString &dll, const bbString &func,
+                      int, int) {
   std::cerr << "[stub] CallDLL \"" << dll << "\", \"" << func << "\"\n";
   return 0;
 }
@@ -421,15 +421,15 @@ inline int bb_CallDLL(const bbString &dll, const bbString &func,
 // Proceed: OK/Cancel — returns true if OK.
 
 #ifdef _WIN32
-inline void bb_Notify(const bbString &msg) {
+void bb_Notify(const bbString &msg) {
   MessageBoxA(nullptr, msg.c_str(), bb_app_title_.c_str(),
               MB_OK | MB_ICONINFORMATION);
 }
-inline bool bb_Confirm(const bbString &msg) {
+bool bb_Confirm(const bbString &msg) {
   return MessageBoxA(nullptr, msg.c_str(), bb_app_title_.c_str(),
                      MB_YESNO | MB_ICONQUESTION) == IDYES;
 }
-inline bool bb_Proceed(const bbString &msg) {
+bool bb_Proceed(const bbString &msg) {
   return MessageBoxA(nullptr, msg.c_str(), bb_app_title_.c_str(),
                      MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
 }
@@ -463,13 +463,13 @@ inline int bb_msgbox_(const bbString &msg, Uint32 icon,
   }
   return id;
 }
-inline void bb_Notify(const bbString &msg) {
+void bb_Notify(const bbString &msg) {
   bb_msgbox_(msg, SDL_MESSAGEBOX_INFORMATION, {{"OK", 1}});
 }
-inline bool bb_Confirm(const bbString &msg) {
+bool bb_Confirm(const bbString &msg) {
   return bb_msgbox_(msg, SDL_MESSAGEBOX_INFORMATION, {{"Yes", 1}, {"No", 0}}) == 1;
 }
-inline bool bb_Proceed(const bbString &msg) {
+bool bb_Proceed(const bbString &msg) {
   return bb_msgbox_(msg, SDL_MESSAGEBOX_INFORMATION, {{"OK", 1}, {"Cancel", 0}}) == 1;
 }
 #endif

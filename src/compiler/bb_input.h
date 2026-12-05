@@ -224,7 +224,7 @@ inline void bb_keys_pump_() {
 
 // Returns non-zero if the key (Blitz3D code) is currently held down.
 // Pumps SDL events first if SDL is running (keeps state fresh in game loops).
-inline int bb_KeyDown(int code) {
+int bb_KeyDown(int code) {
   bb_keys_pump_();
   if (code < 1 || code > 255) return 0;
   int sc = (int)bb_blitz_to_sdl_[(size_t)code];
@@ -235,7 +235,7 @@ inline int bb_KeyDown(int code) {
 // Wie oft die Taste seit dem letzten KeyHit fuer sie gedrueckt wurde
 // (gxDevice::keyHit). Bis BUG-206 nur 0 oder 1: dreimal A zwischen zwei
 // Abfragen ergab 1, im Original 3.
-inline int bb_KeyHit(int code) {
+int bb_KeyHit(int code) {
   bb_keys_pump_();
   if (code < 1 || code > 255) return 0;
   int sc = (int)bb_blitz_to_sdl_[(size_t)code];
@@ -249,7 +249,7 @@ inline int bb_KeyHit(int code) {
 // nicht (gxDevice::getKey in bbinput.cpp, gemessen: 100 Aufrufe ohne Eingabe
 // kehren sofort mit 0 zurueck). Bis BUG-204 wartete es auf eine Taste, und
 // jede Spielschleife mit "key=GetKey()" stand in jedem Bild still.
-inline int bb_GetKey() {
+int bb_GetKey() {
   bb_sdl_ensure_();
   bb_keys_pump_();
   return bb_key_queue_pop_ascii_(nullptr);   // Zeichen, nicht Tastencode (BUG-205)
@@ -259,7 +259,7 @@ inline int bb_GetKey() {
 // und Warteschlange leeren. Eine gehaltene Taste bleibt gehalten - bis
 // BUG-206 meldete KeyDown nach FlushKeys 0, obwohl die Taste noch unten war,
 // und weil die Ereignisse verworfen wurden, ging auch das Loslassen verloren.
-inline void bb_FlushKeys() {
+void bb_FlushKeys() {
   bb_keys_pump_();
   for (int i = 0; i < 512; ++i) bb_sdl_key_hit_raw_[i] = 0;
   bb_key_queue_head_ = bb_key_queue_tail_ = 0;
@@ -268,7 +268,7 @@ inline void bb_FlushKeys() {
 // ---- Mouse API ----
 
 // Current cursor position (pixels, relative to window top-left).
-inline int bb_MouseX() {
+int bb_MouseX() {
   if (bb_sdl_initialized_) bb_PollEvents();
   // Als gelesen gilt, was das Programm bekommt; der abgeschnittene Bruchteil
   // bleibt ungelesen und wandert bei MoveMouse mit (BUG-165) - im skalierten
@@ -277,7 +277,7 @@ inline int bb_MouseX() {
   bb_mouse_seen_x_ = true;
   return (int)bb_mouse_read_x_;
 }
-inline int bb_MouseY() {
+int bb_MouseY() {
   if (bb_sdl_initialized_) bb_PollEvents();
   // Als gelesen gilt, was das Programm bekommt; der abgeschnittene Bruchteil
   // bleibt ungelesen und wandert bei MoveMouse mit (BUG-165) - im skalierten
@@ -288,7 +288,7 @@ inline int bb_MouseY() {
 }
 
 // Scroll-wheel accumulator (ticks; positive = scroll up).
-inline int bb_MouseZ() {
+int bb_MouseZ() {
   if (bb_sdl_initialized_) bb_PollEvents();
   return (int)bb_mouse_z_;
 }
@@ -297,19 +297,19 @@ inline int bb_MouseZ() {
 // letzten Aufruf bzw. zum letzten MoveMouse, nicht die Summe der
 // Bewegungsereignisse. Sonst zaehlte der Sprung von MoveMouse selbst als
 // Bewegung (BUG-159). Ausgangspunkt: bb_mouse_speed_x_/y_ in bb_sdl.h.
-inline int bb_MouseXSpeed() {
+int bb_MouseXSpeed() {
   const int x = bb_MouseX();
   const int dx = x - bb_mouse_speed_x_;
   bb_mouse_speed_x_ = x;
   return dx;
 }
-inline int bb_MouseYSpeed() {
+int bb_MouseYSpeed() {
   const int y = bb_MouseY();
   const int dy = y - bb_mouse_speed_y_;
   bb_mouse_speed_y_ = y;
   return dy;
 }
-inline int bb_MouseZSpeed() {
+int bb_MouseZSpeed() {
   if (bb_sdl_initialized_) bb_PollEvents();
   int v = (int)bb_mouse_zrel_;
   bb_mouse_zrel_ = 0.0f;
@@ -317,7 +317,7 @@ inline int bb_MouseZSpeed() {
 }
 
 // Returns non-zero while button is held (1=left, 2=right, 3=middle).
-inline int bb_MouseDown(int btn) {
+int bb_MouseDown(int btn) {
   if (bb_sdl_initialized_) bb_PollEvents();
   if (btn < 1 || btn > 3) return 0;
   return bb_mouse_down_[btn] ? 1 : 0;
@@ -325,7 +325,7 @@ inline int bb_MouseDown(int btn) {
 
 // Wie oft die Taste seit dem letzten MouseHit fuer sie geklickt wurde
 // (gxDevice::keyHit, BUG-206).
-inline int bb_MouseHit(int btn) {
+int bb_MouseHit(int btn) {
   if (bb_sdl_initialized_) bb_PollEvents();
   if (btn < 1 || btn > 3) return 0;
   const int n = bb_mouse_hit_[btn];
@@ -334,7 +334,7 @@ inline int bb_MouseHit(int btn) {
 }
 
 // Blocks until any mouse button is pressed; returns button number (1/2/3).
-inline int bb_WaitMouse() {
+int bb_WaitMouse() {
   bb_sdl_ensure_();
   if (!bb_sdl_initialized_) return 1;
   bb_PollEvents();
@@ -357,7 +357,7 @@ inline int bb_WaitMouse() {
 
 // Naechste Maustaste aus der Warteschlange, 0 wenn keine ansteht. Wie GetKey
 // wartet GetMouse nicht (gxDevice::getKey); bis BUG-204 war es WaitMouse.
-inline int bb_GetMouse() {
+int bb_GetMouse() {
   bb_sdl_ensure_();
   if (!bb_sdl_initialized_) return 0;
   bb_PollEvents();
@@ -371,7 +371,7 @@ inline int bb_GetMouse() {
 // Warteschlange leeren. Gehaltene Tasten bleiben gehalten, Lage und Rad
 // bleiben, wie sie sind (BUG-165, BUG-206) - bbMouseZSpeed misst im Original
 // den Abstand zum letzten Aufruf, FlushMouse beruehrt ihn nicht.
-inline void bb_FlushMouse() {
+void bb_FlushMouse() {
   if (bb_sdl_initialized_) bb_PollEvents();
   for (int i = 0; i < 4; ++i) bb_mouse_hit_[i] = 0;
   bb_mouse_queue_head_ = bb_mouse_queue_tail_ = 0;
@@ -383,7 +383,7 @@ inline bool bb_pointer_hidden_ = false;
 // Setzt die Maus auf (x, y) in Spielkoordinaten. Wie im Original gilt die neue
 // Position sofort und ist zugleich Ausgangspunkt fuer MouseXSpeed/YSpeed. Im
 // skalierten Vollbild wird in Fensterkoordinaten umgerechnet (BUG-159).
-inline void bb_MoveMouse(int x, int y) {
+void bb_MoveMouse(int x, int y) {
   bb_sdl_ensure_();
   if (!bb_sdl_initialized_) return;
   bb_PollEvents();   // aeltere Bewegungen duerfen die neue Lage nicht ueberschreiben
@@ -451,13 +451,13 @@ inline void bb_MoveMouse(int x, int y) {
 // wirklich zu bewegen (SDL_HINT_MOUSE_EMULATE_WARP_WITH_RELATIVE, Vorgabe an).
 // MouseX/MouseY und MouseXSpeed bleiben dabei, was sie waren; verliert das
 // Fenster den Fokus, gibt SDL den Zeiger frei.
-inline void bb_HidePointer() {
+void bb_HidePointer() {
   bb_sdl_ensure_();
   if (!bb_sdl_initialized_) return;
   SDL_HideCursor();
   bb_pointer_hidden_ = true;
 }
-inline void bb_ShowPointer() {
+void bb_ShowPointer() {
   bb_sdl_ensure_();
   if (!bb_sdl_initialized_) return;
   SDL_ShowCursor();
@@ -563,20 +563,20 @@ static inline float bb_joy_state_(int port, int k) {
 
 // 1 = Gamepad, 2 = anderer Joystick, wie DIDEVTYPEJOYSTICK_GAMEPAD im
 // Original (gemessen: Xbox-360-Pad = 1).
-inline int bb_JoyType(int port = 0) {
+int bb_JoyType(int port) {
   const bb_JoyPort_* j = bb_joy_dev_(port);
   return j ? (j->pad ? 1 : 2) : 0;
 }
 
-inline float bb_JoyX(int port = 0) { return bb_joy_state_(port, 0); }
-inline float bb_JoyY(int port = 0) { return bb_joy_state_(port, 1); }
-inline float bb_JoyZ(int port = 0) { return bb_joy_state_(port, 2); }
-inline float bb_JoyU(int port = 0) { return bb_joy_state_(port, 3); }
-inline float bb_JoyV(int port = 0) { return bb_joy_state_(port, 4); }
-inline float bb_JoyPitch(int port = 0) { return bb_joy_state_(port, 5) * 180; }
-inline float bb_JoyYaw(int port = 0)   { return bb_joy_state_(port, 6) * 180; }
-inline float bb_JoyRoll(int port = 0)  { return bb_joy_state_(port, 7) * 180; }
-inline int   bb_JoyHat(int port = 0)   { return static_cast<int>(bb_joy_state_(port, 8)); }
+float bb_JoyX(int port) { return bb_joy_state_(port, 0); }
+float bb_JoyY(int port) { return bb_joy_state_(port, 1); }
+float bb_JoyZ(int port) { return bb_joy_state_(port, 2); }
+float bb_JoyU(int port) { return bb_joy_state_(port, 3); }
+float bb_JoyV(int port) { return bb_joy_state_(port, 4); }
+float bb_JoyPitch(int port) { return bb_joy_state_(port, 5) * 180; }
+float bb_JoyYaw(int port)   { return bb_joy_state_(port, 6) * 180; }
+float bb_JoyRoll(int port)  { return bb_joy_state_(port, 7) * 180; }
+int   bb_JoyHat(int port)   { return static_cast<int>(bb_joy_state_(port, 8)); }
 
 // JoyXDir bis JoyVDir: -1, 0 oder 1 mit der Schwelle 1/3 (JLT/JHT).
 static inline int bb_joy_dir_(int port, int k) {
@@ -586,22 +586,22 @@ static inline int bb_joy_dir_(int port, int k) {
   const float JLT = -1.0f / 3.0f, JHT = 1.0f / 3.0f;
   return t < JLT ? -1 : (t > JHT ? 1 : 0);
 }
-inline int bb_JoyXDir(int port = 0) { return bb_joy_dir_(port, 0); }
-inline int bb_JoyYDir(int port = 0) { return bb_joy_dir_(port, 1); }
-inline int bb_JoyZDir(int port = 0) { return bb_joy_dir_(port, 2); }
-inline int bb_JoyUDir(int port = 0) { return bb_joy_dir_(port, 3); }
-inline int bb_JoyVDir(int port = 0) { return bb_joy_dir_(port, 4); }
+int bb_JoyXDir(int port) { return bb_joy_dir_(port, 0); }
+int bb_JoyYDir(int port) { return bb_joy_dir_(port, 1); }
+int bb_JoyZDir(int port) { return bb_joy_dir_(port, 2); }
+int bb_JoyUDir(int port) { return bb_joy_dir_(port, 3); }
+int bb_JoyVDir(int port) { return bb_joy_dir_(port, 4); }
 
 // Button zuerst, Port optional - im Original `JoyDown ( button[,port] )`.
 // Bei uns standen beide vertauscht (BUG-44).
-inline int bb_JoyDown(int btn, int port = 0) {
+int bb_JoyDown(int btn, int port) {
   const bb_JoyPort_* j = bb_joy_dev_(port);
   if (!j || btn < 1 || btn > BB_JOY_MAX_BUTTONS) return 0;
   return j->btn_down[btn - 1] ? 1 : 0;
 }
 
 // Anzahl der Druecke seit dem letzten Aufruf (gxDevice::keyHit).
-inline int bb_JoyHit(int btn, int port = 0) {
+int bb_JoyHit(int btn, int port) {
   bb_JoyPort_* j = bb_joy_dev_(port);
   if (!j || btn < 1 || btn > BB_JOY_MAX_BUTTONS) return 0;
   const int n = j->btn_hit[btn - 1];
@@ -610,7 +610,7 @@ inline int bb_JoyHit(int btn, int port = 0) {
 }
 
 // Naechster Knopf aus der Warteschlange, sonst 0 - wartet nicht.
-inline int bb_GetJoy(int port = 0) {
+int bb_GetJoy(int port) {
   bb_JoyPort_* j = bb_joy_dev_(port);
   if (!j || j->btn_q_head == j->btn_q_tail) return 0;
   const int btn = j->btn_queue[j->btn_q_head];
@@ -619,7 +619,7 @@ inline int bb_GetJoy(int port = 0) {
 }
 
 // Wartet auf einen Knopf; ein Port ohne Geraet liefert sofort 0.
-inline int bb_WaitJoy(int port = 0) {
+int bb_WaitJoy(int port) {
   bb_sdl_ensure_();
   if (!bb_sdl_initialized_ || !bb_joy_dev_(port)) return 0;
   for (;;) {
@@ -632,21 +632,21 @@ inline int bb_WaitJoy(int port = 0) {
 
 // MouseWait und JoyWait sind im Original dieselben Funktionen wie
 // WaitMouse und WaitJoy.
-inline int bb_MouseWait() { return bb_WaitMouse(); }
-inline int bb_JoyWait(int port = 0) { return bb_WaitJoy(port); }
+int bb_MouseWait() { return bb_WaitMouse(); }
+int bb_JoyWait(int port) { return bb_WaitJoy(port); }
 
 // DirectInput gibt es hier nicht; SDL liest Tastatur, Maus und Joystick
 // immer. Der Schalter wird nur gemerkt, damit ein Programm, das ihn setzt
 // und wieder abfragt, seinen Wert zurueckbekommt. Vorgabe aus wie
 // use_di(false) in gxruntime.cpp, am Original gemessen (2026-10-04).
 inline bool bb_direct_input_ = false;
-inline void bb_EnableDirectInput(int enable) { bb_direct_input_ = (enable != 0); }
-inline int  bb_DirectInputEnabled() { return bb_direct_input_ ? 1 : 0; }
+void bb_EnableDirectInput(int enable) { bb_direct_input_ = (enable != 0); }
+int  bb_DirectInputEnabled() { return bb_direct_input_ ? 1 : 0; }
 
 // Ohne Port: im Original ist `FlushJoy` parameterlos und raeumt damit jeden
 // Port ab (BUG-44). Wie gxDevice::flush leert es Treffer und Warteschlange;
 // gehaltene Knoepfe bleiben gehalten.
-inline void bb_FlushJoy() {
+void bb_FlushJoy() {
   if (bb_sdl_initialized_) bb_PollEvents();
   for (int p = 0; p < BB_JOY_MAX_PORTS; ++p) {
     bb_JoyPort_ &jp = bb_joy_[p];

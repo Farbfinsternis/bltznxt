@@ -67,7 +67,10 @@ public:
       }
     }
 
-    output << "#include \"bb_runtime.h\"\n\n";
+    // Mit der fertigen Laufzeit (SPEED.md) sieht das Programm nur bb_api.h;
+    // blitzcc -monolithic uebersetzt die ganze Laufzeit mit.
+    output << "#ifdef BB_PREBUILT_RUNTIME\n#include \"bb_api.h\"\n#else\n"
+              "#include \"bb_runtime.h\"\n#endif\n\n";
     output << kPluginDeclMark;
 
     // Alle Typnamen vorab deklarieren, damit ein Feld auf einen erst
@@ -1495,8 +1498,7 @@ private:
   std::string finishPlugins(std::string text) const {
     std::string decls, start;
     if (!pluginSlotList_.empty()) {
-      decls += "#define BB_VERSION " + cppLiteral(version_) + "\n";
-      decls += "#include \"bb_plugin.h\"\n";
+      decls += "#include \"bb_plugin_call.h\"\n";
       for (size_t i = 0; i < pluginSlotList_.size(); ++i) {
         const auto *pc = pluginSlotList_[i];
         decls += "static const int __bb_plug_" + std::to_string(i) + " = bb_plugin_slot_(" +
@@ -1504,7 +1506,7 @@ private:
                  cppLiteral(pc->cmd.ret) + ", " + cppLiteral(pc->cmd.params) + ");\n";
       }
       decls += "\n";
-      start = "    bb_plugin_start_();\n";
+      start = "    bb_version_ = " + cppLiteral(version_) + ";\n    bb_plugin_start_();\n";
     }
     auto replace = [&text](const char *mark, const std::string &with) {
       const size_t at = text.find(mark);

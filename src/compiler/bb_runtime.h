@@ -1,6 +1,10 @@
 #ifndef BLITZNEXT_BB_RUNTIME_H
 #define BLITZNEXT_BB_RUNTIME_H
 
+// Was das Programm sieht, zuerst: g++ prueft so jede Definition eines
+// Befehls gegen ihre Deklaration (SPEED.md)
+#include "bb_api.h"
+
 #include <cstdio>
 #include <iostream>
 #include <vector>
@@ -115,7 +119,7 @@ inline void install() {
 } // namespace bb_sig_
 #endif
 
-inline void bbInit(int argc = 0, char** argv = nullptr) {
+void bbInit(int argc, char** argv) {
   bb_argc_ = argc;
   bb_argv_ = argv;
 #ifdef _WIN32
@@ -149,7 +153,7 @@ inline void bbInit(int argc = 0, char** argv = nullptr) {
   timeBeginPeriod(1);
 #endif
 }
-inline void bbEnd() {
+void bbEnd() {
 #ifdef _WIN32
   timeEndPeriod(1);
 #endif
@@ -166,29 +170,29 @@ inline void bbEnd() {
 // Accepts any printable type (int, float, bbString, …)
 // Vor Graphics braucht Text ein Fenster: bb_console_ensure_ (bb_sdl.h).
 // Text geht durch bb_console_text_: unter Linux bekommt ein Terminal UTF-8.
-template <typename T>
-inline void bb_Print(const T &val) {
+// Das Template bb_Print steht in bb_api.h (das Programm braucht seinen Koerper)
+// und gibt hierueber aus (SPEED.md). text: echte Zeichenkette, unter Linux im
+// Terminal als UTF-8; sonst schon vom Programm formatiert.
+void bb_console_out_(const bbString &s, bool text, bool newline) {
   bb_console_ensure_();
-  if constexpr (bb_is_text_v_<T>)
-    std::cout << bb_console_text_(bbString(val)) << "\n";
-  else
-    std::cout << val << "\n";
+  if (text) std::cout << bb_console_text_(s); else std::cout << s;
+  if (newline) std::cout << "\n"; else std::cout << std::flush;
 }
 // Print nimmt im Original einen String; eine Kommazahl geht also durch
 // ftoa wie bei Str() - "Print 2.0" schreibt "2.0" (BUG-68).
-inline void bb_Print(float val)  { bb_console_ensure_(); std::cout << bb_Str((double)val) << "\n"; }
-inline void bb_Print(double val) { bb_console_ensure_(); std::cout << bb_Str(val) << "\n"; }
-inline void bb_Print(const bb_Ext &val) { bb_console_ensure_(); std::cout << bb_Str(static_cast<double>(val.v)) << "\n"; }
+void bb_Print(float val)  { bb_console_ensure_(); std::cout << bb_Str((double)val) << "\n"; }
+void bb_Print(double val) { bb_console_ensure_(); std::cout << bb_Str(val) << "\n"; }
+void bb_Print(const bb_Ext &val) { bb_console_ensure_(); std::cout << bb_Str(static_cast<double>(val.v)) << "\n"; }
 
 // `Print` ohne Argument gibt eine Leerzeile aus - im Original `Print
 // [string$]`, eine der haeufigsten Formen ueberhaupt. Wir haben sie bis
 // 2026-09-07 abgelehnt: 'Not enough parameters for Print' (BUG-44).
-inline void bb_Print() { bb_console_ensure_(); std::cout << "\n"; }
+void bb_Print() { bb_console_ensure_(); std::cout << "\n"; }
 
 // ---- Input ----
 // bb_WaitKey() is defined in bb_sdl.h
 
-inline bbString bb_Input(const bbString &prompt = "") {
+bbString bb_Input(const bbString &prompt) {
   bb_console_ensure_();
   if (!prompt.empty()) std::cout << bb_console_text_(prompt);
   std::string line;
@@ -196,77 +200,6 @@ inline bbString bb_Input(const bbString &prompt = "") {
   return bb_console_in_(line);
 }
 
-// ---- Data / Read / Restore ----
-//
-// bb_DataVal is a tagged value that auto-converts to int, float, or bbString.
-// The emitter fills bb_data_pool_ at the top of main() then uses
-// bb_DataRead() for each Read statement.
-
-struct bb_DataVal {
-  enum Kind { KIND_INT, KIND_FLOAT, KIND_STR } kind;
-  int     ival = 0;
-  float   fval = 0.0f;
-  bbString sval;
-
-  explicit bb_DataVal(int v)
-      : kind(KIND_INT), ival(v), fval(static_cast<float>(v)) {}
-  explicit bb_DataVal(long v)    // prevents long-literal ambiguity (long→int vs long→float)
-      : kind(KIND_INT), ival(static_cast<int>(v)), fval(static_cast<float>(v)) {}
-  explicit bb_DataVal(float v)
-      : kind(KIND_FLOAT), ival(static_cast<int>(v)), fval(v) {}
-  explicit bb_DataVal(const bbString &v)
-      : kind(KIND_STR), sval(v) {}
-
-  bbString alsKette() const {
-    switch (kind) {
-      case KIND_INT:   return std::to_string(ival);
-      case KIND_FLOAT: return bb_FloatToStr_(fval); // ftoa wie Str (BUG-68)
-      default:         return sval;
-    }
-  }
-
-  // **Ein** Konversionsoperator statt vier, und zwar nur fuer die drei
-  // Zieltypen, die die Sprache kennt.
-  //
-  // Mit vier einzelnen Operatoren war `feld$ = wert` mehrdeutig: bbString ist
-  // ein std::string, und dessen Zuweisung nimmt auch ein einzelnes `char` -
-  // dorthin fuehrt der Weg ueber `operator int`. Solange jedes Read seinen
-  // Wert selbst castete, fiel das nicht auf; seit ein Feld das Ziel sein darf
-  // (BUG-85), steht die Zuweisung ohne Cast da und der Uebersetzer bricht ab.
-  //
-  // Die Umwandlung Zeichenkette -> Zahl geht ueber bb_ToInt/bb_ToFloat, also
-  // ueber atoi/atof wie in der Referenz. Vorher stand hier std::stoi, das bei
-  // "abc" eine **Ausnahme wirft**, wo das Original stillschweigend 0 liefert -
-  // derselbe Unterschied, der bei Int() BUG-82 war, nur eine Ebene tiefer.
-  template <class T, class = std::enable_if_t<
-      std::is_same_v<T, int>   || std::is_same_v<T, float> ||
-      std::is_same_v<T, double> || std::is_same_v<T, bbString>>>
-  operator T() const {
-    if constexpr (std::is_same_v<T, bbString>) {
-      return alsKette();
-    } else if constexpr (std::is_same_v<T, int>) {
-      return kind == KIND_STR ? bb_ToInt(sval) : ival;
-    } else {
-      return static_cast<T>(kind == KIND_STR ? bb_ToFloat(sval) : fval);
-    }
-  }
-};
-
-inline std::vector<bb_DataVal> bb_data_pool_;
-inline size_t                  bb_data_idx_ = 0;
-
-inline bb_DataVal bb_DataRead() {
-  // Das Original bricht hier ab (RTEX("Out of data") in _bbReadInt/Float/Str,
-  // bbruntime/basic.cpp) statt mit einem erfundenen Wert weiterzulaufen.
-  if (bb_data_idx_ >= bb_data_pool_.size()) {
-    bb_RuntimeError("Out of data");
-    return bb_DataVal(0);
-  }
-  return bb_data_pool_[bb_data_idx_++];
-}
-
-inline void bb_DataRestore(size_t idx = 0) {
-  bb_data_idx_ = idx;
-}
+// Data / Read / Restore: bb_data.h (ueber bb_api.h, das Programm braucht es)
 
 #endif // BLITZNEXT_BB_RUNTIME_H

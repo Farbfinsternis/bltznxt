@@ -79,21 +79,21 @@ inline int bb_file_open_(const bbString &path, const char *mode) {
 // ---- Open / Close ----
 
 // OpenFile: read+write access to an existing file.
-inline int bb_OpenFile(const bbString &path) {
+int bb_OpenFile(const bbString &path) {
   return bb_file_open_(path, "r+b");
 }
 
 // ReadFile: open for reading only.
-inline int bb_ReadFile(const bbString &path) {
+int bb_ReadFile(const bbString &path) {
   return bb_file_open_(path, "rb");
 }
 
 // WriteFile: create or truncate for writing.
-inline int bb_WriteFile(const bbString &path) {
+int bb_WriteFile(const bbString &path) {
   return bb_file_open_(path, "wb");
 }
 
-inline void bb_CloseFile(int handle) {
+void bb_CloseFile(int handle) {
   auto it = bb_file_handles_.find(handle);
   if (it != bb_file_handles_.end()) {
     if (it->second) std::fclose(it->second);
@@ -103,7 +103,7 @@ inline void bb_CloseFile(int handle) {
 
 // ---- Position / Seek ----
 
-inline int bb_FilePos(int handle) {
+int bb_FilePos(int handle) {
   FILE *f = bb_file_get_(handle);
   return f ? static_cast<int>(std::ftell(f)) : 0;
 }
@@ -112,7 +112,7 @@ inline int bb_FilePos(int handle) {
 // position reached. Im Original `SeekFile ( file_stream,pos )` mit int als
 // Rueckgabetyp; bei uns war es eine reine Anweisung, `p = SeekFile(f, 0)`
 // wurde also abgelehnt (BUG-44).
-inline int bb_SeekFile(int handle, int pos) {
+int bb_SeekFile(int handle, int pos) {
   FILE *f = bb_file_get_(handle);
   if (!f) return 0;
   std::fseek(f, static_cast<long>(pos), SEEK_SET);
@@ -124,7 +124,7 @@ inline int bb_SeekFile(int handle, int pos) {
 // Returns true if the current position is at or past end-of-file.
 // Uses fgetc+ungetc (peek) — correct for both binary and text mode,
 // and avoids the two-fseek overhead on every call.
-inline bool bb_Eof(int handle) {
+bool bb_Eof(int handle) {
   if (bb_sock_eof_hook_) {
     const int e = bb_sock_eof_hook_(handle);
     if (e != -1000) return e != 0;
@@ -141,7 +141,7 @@ inline bool bb_Eof(int handle) {
 // Original immer 0 - bbReadAvail fragt filebuf::in_avail, und das ist bei
 // Dateien vor, waehrend und nach dem Lesen 0. Wir meldeten die restlichen
 // Bytes (BUG-211).
-inline int bb_ReadAvail(int handle) {
+int bb_ReadAvail(int handle) {
   if (bb_sock_avail_hook_) {
     const int a = bb_sock_avail_hook_(handle);
     if (a >= 0) return a;
@@ -152,27 +152,27 @@ inline int bb_ReadAvail(int handle) {
 
 // ---- Write Primitives (M26) ----
 
-inline void bb_WriteByte(int handle, int val) {
+void bb_WriteByte(int handle, int val) {
   uint8_t b = static_cast<uint8_t>(val & 0xFF);
   bb_stream_write_(handle, &b, 1);
 }
 
-inline void bb_WriteShort(int handle, int val) {
+void bb_WriteShort(int handle, int val) {
   uint16_t s = static_cast<uint16_t>(val & 0xFFFF);
   bb_stream_write_(handle, &s, 2);
 }
 
-inline void bb_WriteInt(int handle, int val) {
+void bb_WriteInt(int handle, int val) {
   bb_stream_write_(handle, &val, 4);
 }
 
-inline void bb_WriteFloat(int handle, float val) {
+void bb_WriteFloat(int handle, float val) {
   bb_stream_write_(handle, &val, 4);
 }
 
 // Wie bbWriteString: erst die Laenge als 4-Byte-Ganzzahl, dann genau die Zeichen
 // (BUG-117; vorher mit Nullbyte, das die Dateien des Originals nicht las).
-inline void bb_WriteString(int handle, const bbString &s) {
+void bb_WriteString(int handle, const bbString &s) {
   const int n = static_cast<int>(s.size());
   bb_stream_write_(handle, &n, 4);
   if (n > 0) bb_stream_write_(handle, s.c_str(), n);
@@ -189,7 +189,7 @@ inline void bb_WriteString(int handle, const bbString &s) {
 // bb_ReadLine braucht dafuer nichts: es verwirft jedes '\r' und bricht bei
 // '\n' ab, genau wie bbReadLine. Zwischen zwei Blitz3D-Programmen faellt der
 // Unterschied deshalb nicht auf - nach aussen schon (BUG-77).
-inline void bb_WriteLine(int handle, const bbString &s) {
+void bb_WriteLine(int handle, const bbString &s) {
   bb_stream_write_(handle, s.c_str(), static_cast<int>(s.size()));
   bb_stream_write_(handle, "\r\n", 2);
 }
@@ -198,25 +198,25 @@ inline void bb_WriteLine(int handle, const bbString &s) {
 
 // ---- Read Primitives (M25) ----
 
-inline int bb_ReadByte(int handle) {
+int bb_ReadByte(int handle) {
   uint8_t b = 0;
   bb_stream_read_(handle, &b, 1);
   return static_cast<int>(b);
 }
 
-inline int bb_ReadShort(int handle) {
+int bb_ReadShort(int handle) {
   uint16_t s = 0;
   bb_stream_read_(handle, &s, 2);
   return static_cast<int>(s);
 }
 
-inline int bb_ReadInt(int handle) {
+int bb_ReadInt(int handle) {
   int val = 0;
   bb_stream_read_(handle, &val, 4);
   return val;
 }
 
-inline float bb_ReadFloat(int handle) {
+float bb_ReadFloat(int handle) {
   float val = 0.0f;
   bb_stream_read_(handle, &val, 4);
   return val;
@@ -224,7 +224,7 @@ inline float bb_ReadFloat(int handle) {
 
 // Wie bbReadString: 4-Byte-Laenge, dann so viele Zeichen, wie da sind. Fehlt schon
 // die Laenge (Dateiende, Ende einer Nachricht), ist der String leer.
-inline bbString bb_ReadString(int handle) {
+bbString bb_ReadString(int handle) {
   bbString result;
   int n = 0;
   if (bb_stream_read_(handle, &n, 4) != 4 || n <= 0) return result;
@@ -236,7 +236,7 @@ inline bbString bb_ReadString(int handle) {
 }
 
 // Reads a newline-terminated string, stripping \r\n.
-inline bbString bb_ReadLine(int handle) {
+bbString bb_ReadLine(int handle) {
   bbString result;
   char c = 0;
   while (bb_stream_read_(handle, &c, 1) == 1 && c != '\n')
@@ -263,7 +263,7 @@ inline std::unordered_map<int, bb_DirList_> bb_dir_handles_;
 inline int                                  bb_dir_next_id_ = 1;
 
 // Opens a directory for iteration; returns handle (0 on failure).
-inline int bb_ReadDir(const bbString &path) {
+int bb_ReadDir(const bbString &path) {
   bb_DirList_ list;
 #ifdef _WIN32
   std::wstring pat = bb_path_(path).wstring();
@@ -296,7 +296,7 @@ inline int bb_ReadDir(const bbString &path) {
 }
 
 // Returns the next filename in the directory, or "" when exhausted.
-inline bbString bb_NextFile(int handle) {
+bbString bb_NextFile(int handle) {
   auto it = bb_dir_handles_.find(handle);
   if (it == bb_dir_handles_.end()) return "";
   auto &l = it->second;
@@ -304,7 +304,7 @@ inline bbString bb_NextFile(int handle) {
   return l.names[l.next++];
 }
 
-inline void bb_CloseDir(int handle) {
+void bb_CloseDir(int handle) {
   bb_dir_handles_.erase(handle);
 }
 
@@ -318,7 +318,7 @@ inline void bb_file_quit_() {
 
 // ---- Directory & File Operations (M27) ----
 
-inline bbString bb_CurrentDir() {
+bbString bb_CurrentDir() {
   std::error_code ec;
   auto p = std::filesystem::current_path(ec);
   if (ec) return bbString("");
@@ -333,27 +333,27 @@ inline bbString bb_CurrentDir() {
   return d;
 }
 
-inline void bb_ChangeDir(const bbString &path) {
+void bb_ChangeDir(const bbString &path) {
   std::error_code ec;
   std::filesystem::current_path(bb_path_(path), ec);
   if (ec) std::cerr << "[runtime] ChangeDir failed: " << ec.message() << "\n";
 }
 
-inline void bb_CreateDir(const bbString &path) {
+void bb_CreateDir(const bbString &path) {
   std::error_code ec;
   std::filesystem::create_directory(bb_path_(path), ec);
   if (ec) std::cerr << "[runtime] CreateDir failed: " << ec.message() << "\n";
 }
 
 // Removes directory and all its contents (like Blitz3D DeleteDir).
-inline void bb_DeleteDir(const bbString &path) {
+void bb_DeleteDir(const bbString &path) {
   std::error_code ec;
   std::filesystem::remove_all(bb_path_(path), ec);
   if (ec) std::cerr << "[runtime] DeleteDir failed: " << ec.message() << "\n";
 }
 
 // Returns 0=none, 1=file, 2=directory.
-inline int bb_FileType(const bbString &path) {
+int bb_FileType(const bbString &path) {
   std::error_code ec;
   auto st = std::filesystem::status(bb_path_(path), ec);
   if (ec || !std::filesystem::exists(st)) return 0;
@@ -363,7 +363,7 @@ inline int bb_FileType(const bbString &path) {
 }
 
 // Returns file size in bytes, or 0 on error.
-inline int bb_FileSize(const bbString &path) {
+int bb_FileSize(const bbString &path) {
   std::error_code ec;
   auto sz = std::filesystem::file_size(bb_path_(path), ec);
   return ec ? 0 : static_cast<int>(sz);
@@ -376,7 +376,7 @@ inline int bb_FileSize(const bbString &path) {
 // immer 0) und brach trotz overwrite_existing mit "File exists" ab - das Ziel
 // blieb alt. Das Original ruft CopyFile(src, dst, FALSE) aus der Win32-API
 // auf; das tun wir auch.
-inline void bb_CopyFile(const bbString &src, const bbString &dst) {
+void bb_CopyFile(const bbString &src, const bbString &dst) {
 #ifdef _WIN32
   if (!CopyFileW(bb_path_(src).c_str(), bb_path_(dst).c_str(), FALSE)) {
     const DWORD err = GetLastError();
@@ -391,7 +391,7 @@ inline void bb_CopyFile(const bbString &src, const bbString &dst) {
 #endif
 }
 
-inline void bb_DeleteFile(const bbString &path) {
+void bb_DeleteFile(const bbString &path) {
   std::error_code ec;
   std::filesystem::remove(bb_path_(path), ec);
   if (ec) std::cerr << "[runtime] DeleteFile failed: " << ec.message() << "\n";

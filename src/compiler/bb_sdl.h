@@ -737,7 +737,7 @@ inline void (*bb_front_show_hook_)() = nullptr;
 // Then calls the audio update hook (if registered) to refill looping streams.
 // Returns false (legacy compatibility; Quit is handled by std::exit).
 
-inline bool bb_PollEvents() {
+bool bb_PollEvents() {
   SDL_Event ev;
   while (SDL_PollEvent(&ev))
     bb_sdl_process_event_(ev);
@@ -773,7 +773,7 @@ inline bool bb_PollEvents() {
 inline int bb_key_queue_pop_ascii_(bool *empty);   // bb_input.h
 inline void bb_console_keys_();                    // bb_input.h
 
-inline int bb_WaitKey() {
+int bb_WaitKey() {
   // Case 1: graphical window is open — use SDL unconditionally.
   if (bb_window_) {
     for (;;) {

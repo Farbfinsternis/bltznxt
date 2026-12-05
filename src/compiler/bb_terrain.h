@@ -527,7 +527,7 @@ static inline int bb_terrain_make_(int shift, int parent) {
   return bb_entity_register_(std::move(ent), parent);
 }
 
-inline int bb_CreateTerrain(int grid_size, int parent = 0) {
+int bb_CreateTerrain(int grid_size, int parent) {
   const int n = grid_size;
   bb_parent_chk_(parent);
   int shift = 0;
@@ -538,7 +538,7 @@ inline int bb_CreateTerrain(int grid_size, int parent = 0) {
 
 // LoadTerrain liest die Hoehenkarte als Canvas: die hellste der drei Farben
 // je Pixel ist die Hoehe, die oberste Bildzeile das hintere Ende (z = size-1).
-inline int bb_LoadTerrain(const bbString& heightmap_file, int parent = 0) {
+int bb_LoadTerrain(const bbString& heightmap_file, int parent) {
   const bbString& file = heightmap_file;
   bb_parent_chk_(parent);
   int w = 0, h = 0, ch = 0;
@@ -563,24 +563,24 @@ inline int bb_LoadTerrain(const bbString& heightmap_file, int parent = 0) {
   return handle;
 }
 
-inline void bb_TerrainDetail(int terrain, int detail_level, int morph = 0) {
+void bb_TerrainDetail(int terrain, int detail_level, int morph) {
   bb_terrain_chk_(terrain)->rep->setDetail(detail_level, morph != 0);
 }
 
-inline void bb_TerrainShading(int terrain, int enable) {
+void bb_TerrainShading(int terrain, int enable) {
   bb_terrain_chk_(terrain)->rep->shading = (enable != 0);
 }
 
-inline int bb_TerrainSize(int terrain) {
+int bb_TerrainSize(int terrain) {
   return bb_terrain_chk_(terrain)->rep->cell_size;
 }
 
-inline float bb_TerrainHeight(int terrain, int terrain_x, int terrain_z) {
+float bb_TerrainHeight(int terrain, int terrain_x, int terrain_z) {
   return bb_terrain_height_(*bb_terrain_chk_(terrain)->rep, terrain_x, terrain_z);
 }
 
-inline void bb_ModifyTerrain(int terrain, int terrain_x, int terrain_z, float height,
-                             int realtime = 0) {
+void bb_ModifyTerrain(int terrain, int terrain_x, int terrain_z, float height,
+                             int realtime) {
   const int x = terrain_x, z = terrain_z;
   const float h = height;
   bb_TerrainRep_& r = *bb_terrain_chk_(terrain)->rep;
@@ -610,13 +610,13 @@ static inline void bb_terrain_vector_(int t, float x, float y, float z, float ou
   mat4_xform_pt_(out, w, v[0], hh, v[2]);
 }
 
-inline float bb_TerrainX(int terrain, float world_x, float world_y, float world_z) {
+float bb_TerrainX(int terrain, float world_x, float world_y, float world_z) {
   float o[3]; bb_terrain_vector_(terrain, world_x, world_y, world_z, o); return o[0];
 }
-inline float bb_TerrainY(int terrain, float world_x, float world_y, float world_z) {
+float bb_TerrainY(int terrain, float world_x, float world_y, float world_z) {
   float o[3]; bb_terrain_vector_(terrain, world_x, world_y, world_z, o); return o[1];
 }
-inline float bb_TerrainZ(int terrain, float world_x, float world_y, float world_z) {
+float bb_TerrainZ(int terrain, float world_x, float world_y, float world_z) {
   float o[3]; bb_terrain_vector_(terrain, world_x, world_y, world_z, o); return o[2];
 }
 

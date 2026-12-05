@@ -452,15 +452,15 @@ inline bool bb_anim_update_all_(float elapsed) {
 // Befehle
 // ============================================================
 
-inline void bb_SetAnimTime(int entity, float time, int anim_seq = 0) {
+void bb_SetAnimTime(int entity, float time, int anim_seq) {
   bb_Entity_* e = bb_ent_chk_(entity);
   // Der Tippfehler steht so im Original.
   if (!e->animator) bb_RuntimeError("Entity has not animation");
   e->animator->set_time(time, anim_seq);
 }
 
-inline void bb_Animate(int entity, int mode = 1, float speed = 1.0f,
-                       int sequence = 0, float transition = 0.0f) {
+void bb_Animate(int entity, int mode, float speed,
+                       int sequence, float transition) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e->animator) bb_RuntimeError("Entity has no animation");
   e->animator->animate(mode, speed, sequence, transition);
@@ -468,8 +468,8 @@ inline void bb_Animate(int entity, int mode = 1, float speed = 1.0f,
 
 // Die jetzige lokale Lage als Schluessel fuer Bild `frame`. Gesammelt wird
 // an der Entity selbst; erst AddAnimSeq macht daraus eine Sequenz.
-inline void bb_SetAnimKey(int entity, int frame, int pos_key = 1, int rot_key = 1,
-                          int scale_key = 1) {
+void bb_SetAnimKey(int entity, int frame, int pos_key, int rot_key,
+                          int scale_key) {
   bb_Entity_* e = bb_ent_chk_(entity);
   bb_AnimKeys_& k = bb_anim_write_(e->anim);
   if (pos_key)   k.pos[frame] = bb_ent_local_pos_(e);
@@ -480,36 +480,36 @@ inline void bb_SetAnimKey(int entity, int frame, int pos_key = 1, int rot_key = 
 // Die erste Sequenz legt den Animator an - ueber die Entity und alle
 // Nachfahren, die sie **jetzt** hat. Spaeter angehaengte Kinder gehoeren
 // nicht dazu.
-inline int bb_AddAnimSeq(int entity, int length) {
+int bb_AddAnimSeq(int entity, int length) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (e->animator) e->animator->add_seq(length);
   else             e->animator = bb_animator_new_(entity, length);
   return static_cast<int>(e->animator->seqs.size()) - 1;
 }
 
-inline int bb_ExtractAnimSeq(int entity, int first_frame, int last_frame, int anim_seq = 0) {
+int bb_ExtractAnimSeq(int entity, int first_frame, int last_frame, int anim_seq) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e->animator) return -1;
   e->animator->extract_seq(first_frame, last_frame, anim_seq);
   return static_cast<int>(e->animator->seqs.size()) - 1;
 }
 
-inline int bb_AnimSeq(int entity) {
+int bb_AnimSeq(int entity) {
   bb_Entity_* e = bb_ent_chk_(entity);
   return e->animator ? e->animator->seq : -1;
 }
 
-inline float bb_AnimTime(int entity) {
+float bb_AnimTime(int entity) {
   bb_Entity_* e = bb_ent_chk_(entity);
   return e->animator ? e->animator->time : -1.0f;
 }
 
-inline int bb_AnimLength(int entity) {
+int bb_AnimLength(int entity) {
   bb_Entity_* e = bb_ent_chk_(entity);
   return e->animator ? e->animator->seq_len : -1;
 }
 
-inline int bb_Animating(int entity) {
+int bb_Animating(int entity) {
   bb_Entity_* e = bb_ent_chk_(entity);
   return (e->animator && e->animator->mode) ? 1 : 0;
 }

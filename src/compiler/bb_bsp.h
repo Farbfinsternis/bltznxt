@@ -145,7 +145,7 @@ inline bool patch(const bb_q3_vertex_* base, size_t n_base, const bb_q3_face_& f
 
 }  // namespace bb_bsp_detail_
 
-inline int bb_LoadBSP(const bbString& file, float gamma_adj = 0.0f, int parent = 0) {
+int bb_LoadBSP(const bbString& file, float gamma_adj, int parent) {
   using namespace bb_bsp_detail_;
   std::vector<char> data;
   {
@@ -356,7 +356,7 @@ inline int bb_LoadBSP(const bbString& file, float gamma_adj = 0.0f, int parent =
   return mesh;
 }
 
-inline void bb_BSPLighting(int bsp, int use_lightmaps) {
+void bb_BSPLighting(int bsp, int use_lightmaps) {
   bb_BspInfo_* info = bb_bsp_chk_(bsp);
   const bool on = use_lightmaps != 0;
   if (on == info->use_lmap) return;
@@ -364,7 +364,7 @@ inline void bb_BSPLighting(int bsp, int use_lightmaps) {
   bb_bsp_paint_(*info);
 }
 
-inline void bb_BSPAmbientLight(int bsp, float red, float green, float blue) {
+void bb_BSPAmbientLight(int bsp, float red, float green, float blue) {
   bb_BspInfo_* info = bb_bsp_chk_(bsp);
   info->amb[0] = red / 255.0f;
   info->amb[1] = green / 255.0f;

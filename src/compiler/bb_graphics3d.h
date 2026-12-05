@@ -41,13 +41,13 @@ inline int bb_tris_rendered_ = 0;
 // Stats3D (BUG-195): float stats3d[10] des Originals (bb_collision.h).
 // Eintrag 0 = in der letzten UpdateWorld gepruefte Kollisionsdreiecke;
 // das Terrain schreibt im Original 1 und 2 (Vertices, Dreiecke).
-inline float bb_Stats3D(int type) {
+float bb_Stats3D(int type) {
   return (type >= 0 && type < 10) ? bb_stats3d_[type] : 0.0f;
 }
 
 // Der Zeitschritt `UpdateWorld [elapsed_time#]` (BUG-44) gilt fuer die
 // Animationen: MD2 und Animator zaehlen um ihn weiter.
-inline void bb_UpdateWorld(float elapsed_time = 1.0f) {
+void bb_UpdateWorld(float elapsed_time) {
   bb_stats3d_[0] = 0;
   bb_entity_update_all_();
   // Object::beginUpdate ruft animate(elapsed) vor der Kollision, fuer jedes
@@ -150,7 +150,7 @@ inline void bb_upload_lights_(bb_Shader_ *sh, int n, bb_CameraEntity_ *cam) {
 
 // Der Tween-Faktor ist optional und wird noch nicht ausgewertet - im Original
 // `RenderWorld [tween#]` (BUG-44).
-inline void bb_RenderWorld(float tween = 1.0f) {
+void bb_RenderWorld(float tween) {
   (void)tween;
   if (!bb_gl_active_) return;
 
@@ -343,7 +343,7 @@ inline void bb_RenderWorld(float tween = 1.0f) {
 // bleibt alles stehen; freigegebene Brushes und Texturen nehmen bemalten
 // Entities ihr Aussehen nicht - die Entities halten eigene Kopien bzw.
 // Verweise. Die Handle-Zaehlung laeuft weiter, anders als am Programmende.
-inline void bb_ClearWorld(int entities = 1, int brushes = 1, int textures = 1) {
+void bb_ClearWorld(int entities, int brushes, int textures) {
   if (entities) bb_entities_.clear();
   if (brushes)  bb_brushes_.clear();
   if (textures) bb_textures_.clear();
@@ -352,15 +352,15 @@ inline void bb_ClearWorld(int entities = 1, int brushes = 1, int textures = 1) {
 inline const bool bb_world_close_reg_ =
     (bb_world_close_hook_ = [] { bb_ClearWorld(1, 1, 1); }, true);
 
-inline void bb_CaptureWorld() { /* stub — rarely used */ }
+void bb_CaptureWorld() { /* stub — rarely used */ }
 
 // ============================================================
 // Queries & scene settings
 // ============================================================
 
-inline int bb_TrisRendered() { return bb_tris_rendered_; }
+int bb_TrisRendered() { return bb_tris_rendered_; }
 
-inline void bb_AmbientLight(float r, float g, float b) {
+void bb_AmbientLight(float r, float g, float b) {
   bb_ambient_r_ = r;
   bb_ambient_g_ = g;
   bb_ambient_b_ = b;
@@ -368,16 +368,16 @@ inline void bb_AmbientLight(float r, float g, float b) {
 
 // ---- Render-state toggles ----
 
-inline void bb_Dither(int)    { /* driver-controlled in modern GL */ }
-inline void bb_WBuffer(int)   { /* not applicable in GL 3.3 Core   */ }
-inline void bb_AntiAlias(int) { /* use multisampling via SDL attrs  */ }
+void bb_Dither(int)    { /* driver-controlled in modern GL */ }
+void bb_WBuffer(int)   { /* not applicable in GL 3.3 Core   */ }
+void bb_AntiAlias(int) { /* use multisampling via SDL attrs  */ }
 
-inline void bb_Wireframe(int on) {
+void bb_Wireframe(int on) {
   bb_gl_use_(); // sonst traefe der Zustand den Kontext des 2D-Renderers (BUG-63)
   if (glPolygonMode)
     glPolygonMode(GL_FRONT_AND_BACK, on ? GL_LINE : GL_FILL);
 }
 
-inline void bb_HWMultiTex(int) { /* always available in GL 3.3 */ }
+void bb_HWMultiTex(int) { /* always available in GL 3.3 */ }
 
 #endif // BB_GRAPHICS3D_H

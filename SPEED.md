@@ -1,9 +1,84 @@
 # BLTZNXT — Speed-Update (Konzept)
 
-Stand: 2026-12-05 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
+Stand: 2026-12-05 · **S0–S4 umgesetzt**, offen S5 (Pakete, IDE, Linux-Paket) und S6 (Release) ·
+**Entscheidungen getroffen** (Fragenkatalog am Ende, alle
 Empfehlungen vom Nutzer übernommen 2026-12-05). Reihenfolge laut
 Nutzer 2026-12-05: Speed-Update → Debugger → Debugger in der IDE → Steam. Buglist: WEAK-29
 (Übersetzungszeit), WEAK-01 (alles in Headern).
+
+## Stand S3/S4 (2026-12-05) — die Laufzeit als Bibliothek
+
+- **`bb_api.h`** ist alles, was ein übersetztes Programm sieht: ganz `bb_string.h`, `bb_math.h`,
+  `bb_object.h` (mit `bb_numconv.h`) und neu `bb_data.h` (Data/Read/Restore, aus
+  `bb_runtime.h`) und `bb_peek.h` (Handle-Tabelle der Banks, Peek/Poke, aus `bb_bank.h`); die
+  Templates `bb_Print`/`bb_Write` (geben über `bb_console_out_` aus); `bb_debug_build_`, die
+  Puffer-Kennungen und `bb_active_buffer_`; von allen anderen Befehlen nur die Deklaration mit
+  Vorgabewerten. Einmal per Skript erzeugt, seitdem von Hand gepflegt.
+- **Die übrigen 41 Header:** 547 Befehlsdefinitionen ohne `inline` und ohne Vorgabewerte. Ein
+  neuer Befehl: Definition so im Header, Deklaration mit Vorgaben in `bb_api.h`.
+- **`bb_runtime.cpp`** = `bb_runtime.h` + `bb_plugin.h` in einer Einheit. `bb_runtime.h` bindet
+  `bb_api.h` zuerst ein, also prüft g++ jede Definition gegen ihre Deklaration (Rückgabetyp,
+  Parameter); `-Werror=missing-declarations` bricht bei einem Befehl ohne Deklaration ab.
+  `libbltzrt.a` = `bb_thirdparty.o` + `bb_runtime.o` (Stempel „bltzrt 2“), einmal gebaut in
+  rund 38 s (Windows) bzw. 27 s (WSL).
+- **Emitter:** `#ifdef BB_PREBUILT_RUNTIME` → `bb_api.h`, sonst `bb_runtime.h` (`-monolithic`).
+- **Plugins:** `bb_plugin.h` gehört zur Laufzeit. Das Programm sieht `bb_plugin_call.h`:
+  Aufrufrahmen `bltz_call` und die Templates `bb_plugin_call_*_`; Binden, Vorgaben, Aufruf und
+  Fehler sind Laufzeitfunktionen (`bb_plugin_begin_`, `_ptype_`, `_put_`, `_finish_`,
+  `_ret_str_`). `BB_VERSION` → `bb_version_`, gesetzt in `main()` vor `bb_plugin_start_()`.
+  Mit `-monolithic` holt `bb_plugin_call.h` am Ende `bb_plugin.h` ganz ins Programm.
+- **`scripts/gen_commands.py`** liest außer `inline`-Signaturen jetzt die Deklarationen
+  (`…);`), nicht die Definitionen ohne `inline`; `commands.h` bleibt gleich (575 Befehle).
+  Dafür brauchten vier Deklarationen ihre Namen in `/*…*/` zurück (`ScaleEntity`, `CallDLL`,
+  `SetCubeFace`, `SetCubeMode`).
+
+**Geschwindigkeit der Programme.** Zwei Befunde, beide behoben:
+
+- Peek/Poke als Aufruf der Laufzeit: Banks im Benchmark 35 % langsamer. Darum `bb_peek.h`
+  (die acht Peek/Poke-Befehle samt Handle-Tabelle) ganz in `bb_api.h`.
+- `bb_RuntimeError` endet mit `exit(1)`; mit dem Körper sah g++ das, mit der bloßen
+  Deklaration nicht, unter Linux kosteten die Bank-Schleifen so 5–8 %. Die erste Deklaration
+  (`bb_string.h`) ist jetzt `[[noreturn]]`.
+
+Mathe lag unter Windows zeitweise 4–5 % hinten, bei gleichem Maschinencode der Schleife (nur
+die Lage im Speicher anders); nach den beiden Änderungen im Rauschen.
+
+**Gemessen** (`scripts/measure_speed.sh 3`, Windows, Median aus 3; WSL: Ubuntu 24.04, g++ 13.3):
+
+| Programm | S0 | S1 | S3/S4 | EXE S0 → S3/S4 |
+|---|---|---|---|---|
+| `Print "hi"` | 11,1 s | 7,0 s | 1,0 s | 3.138.660 → 4.810.917 B |
+| BirdDemo | 21,4 s | 17,4 s | 1,9 s | 4.133.263 → 4.860.230 B |
+| BLTZCRFT | 25,4 s | 21,5 s | 7,7 s | 4.354.339 → 5.209.447 B |
+| Blox'n'Balls | 24,5 s | 20,5 s | 4,1 s | 4.328.592 → 5.001.131 B |
+| speed_bench | 13,6 s | 7,4 s | 1,5 s | 3.167.079 → 4.834.949 B |
+| `Print "hi"` (WSL) | 5,1 s | — | 0,8 s | |
+
+BLTZCRFT bleibt bei knapp 8 s: dort ist das Programm selbst groß (rund 6.000 Zeilen Blitz-Code,
+Blox'n'Balls 2.600).
+
+Benchmark (ms) S0 → S3/S4: strings 381 → 392, math 586 → 541, types 308 → 305, banks 339 → 327,
+arrays 384 → 377, gesamt 1.993 → 1.959; Prüfsumme 190399284 unverändert. Unter Linux (WSL,
+abwechselnd gegen den alten Stand gemessen) ebenso gleich auf.
+
+Suite: Windows 513/513 (17,6 min statt rund 25), Linux 494 bestanden, 17 begründet
+übersprungen, 1 Netz-Test (`net/listserver/c (IPv6)`) fiel unter der Last beider Suiten
+gleichzeitig aus und lief allein durch (Netz-Tests 40/40). Der Lauf fand dabei einen Fehler
+im Testskript: `tee /dev/stderr` leert unter Git Bash eine umgeleitete Logdatei; die Ausgabe
+der Netz- und Plugin-Tests wird jetzt erst gesammelt, dann gezeigt.
+
+**Abweichungen vom Entwurf:**
+
+- **EXE-Größe:** wächst um 0,7 bis 1,7 MB (Tabelle oben; `Print "hi"` gestrippt 1,2 → 2,4 MB). Das Linkerskript von MinGW
+  hält `.pdata`/`.xdata` mit `KEEP` fest, und die halten jede Funktion mit Unwind-Info:
+  `--gc-sections` warf aus `bb_runtime.o` nur 15 Abschnitte weg. Deshalb ohne
+  `-ffunction-sections`/`--gc-sections`. Abhilfe brächte nur die Aufteilung in viele
+  Archiv-Mitglieder (die „echte Trennung“ aus Frage 1) — erst, wenn die Größe stört.
+- **gdi32** wird jetzt immer gelinkt (Gamma, Systemschriften); bisher kam es nur mit
+  `-mwindows`.
+- **`-monolithic`** übersetzt jetzt alle Befehle mit (sie sind nicht mehr `inline`): `Print "hi"`
+  rund 38 s statt 11 s. Als Notausgang und für Vergleiche reicht das.
+- Der Plugin-Prüfstand `tests/plugins/harness.cpp` linkt unter Windows `-lwinmm` dazu.
 
 ## Befund für S3 (2026-12-05) — Zuschnitt von `bb_api.h`
 

@@ -282,7 +282,7 @@ inline void bb_free_entity_(int h) {
   bb_entities_.erase(h);
 }
 
-inline void bb_FreeEntity(int h) {
+void bb_FreeEntity(int h) {
   bb_ent_chk_(h);
   bb_free_entity_(h);
 }
@@ -291,7 +291,7 @@ inline void bb_FreeEntity(int h) {
 // CreatePivot
 // ============================================================
 
-inline int bb_CreatePivot(int parent = 0) {
+int bb_CreatePivot(int parent) {
   return bb_entity_register_(std::make_unique<bb_PivotEntity_>(), parent);
 }
 
@@ -299,12 +299,12 @@ inline int bb_CreatePivot(int parent = 0) {
 // Visibility
 // ============================================================
 
-inline void bb_HideEntity(int h) {
+void bb_HideEntity(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (e) e->visible = false;
 }
 
-inline void bb_ShowEntity(int h) {
+void bb_ShowEntity(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (e) e->visible = true;
 }
@@ -327,12 +327,12 @@ inline bool bb_entity_shown_(const bb_Entity_* e) {
 // Name (NameEntity = setter, EntityName = getter, like Blitz3D)
 // ============================================================
 
-inline void bb_NameEntity(int h, const bbString& name) {
+void bb_NameEntity(int h, const bbString& name) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (e) e->name = name;
 }
 
-inline bbString bb_EntityName(int h) {
+bbString bb_EntityName(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
   return e ? e->name : bbString{};
 }
@@ -674,7 +674,7 @@ static inline void bb_entity_set_world_rot_(bb_Entity_* e, const float W[16]) {
 // src == 0 bedeutet Weltraum, dest == 0 ebenso. Die Reihenfolge ist die des
 // Originals: erst mit der Quelle in den Weltraum, dann mit der Inversen des
 // Ziels hinein (`bbblitz3d.cpp:1608`).
-inline void bb_TFormPoint(float x, float y, float z, int src, int dest) {
+void bb_TFormPoint(float x, float y, float z, int src, int dest) {
   float p[3] = { x, y, z };
   if (const float* w = bb_tform_world_(src))
     mat4_xform_pt_(p, w, p[0], p[1], p[2]);
@@ -685,7 +685,7 @@ inline void bb_TFormPoint(float x, float y, float z, int src, int dest) {
   bb_tformed_[0] = p[0]; bb_tformed_[1] = p[1]; bb_tformed_[2] = p[2];
 }
 
-inline void bb_TFormVector(float x, float y, float z, int src, int dest) {
+void bb_TFormVector(float x, float y, float z, int src, int dest) {
   float p[3] = { x, y, z };
   if (const float* w = bb_tform_world_(src))
     mat4_xform_vec_(p, w, p[0], p[1], p[2]);
@@ -706,7 +706,7 @@ inline void bb_TFormVector(float x, float y, float z, int src, int dest) {
 //
 // Der Nullvektor ergibt NaN, weil `Vector::normalize()` im Original ohne
 // Schutz durch die Laenge teilt - hier ebenso, und zwar absichtlich.
-inline void bb_TFormNormal(float x, float y, float z, int src, int dest) {
+void bb_TFormNormal(float x, float y, float z, int src, int dest) {
   float p[3] = { x, y, z };
   if (const float* w = bb_tform_world_(src)) {
     float c[9];
@@ -725,9 +725,9 @@ inline void bb_TFormNormal(float x, float y, float z, int src, int dest) {
   bb_tformed_[0] = p[0]/len; bb_tformed_[1] = p[1]/len; bb_tformed_[2] = p[2]/len;
 }
 
-inline float bb_TFormedX() { return bb_tformed_[0]; }
-inline float bb_TFormedY() { return bb_tformed_[1]; }
-inline float bb_TFormedZ() { return bb_tformed_[2]; }
+float bb_TFormedX() { return bb_tformed_[0]; }
+float bb_TFormedY() { return bb_tformed_[1]; }
+float bb_TFormedZ() { return bb_tformed_[2]; }
 
 // ============================================================
 // CopyEntity
@@ -774,7 +774,7 @@ inline int bb_copy_entity_tree_(int h, int parent) {
 // die Doku ("created at the parent entity's position") beschreibt nur den
 // Fall, dass das Original lokal auf 0,0,0 sitzt. Die Sichtbarkeit wandert
 // nicht mit: jede Kopie ist sichtbar (BUG-128, siehe bb_copy_entity_tree_).
-inline int bb_CopyEntity(int h, int parent = 0) {
+int bb_CopyEntity(int h, int parent) {
   bb_ent_chk_(h);
   bb_parent_chk_(parent);
   const unsigned long long stamp = bb_entity_seq_;
@@ -800,7 +800,7 @@ inline int bb_CopyEntity(int h, int parent = 0) {
 // ============================================================
 
 // Set local (glob=0) or world (glob=1) position.
-inline void bb_PositionEntity(int h, float x, float y, float z, int glob = 0) {
+void bb_PositionEntity(int h, float x, float y, float z, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return;
   if (!glob || e->parent == 0) {
@@ -821,7 +821,7 @@ inline void bb_PositionEntity(int h, float x, float y, float z, int glob = 0) {
 }
 
 // Move in entity-local orientation (forward/up/right relative to entity).
-inline void bb_MoveEntity(int h, float dx, float dy, float dz) {
+void bb_MoveEntity(int h, float dx, float dy, float dz) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return;
   float R[16];
@@ -836,7 +836,7 @@ inline void bb_MoveEntity(int h, float dx, float dy, float dz) {
 // Anders als MoveEntity wirkt die eigene Drehung nicht (BUG-145, am Original
 // gemessen 2026-09-17): der lokale Zweig addiert das Delta unveraendert zur
 // Position im Raum des Elternteils.
-inline void bb_TranslateEntity(int h, float dx, float dy, float dz, int glob = 0) {
+void bb_TranslateEntity(int h, float dx, float dy, float dz, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return;
   if (glob == 0) {
@@ -868,7 +868,7 @@ inline void bb_TranslateEntity(int h, float dx, float dy, float dz, int glob = 0
 // ============================================================
 
 // Set absolute rotation.  glob=0 → set local; glob=1 → set world rotation.
-inline void bb_RotateEntity(int h, float rx, float ry, float rz, int glob = 0) {
+void bb_RotateEntity(int h, float rx, float ry, float rz, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return;
   if (!glob || e->parent == 0) {
@@ -890,7 +890,7 @@ inline void bb_RotateEntity(int h, float rx, float ry, float rz, int glob = 0) {
 // wird in den Raum des Elternteils zurueckgerechnet (setWorldRotation). Die
 // Weltdrehung ist wie Entity::getWorldRotation reine Drehung, Skalierungen der
 // Eltern wirken nicht.
-inline void bb_TurnEntity(int h, float drx, float dry, float drz, int glob = 0) {
+void bb_TurnEntity(int h, float drx, float dry, float drz, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return;
   float L[16], D[16], N[16];
@@ -913,7 +913,7 @@ inline void bb_TurnEntity(int h, float drx, float dry, float drz, int glob = 0) 
 // Scale
 // ============================================================
 
-inline void bb_ScaleEntity(int h, float sx, float sy, float sz, int /*glob*/ = 0) {
+void bb_ScaleEntity(int h, float sx, float sy, float sz, int) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (e) { e->sx = sx; e->sy = sy; e->sz = sz; }
 }
@@ -922,7 +922,7 @@ inline void bb_ScaleEntity(int h, float sx, float sy, float sz, int /*glob*/ = 0
 // PointEntity — rotate entity to face target
 // ============================================================
 
-inline void bb_PointEntity(int h, int target, float roll = 0.0f) {
+void bb_PointEntity(int h, int target, float roll) {
   bb_Entity_* e  = bb_ent_chk_(h);
   bb_Entity_* tg = bb_ent_chk_(target);
   if (!e || !tg) return;
@@ -967,8 +967,8 @@ inline void bb_PointEntity(int h, int target, float roll = 0.0f) {
 // zurueck in Winkel und als **Welt**rotation gesetzt (das Original ruft
 // setWorldRotation, nicht setLocalRotation - bei einem Elternteil ist das ein
 // Unterschied).
-inline void bb_AlignToVector(int h, float nx, float ny, float nz,
-                              int axis, float rate = 1.0f) {
+void bb_AlignToVector(int h, float nx, float ny, float nz,
+                              int axis, float rate) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return;
 
@@ -1048,7 +1048,7 @@ inline void bb_AlignToVector(int h, float nx, float ny, float nz,
 // Object::reset im Original: Trefferliste leeren, Geschwindigkeit auf null
 // und die vorige Weltlage auf die aktuelle setzen. Die Lage des Entity
 // selbst bleibt unangetastet (BUG-154).
-inline void bb_ResetEntity(int h) {
+void bb_ResetEntity(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return;
   e->colls.clear();
@@ -1059,17 +1059,17 @@ inline void bb_ResetEntity(int h) {
 // Transform queries
 // ============================================================
 
-inline float bb_EntityX(int h, int glob = 0) {
+float bb_EntityX(int h, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return 0;
   return glob ? bb_entity_world_(e)[12] : e->px;
 }
-inline float bb_EntityY(int h, int glob = 0) {
+float bb_EntityY(int h, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return 0;
   return glob ? bb_entity_world_(e)[13] : e->py;
 }
-inline float bb_EntityZ(int h, int glob = 0) {
+float bb_EntityZ(int h, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return 0;
   return glob ? bb_entity_world_(e)[14] : e->pz;
@@ -1112,7 +1112,7 @@ static inline void bb_entity_world_euler_(const bb_Entity_* e,
   mat4_extract_euler_YXZ_(W, rx, ry, rz);
 }
 
-inline float bb_EntityPitch(int h, int glob = 0) {
+float bb_EntityPitch(int h, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return 0;
   float rx, ry, rz;
@@ -1120,7 +1120,7 @@ inline float bb_EntityPitch(int h, int glob = 0) {
   else      bb_entity_local_euler_(e, rx, ry, rz);
   return rx;
 }
-inline float bb_EntityYaw(int h, int glob = 0) {
+float bb_EntityYaw(int h, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return 0;
   float rx, ry, rz;
@@ -1128,7 +1128,7 @@ inline float bb_EntityYaw(int h, int glob = 0) {
   else      bb_entity_local_euler_(e, rx, ry, rz);
   return ry;
 }
-inline float bb_EntityRoll(int h, int glob = 0) {
+float bb_EntityRoll(int h, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return 0;
   float rx, ry, rz;
@@ -1137,7 +1137,7 @@ inline float bb_EntityRoll(int h, int glob = 0) {
   return rz;
 }
 
-inline float bb_EntityDistance(int h1, int h2) {
+float bb_EntityDistance(int h1, int h2) {
   bb_Entity_* a = bb_ent_chk_(h1);
   bb_Entity_* b = bb_ent_chk_(h2);
   if (!a || !b) return 0;
@@ -1167,8 +1167,8 @@ static inline float bb_vec_pitch_(float x, float y, float z) {
   return -atan2f(y, sqrtf(x * x + z * z));
 }
 
-inline float bb_VectorYaw(float x, float y, float z)   { return bb_vec_yaw_(x, y, z) * bb_rtod_f_; }
-inline float bb_VectorPitch(float x, float y, float z) { return bb_vec_pitch_(x, y, z) * bb_rtod_f_; }
+float bb_VectorYaw(float x, float y, float z)   { return bb_vec_yaw_(x, y, z) * bb_rtod_f_; }
+float bb_VectorPitch(float x, float y, float z) { return bb_vec_pitch_(x, y, z) * bb_rtod_f_; }
 
 static inline float bb_delta_angle_(int src, int dest, bool pitch) {
   bb_Entity_* a = bb_ent_chk_(src);
@@ -1185,14 +1185,14 @@ static inline float bb_delta_angle_(int src, int dest, bool pitch) {
   return d * bb_rtod_f_;
 }
 
-inline float bb_DeltaYaw(int src_entity, int dest_entity)   { return bb_delta_angle_(src_entity, dest_entity, false); }
-inline float bb_DeltaPitch(int src_entity, int dest_entity) { return bb_delta_angle_(src_entity, dest_entity, true); }
+float bb_DeltaYaw(int src_entity, int dest_entity)   { return bb_delta_angle_(src_entity, dest_entity, false); }
+float bb_DeltaPitch(int src_entity, int dest_entity) { return bb_delta_angle_(src_entity, dest_entity, true); }
 
 // bbGetMatElement: m[row][col] der Weltmatrix, Zeile 0-2 sind die Achsen der
 // Entity (Matrix::i, j, k), jede weitere Zeile die Lage. In der spaltenweisen
 // Matrix hier steht m[row][col] bei world[row*4 + col]. Eine Spalte ausserhalb
 // 0-2 liest im Original fremden Speicher; hier 0.
-inline float bb_GetMatElement(int entity, int row, int column) {
+float bb_GetMatElement(int entity, int row, int column) {
   bb_Entity_* e = bb_ent_chk_(entity);
   if (!e || column < 0 || column > 2) return 0;
   const float* w = bb_entity_world_(e);
@@ -1207,7 +1207,7 @@ inline float bb_GetMatElement(int entity, int row, int column) {
 // `EntityParent%entity%parent%global=1`, ein Aufruf ohne ihn haelt also die
 // Weltlage fest (gemessen 2026-09-17, BUG-155). Mit `False` bleibt die
 // lokale Lage stehen und das Entity springt mit dem Elternteil mit.
-inline void bb_EntityParent(int h, int new_parent, int glob = 1) {
+void bb_EntityParent(int h, int new_parent, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   bb_parent_chk_(new_parent);
   if (e->handle == new_parent) return;
@@ -1263,7 +1263,7 @@ inline void bb_EntityParent(int h, int new_parent, int glob = 1) {
   }
 }
 
-inline int bb_GetParent(int h) {
+int bb_GetParent(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
   return e ? e->parent : 0;
 }
@@ -1282,24 +1282,24 @@ static inline int bb_find_child_rec_(int h, const bbString& name) {
   return 0;
 }
 
-inline int bb_FindChild(int h, const bbString& name) {
+int bb_FindChild(int h, const bbString& name) {
   bb_ent_chk_(h);
   return bb_find_child_rec_(h, name);
 }
 
-inline int bb_CountChildren(int h) {
+int bb_CountChildren(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
   return e ? static_cast<int>(e->children.size()) : 0;
 }
 
 // 1-based child index.
-inline int bb_GetChild(int h, int index) {
+int bb_GetChild(int h, int index) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e || index < 1 || index > static_cast<int>(e->children.size())) return 0;
   return e->children[index - 1];
 }
 
-inline void bb_EntityOrder(int h, int order) {
+void bb_EntityOrder(int h, int order) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (e) e->order = order;
 }
@@ -1316,7 +1316,7 @@ inline void bb_EntityOrder(int h, int order) {
 // 0-1, Vorgabe 1. Ein Wert von 0 wird laut Doku gar nicht gezeichnet, bleibt
 // aber im Gegensatz zu HideEntity fuer Kollisionen vorhanden - gemessen:
 // der Hintergrund steht unveraendert da.
-inline void bb_EntityAlpha(int h, float alpha) {
+void bb_EntityAlpha(int h, float alpha) {
   bb_Entity_* e = bb_model_chk_(h);
   if (!e) return;
   e->brush.alpha = (alpha < 0.0f) ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
@@ -1324,13 +1324,13 @@ inline void bb_EntityAlpha(int h, float alpha) {
 
 // 0-255, Vorgabe 255,255,255. Die Farbe wird mit dem Beleuchtungsergebnis
 // und der Textur multipliziert; geklemmt wird erst danach.
-inline void bb_EntityColor(int h, float r, float g, float b) {
+void bb_EntityColor(int h, float r, float g, float b) {
   bb_Entity_* e = bb_model_chk_(h);
   if (!e) return;
   e->brush.r = r; e->brush.g = g; e->brush.b = b;
 }
 
-inline void bb_EntityShininess(int h, float shininess) {
+void bb_EntityShininess(int h, float shininess) {
   bb_Entity_* e = bb_model_chk_(h);
   if (e) e->brush.shininess = shininess;
 }
@@ -1338,12 +1338,12 @@ inline void bb_EntityShininess(int h, float shininess) {
 // 1 = Alpha, 2 = Multiply, 3 = Add. Die Vorgabe ist 0 - "nicht gesetzt";
 // das Original leitet daraus "deckend" ab, solange weder die Deckkraft noch
 // eine Textur etwas anderes verlangt.
-inline void bb_EntityBlend(int h, int blend) {
+void bb_EntityBlend(int h, int blend) {
   bb_Entity_* e = bb_model_chk_(h);
   if (e) e->brush.blend = blend;
 }
 
-inline void bb_EntityFX(int h, int fx) {
+void bb_EntityFX(int h, int fx) {
   bb_Entity_* e = bb_model_chk_(h);
   if (e) e->brush.fx = fx;
 }
@@ -1357,7 +1357,7 @@ inline void bb_EntityFX(int h, int fx) {
 // aendert diese Entity nicht mehr. Und weil es der ganze Brush ist, setzt
 // PaintEntity auch Deckkraft, Glanz, Blend, FX und Texturen neu - ein
 // vorher gesetztes EntityColor ist danach weg.
-inline void bb_PaintEntity(int entity, int brush) {
+void bb_PaintEntity(int entity, int brush) {
   bb_Entity_* e = bb_model_chk_(entity);
   bb_Brush_*  b = bb_brush_get_(brush);
   if (!e || !b) return;
@@ -1366,7 +1366,7 @@ inline void bb_PaintEntity(int entity, int brush) {
 
 // Eine Kopie, kein Handle auf das Original - deshalb sagt die Doku, man
 // solle sie mit FreeBrush wieder loswerden.
-inline int bb_GetEntityBrush(int entity) {
+int bb_GetEntityBrush(int entity) {
   bb_Entity_* e = bb_model_chk_(entity);
   if (!e) return 0;
   return bb_brush_register_(e->brush);
@@ -1375,14 +1375,14 @@ inline int bb_GetEntityBrush(int entity) {
 // Gemessen: alpha = (far - Abstand) / (far - near), geklemmt auf 0..1, wobei
 // der Abstand von der Kamera zum **Ursprung** des Entity zaehlt. Bei near
 // und naeher ist es deckend, bei far und weiter unsichtbar.
-inline void bb_EntityAutoFade(int h, float near_dist, float far_dist) {
+void bb_EntityAutoFade(int h, float near_dist, float far_dist) {
   bb_Entity_* e = bb_model_chk_(h);
   if (!e) return;
   e->fadeNear = near_dist;
   e->fadeFar  = far_dist;
 }
 
-inline bbString bb_EntityClass(int h) {
+bbString bb_EntityClass(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
   if (!e) return "";
   switch (e->kind()) {

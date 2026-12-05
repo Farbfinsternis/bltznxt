@@ -74,10 +74,7 @@ inline int bb_vsync_mode_ = -1;
 // Schalter in der Laufzeit: die fertig uebersetzte Laufzeit (SPEED.md) dient
 // beiden Bauarten. Das erzeugte main() setzt ihn aus BB_DEBUG, das blitzcc
 // nur dem Programm mitgibt.
-#ifndef BB_DEBUG
-#define BB_DEBUG 0
-#endif
-inline bool bb_debug_build_ = false;
+// (BB_DEBUG und bb_debug_build_ stehen in bb_api.h)
 
 struct bb_GfxKind_ {
   bool full = false;      // Vollbild
@@ -179,7 +176,7 @@ inline void bb_close_scene_() {
   if (bb_loader_reset_hook_) bb_loader_reset_hook_();
 }
 
-inline void bb_Graphics(int width, int height, int depth = 32, int mode = 0) {
+void bb_Graphics(int width, int height, int depth, int mode) {
   const bb_GfxKind_ m = bb_gfx_mode_(mode, false);   // BUG-208
   bb_console_release_();   // das Grafikfenster ersetzt das Textfenster (bb_sdl.h)
   // Store requested parameters unconditionally so query functions always work.
@@ -266,7 +263,7 @@ inline void bb_Graphics(int width, int height, int depth = 32, int mode = 0) {
 // explicit EndGraphics call is only needed when the program switches back to
 // console mode during a session.
 
-inline void bb_EndGraphics() {
+void bb_EndGraphics() {
   bb_close_scene_();
   bb_gfx_close_window_();
   // Das Original oeffnet danach wieder sein Textfenster mit 400x300.
@@ -280,24 +277,24 @@ inline void bb_EndGraphics() {
 
 // ---- Query functions ----
 
-inline int bb_GraphicsWidth()  { return bb_gfx_width_;  }
-inline int bb_GraphicsHeight() { return bb_gfx_height_; }
-inline int bb_GraphicsDepth()  { return bb_gfx_depth_;  }
-inline int bb_GraphicsRate()   { return bb_gfx_rate_;   }
+int bb_GraphicsWidth()  { return bb_gfx_width_;  }
+int bb_GraphicsHeight() { return bb_gfx_height_; }
+int bb_GraphicsDepth()  { return bb_gfx_depth_;  }
+int bb_GraphicsRate()   { return bb_gfx_rate_;   }
 
 // ---- Video memory stubs ----
 //
 // SDL3 has no VRAM query API.  Return 512 MB — large enough that real Blitz3D
 // programs that check AvailVidMem() before loading assets will always proceed.
 
-inline int bb_TotalVidMem() { return 512 * 1024 * 1024; }
-inline int bb_AvailVidMem() { return 512 * 1024 * 1024; }
+int bb_TotalVidMem() { return 512 * 1024 * 1024; }
+int bb_AvailVidMem() { return 512 * 1024 * 1024; }
 
 // ---- GraphicsLost, ScanLine, VWait, GraphicsBuffer, BufferDirty (BUG-195) ----
 //
 // GraphicsLost meldet im Original eine verlorene DirectDraw-Oberflaeche
 // (Alt+Tab im Vollbild); das kommt mit OpenGL/SDL nicht vor.
-inline int bb_GraphicsLost() { return 0; }
+int bb_GraphicsLost() { return 0; }
 
 // Bildwiederholrate der Anzeige, auf der das Fenster liegt.
 static inline double bb_display_hz_() {
@@ -315,7 +312,7 @@ static inline double bb_display_hz_() {
 // `While ScanLine() < 200 : Wend`, die mit einer festen 0 haengen blieben.
 // Wie DirectDraw::GetScanLine zaehlt sie die Zeilen des Monitors, nicht des
 // Fensters: am Original 0..1079 auf einem 1080er Bildschirm (2026-10-04).
-inline int bb_ScanLine() {
+int bb_ScanLine() {
   const double period = 1e9 / bb_display_hz_();
   const double t = std::fmod(static_cast<double>(SDL_GetTicksNS()), period) / period;
   int h = bb_gfx_height_;
@@ -330,7 +327,7 @@ inline int bb_ScanLine() {
 // VWait wartet im Original auf genau eine Austastluecke - das Argument
 // frames liest bbVWait nicht. Hier bis zum naechsten Bildwechsel der Anzeige
 // nach der Uhr; danach werden die Ereignisse abgeholt wie bei Flip.
-inline void bb_VWait(int frames = 1) {
+void bb_VWait(int frames) {
   (void)frames;
   bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
   const Uint64 period = static_cast<Uint64>(1e9 / bb_display_hz_());
@@ -388,13 +385,13 @@ inline Uint16 bb_gamma_word_(float d) {
   return static_cast<Uint16>(v);
 }
 
-inline void bb_SetGamma(int r, int g, int b, float dr, float dg, float db) {
+void bb_SetGamma(int r, int g, int b, float dr, float dg, float db) {
   bb_gamma_.c[0][r & 255] = bb_gamma_word_(dr);
   bb_gamma_.c[1][g & 255] = bb_gamma_word_(dg);
   bb_gamma_.c[2][b & 255] = bb_gamma_word_(db);
 }
 
-inline void bb_UpdateGamma(int calibrate = 0) {
+void bb_UpdateGamma(int calibrate) {
   (void)calibrate;   // DDSGR_CALIBRATE: Kalibrierung des Treibers, gibt es nicht mehr
 #ifdef _WIN32
   if (!bb_gfx_fullscreen_ || !bb_window_) return;
@@ -410,20 +407,20 @@ inline void bb_UpdateGamma(int calibrate = 0) {
 #endif
 }
 
-inline float bb_GammaRed(int n)   { return bb_gamma_.c[0][n & 255] / 257.0f; }
-inline float bb_GammaGreen(int n) { return bb_gamma_.c[1][n & 255] / 257.0f; }
-inline float bb_GammaBlue(int n)  { return bb_gamma_.c[2][n & 255] / 257.0f; }
+float bb_GammaRed(int n)   { return bb_gamma_.c[0][n & 255] / 257.0f; }
+float bb_GammaGreen(int n) { return bb_gamma_.c[1][n & 255] / 257.0f; }
+float bb_GammaBlue(int n)  { return bb_gamma_.c[2][n & 255] / 257.0f; }
 
 // BufferDirty sichert im Original den Inhalt eines Puffers gegen einen
 // Verlust der Oberflaeche; hier geht nichts verloren.
-inline void bb_BufferDirty(int buffer) { (void)buffer; }
+void bb_BufferDirty(int buffer) { (void)buffer; }
 
 // ---- GraphicsMode() ----
 //
 // Re-creates the window at a different resolution.  The refresh-rate parameter
 // is accepted for API parity but ignored (SDL3 does not expose mode selection).
 
-inline void bb_GraphicsMode(int w, int h, int depth, int rate) {
+void bb_GraphicsMode(int w, int h, int depth, int rate) {
   (void)rate;
   bb_Graphics(w, h, depth, 0);
 }
@@ -438,14 +435,13 @@ inline void bb_GraphicsMode(int w, int h, int depth, int rate) {
 // store and pass to SetBuffer() / CopyRect().  SDL3 always renders into
 // the same back-buffer surface internally; FrontBuffer is an alias here.
 
-inline constexpr int BB_BACK_BUFFER_H  = 1;
-inline constexpr int BB_FRONT_BUFFER_H = 2;
-
-inline int bb_active_buffer_ = BB_BACK_BUFFER_H;  // default render target
+// BB_BACK_BUFFER_H, BB_FRONT_BUFFER_H und bb_active_buffer_ stehen in bb_api.h:
+// bb_active_buffer_ ist der Vorgabewert von LockBuffer & Co., und den sieht
+// das Programm (SPEED.md).
 
 // GraphicsBuffer ist der aktuelle Zeichenpuffer (gx_canvas im Original,
 // BUG-195).
-inline int bb_GraphicsBuffer() { return bb_active_buffer_; }
+int bb_GraphicsBuffer() { return bb_active_buffer_; }
 
 // Texturpuffer liegen oberhalb aller Image-Puffer (bb_texture.h).
 inline constexpr int BB_TEX_BUF_BASE_ = 0x40000000;
@@ -496,12 +492,12 @@ inline Uint8 bb_cls_r_ = 0, bb_cls_g_ = 0, bb_cls_b_ = 0;
 
 // ---- BackBuffer / FrontBuffer / SetBuffer ----
 
-inline int bb_BackBuffer()  { return BB_BACK_BUFFER_H;  }
-inline int bb_FrontBuffer() { return BB_FRONT_BUFFER_H; }
+int bb_BackBuffer()  { return BB_BACK_BUFFER_H;  }
+int bb_FrontBuffer() { return BB_FRONT_BUFFER_H; }
 
 // SetBuffer(buf) — switch the active render target. Definiert nach
 // Origin/Viewport, deren Zustand es zuruecksetzt.
-inline void bb_SetBuffer(int buf);
+void bb_SetBuffer(int buf);
 
 // ---- Origin / Viewport ----
 //
@@ -536,13 +532,13 @@ inline void bb_apply_viewport_() {
   SDL_SetRenderViewport(bb_renderer_, &vp);
 }
 
-inline void bb_Origin(int x, int y) {
+void bb_Origin(int x, int y) {
   if (!bb_buf_is_screen_(bb_active_buffer_)) { bb_canvas_origin_(x, y); return; }
   bb_origin_x_ = x; bb_origin_y_ = y;
   bb_apply_viewport_();
 }
 
-inline void bb_Viewport(int x, int y, int w, int h) {
+void bb_Viewport(int x, int y, int w, int h) {
   if (!bb_buf_is_screen_(bb_active_buffer_)) { bb_canvas_viewport_(x, y, w, h); return; }
   if (w <= 0 || h <= 0) {
     bb_viewport_active_ = false;
@@ -556,7 +552,7 @@ inline void bb_Viewport(int x, int y, int w, int h) {
 // Wie bbSetBuffer im Original: der Puffer bekommt Origin 0 und sich selbst als
 // Viewport; Farbe, Loeschfarbe und Schrift gelten ohnehin fuer alle Puffer.
 // Image- und Texturpuffer zeichnen ueber bb_canvas.h (BUG-141).
-inline void bb_SetBuffer(int buf) {
+void bb_SetBuffer(int buf) {
   bb_active_buffer_ = buf;
   if (bb_buf_is_screen_(buf)) {
     bb_origin_x_ = bb_origin_y_ = 0;
@@ -572,7 +568,7 @@ inline void bb_SetBuffer(int buf) {
 // Clears the current render target to bb_cls_r_/g_/b_ (default black).
 // Safe no-op when no renderer is available (headless / EndGraphics called).
 
-inline void bb_Cls() {
+void bb_Cls() {
   if (!bb_buf_is_screen_(bb_active_buffer_)) { bb_canvas_cls_(); return; }
   if (!bb_renderer_) return;
   bb_front_mark_(bb_active_buffer_);
@@ -667,7 +663,7 @@ inline void bb_vsync_after_present_(int want) {
 inline void bb_vsync_after_present_(int) {}
 #endif
 
-inline void bb_Flip(int vblank = 1) {
+void bb_Flip(int vblank) {
   bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
   const int want = vblank ? 1 : 0;   // BUG-178
   bb_front_dirty_ = false;   // Flip zeigt die ganze Flaeche (BUG-219)
@@ -758,10 +754,10 @@ inline const bool bb_front_hook_reg_ =
 inline void bb_canvas_copyrect_(int sx, int sy, int sw, int sh, int dx, int dy,
                                 int srcbuf, int dstbuf);
 
-inline void bb_CopyRect(int sx, int sy, int sw, int sh,
+void bb_CopyRect(int sx, int sy, int sw, int sh,
                         int dx, int dy,
-                        int srcbuf = 0,
-                        int dstbuf = 0) {
+                        int srcbuf,
+                        int dstbuf) {
   bb_front_mark_(dstbuf ? dstbuf : bb_active_buffer_);
   bb_canvas_copyrect_(sx, sy, sw, sh, dx, dy,
                       srcbuf ? srcbuf : bb_active_buffer_,
@@ -787,7 +783,7 @@ inline Uint8 bb_draw_r_ = 255, bb_draw_g_ = 255, bb_draw_b_ = 255;
 // Sets the current draw colour.  Values are clamped to 0–255.
 // Does NOT repaint anything already on screen.
 
-inline void bb_Color(int r, int g, int b) {
+void bb_Color(int r, int g, int b) {
   bb_draw_r_ = (Uint8)(r < 0 ? 0 : r > 255 ? 255 : r);
   bb_draw_g_ = (Uint8)(g < 0 ? 0 : g > 255 ? 255 : g);
   bb_draw_b_ = (Uint8)(b < 0 ? 0 : b > 255 ? 255 : b);
@@ -798,7 +794,7 @@ inline void bb_Color(int r, int g, int b) {
 // Sets the background clear colour used by Cls().
 // Stored in bb_cls_r_/g_/b_ (declared in M39 section above).
 
-inline void bb_ClsColor(int r, int g, int b) {
+void bb_ClsColor(int r, int g, int b) {
   bb_cls_r_ = (Uint8)(r < 0 ? 0 : r > 255 ? 255 : r);
   bb_cls_g_ = (Uint8)(g < 0 ? 0 : g > 255 ? 255 : g);
   bb_cls_b_ = (Uint8)(b < 0 ? 0 : b > 255 ? 255 : b);
@@ -808,9 +804,9 @@ inline void bb_ClsColor(int r, int g, int b) {
 //
 // Return the components of the current draw colour.
 
-inline int bb_ColorRed()   { return (int)bb_draw_r_; }
-inline int bb_ColorGreen() { return (int)bb_draw_g_; }
-inline int bb_ColorBlue()  { return (int)bb_draw_b_; }
+int bb_ColorRed()   { return (int)bb_draw_r_; }
+int bb_ColorGreen() { return (int)bb_draw_g_; }
+int bb_ColorBlue()  { return (int)bb_draw_b_; }
 
 // ---- GetColor(x, y) ----
 //
@@ -826,7 +822,7 @@ inline int bb_ColorBlue()  { return (int)bb_draw_b_; }
 
 // Ohne Rueckgabewert: im Original ist `GetColor x,y` eine Anweisung, die nur
 // die aktuelle Zeichenfarbe setzt (BUG-44).
-inline void bb_GetColor(int x, int y) {
+void bb_GetColor(int x, int y) {
   if (!bb_renderer_) return;
   SDL_Rect rect = {x, y, 1, 1};
   SDL_Surface* surf = SDL_RenderReadPixels(bb_renderer_, &rect);
@@ -845,7 +841,7 @@ inline void bb_GetColor(int x, int y) {
 // Used with WritePixel / WritePixelFast and anywhere a packed colour is needed.
 // Alpha bits are 0; WritePixel treats alpha=0 as fully opaque.
 
-inline int bb_Rgb(int r, int g, int b) {
+int bb_Rgb(int r, int g, int b) {
   return ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
 }
 
@@ -854,7 +850,7 @@ inline int bb_Rgb(int r, int g, int b) {
 // Draws a single pixel at (x, y) in the current draw colour.
 // Safe no-op when no renderer is available.
 
-inline void bb_Plot(int x, int y) {
+void bb_Plot(int x, int y) {
   if (!bb_buf_is_screen_(bb_active_buffer_)) { bb_canvas_plot_(x, y); return; }
   if (!bb_renderer_) return;
   bb_front_mark_(bb_active_buffer_);
@@ -870,7 +866,7 @@ inline void bb_Plot(int x, int y) {
 //
 // Draws a straight line from (x1,y1) to (x2,y2) in the current draw colour.
 
-inline void bb_Line(int x1, int y1, int x2, int y2) {
+void bb_Line(int x1, int y1, int x2, int y2) {
   if (!bb_buf_is_screen_(bb_active_buffer_)) { bb_canvas_line_(x1, y1, x2, y2); return; }
   if (!bb_renderer_) return;
   bb_front_mark_(bb_active_buffer_);
@@ -884,7 +880,7 @@ inline void bb_Line(int x1, int y1, int x2, int y2) {
 //   solid = 1 (default) : filled rectangle
 //   solid = 0           : outline only
 
-inline void bb_Rect(int x, int y, int w, int h, int solid = 1) {
+void bb_Rect(int x, int y, int w, int h, int solid) {
   if (!bb_buf_is_screen_(bb_active_buffer_)) { bb_canvas_rect_(x, y, w, h, solid != 0); return; }
   if (!bb_renderer_) return;
   // Breite oder Hoehe <= 0 zeichnet im Original nichts (das Rechteck faellt
@@ -907,7 +903,7 @@ inline void bb_Rect(int x, int y, int w, int h, int solid = 1) {
 //
 // SDL3 has no native ellipse primitive; both paths are software-computed.
 
-inline void bb_Oval(int x, int y, int w, int h, int solid = 1) {
+void bb_Oval(int x, int y, int w, int h, int solid) {
   if (!bb_buf_is_screen_(bb_active_buffer_)) { bb_canvas_oval_(x, y, w, h, solid != 0); return; }
   if (!bb_renderer_) return;
   if (w <= 0 || h <= 0) return;
@@ -922,7 +918,7 @@ inline void bb_Oval(int x, int y, int w, int h, int solid = 1) {
 // Draws a filled triangle.  Blitz3D Poly has no solid parameter — it always
 // fills.  Uses SDL_RenderGeometry so the triangle is hardware-accelerated.
 
-inline void bb_Poly(int x0, int y0, int x1, int y1, int x2, int y2) {
+void bb_Poly(int x0, int y0, int x1, int y1, int x2, int y2) {
   if (!bb_renderer_) return;
   bb_front_mark_(bb_active_buffer_);
   const float r = bb_draw_r_ / 255.0f;
@@ -1157,18 +1153,11 @@ static constexpr uint8_t bb_font8x8_[128][8] = {
 // Prints val to stdout without a trailing newline (unlike Print).
 // Accepts any printable type — same template strategy as bb_Print.
 
-template <typename T>
-inline void bb_Write(const T& val) {
-    bb_console_ensure_();
-    if constexpr (bb_is_text_v_<T>)
-        std::cout << bb_console_text_(bbString(val)) << std::flush;   // Linux: UTF-8 im Terminal
-    else
-        std::cout << val << std::flush;
-}
+// Das Template bb_Write steht in bb_api.h (wie bb_Print)
 // Wie Print: eine Kommazahl wird wie mit Str() geschrieben (BUG-68).
-inline void bb_Write(float val)  { bb_console_ensure_(); std::cout << bb_Str((double)val) << std::flush; }
-inline void bb_Write(double val) { bb_console_ensure_(); std::cout << bb_Str(val) << std::flush; }
-inline void bb_Write(const bb_Ext &val) { bb_console_ensure_(); std::cout << bb_Str(static_cast<double>(val.v)) << std::flush; }
+void bb_Write(float val)  { bb_console_ensure_(); std::cout << bb_Str((double)val) << std::flush; }
+void bb_Write(double val) { bb_console_ensure_(); std::cout << bb_Str(val) << std::flush; }
+void bb_Write(const bb_Ext &val) { bb_console_ensure_(); std::cout << bb_Str(static_cast<double>(val.v)) << std::flush; }
 
 // ---- Locate(x, y) ----
 //
@@ -1185,7 +1174,7 @@ inline void bb_Write(const bb_Ext &val) { bb_console_ensure_(); std::cout << bb_
 #  define bb_isatty_stdout_ (isatty(fileno(stdout)))
 #endif
 
-inline void bb_Locate(int x, int y) {
+void bb_Locate(int x, int y) {
     if (!bb_isatty_stdout_) return;
     std::cout << "\x1b[" << (y + 1) << ";" << (x + 1) << "H" << std::flush;
 }
@@ -1591,9 +1580,9 @@ inline bb_Font_& bb_font_active_() {
 // lieferte 45; deshalb wird die Groesse so umgerechnet, dass TTF_GetFontHeight
 // die verlangte Hoehe trifft. Fett, kursiv, unterstrichen: die Datei des
 // Stils, wenn es eine gibt, sonst die Stile von SDL_ttf.
-inline int bb_LoadFont(const bbString& name, int height = 12,
-                       int bold = 0, int italic = 0,
-                       int underline = 0) {
+int bb_LoadFont(const bbString& name, int height,
+                       int bold, int italic,
+                       int underline) {
     if (height <= 0) return 0;
 
     bb_Font_ f;
@@ -1654,7 +1643,7 @@ inline int bb_LoadFont(const bbString& name, int height = 12,
 
 // ---- SetFont(handle) ----
 
-inline void bb_SetFont(int handle) {
+void bb_SetFont(int handle) {
     if (handle == 0) { bb_active_font_ = 0; return; }
     if (handle > 0 && handle < static_cast<int>(bb_fonts_.size())
         && bb_fonts_[handle].valid)
@@ -1673,7 +1662,7 @@ inline void bb_gfx_reset_draw_state_(int buffer) {
 
 // ---- FreeFont(handle) ----
 
-inline void bb_FreeFont(int handle) {
+void bb_FreeFont(int handle) {
     if (handle > 0 && handle < static_cast<int>(bb_fonts_.size())) {
 #ifdef BB_HAS_SDL3_TTF
         if (bb_fonts_[handle].ttf) {
@@ -1691,11 +1680,11 @@ inline void bb_FreeFont(int handle) {
 
 // ---- FontWidth() / FontHeight() ----
 
-inline int bb_FontWidth() {
+int bb_FontWidth() {
     return bb_font_active_().width;
 }
 
-inline int bb_FontHeight() {
+int bb_FontHeight() {
     return bb_font_active_().height;
 }
 
@@ -1705,7 +1694,7 @@ inline int bb_FontHeight() {
 // With SDL3_ttf: uses TTF_GetStringSize(font, text, 0, &w, &h) for accurate metrics.
 // Bitmap fallback: len × FontWidth() / FontHeight().
 
-inline int bb_StringWidth(const bbString& s) {
+int bb_StringWidth(const bbString& s) {
 #ifdef BB_HAS_SDL3_TTF
     const bb_Font_& f = bb_font_active_();
     if (f.ttf) {
@@ -1719,7 +1708,7 @@ inline int bb_StringWidth(const bbString& s) {
     return static_cast<int>(s.size()) * bb_FontWidth();
 }
 
-inline int bb_StringHeight(const bbString& s) {
+int bb_StringHeight(const bbString& s) {
 #ifdef BB_HAS_SDL3_TTF
     const bb_Font_& f = bb_font_active_();
     if (f.ttf) {
@@ -1734,7 +1723,7 @@ inline int bb_StringHeight(const bbString& s) {
 
 // ---- TTF render helper ----
 
-inline void bb_Text_ttf_(int x, int y, const bbString& s,
+void bb_Text_ttf_(int x, int y, const bbString& s,
                           int centerX, int centerY) {
 #ifdef BB_HAS_SDL3_TTF
     const bb_Font_& f = bb_font_active_();
@@ -1792,8 +1781,8 @@ inline void bb_Text_ttf_(int x, int y, const bbString& s,
 //   centerX=1 : x is the horizontal centre of the rendered string
 //   centerY=1 : y is the vertical centre of the rendered string
 
-inline void bb_Text(int x, int y, const bbString& s,
-                    int centerX = 0, int centerY = 0) {
+void bb_Text(int x, int y, const bbString& s,
+                    int centerX, int centerY) {
     if (!bb_buf_is_screen_(bb_active_buffer_)) {
         if (!s.empty()) bb_canvas_text_(x, y, s, centerX, centerY);
         return;

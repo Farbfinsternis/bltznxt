@@ -127,9 +127,9 @@ struct bb_TexFilter_ { bbString match; int flags; };
 // Vorgabe laut Doku: TextureFilter "",1+8 - Farbe und Mipmaps fuer alles.
 inline std::vector<bb_TexFilter_> bb_tex_filters_ = { { "", 9 } };
 
-inline void bb_ClearTextureFilters() { bb_tex_filters_.clear(); }
+void bb_ClearTextureFilters() { bb_tex_filters_.clear(); }
 
-inline void bb_TextureFilter(const bbString &match_text, int texture_flags = 1) {
+void bb_TextureFilter(const bbString &match_text, int texture_flags) {
   bb_tex_filters_.push_back({ match_text, texture_flags });
 }
 
@@ -224,7 +224,7 @@ inline int bb_texture_register_(bb_TexRef_ t) {
   return h;
 }
 
-inline int bb_LoadTexture(const bbString &file, int flags = 1) {
+int bb_LoadTexture(const bbString &file, int flags) {
   int w = 0, h = 0, ch = 0;
   unsigned char *data = bb_load_rgba_(file.c_str(), &w, &h, &ch);
   if (!data) {
@@ -249,7 +249,7 @@ inline int bb_LoadTexture(const bbString &file, int flags = 1) {
 
 // Die Frames liegen links-nach-rechts, oben-nach-unten im Bild; "first" ist
 // der erste genutzte, "count" die Anzahl.
-inline int bb_LoadAnimTexture(const bbString &file, int flags, int width,
+int bb_LoadAnimTexture(const bbString &file, int flags, int width,
                               int height, int first, int count) {
   if (width <= 0 || height <= 0 || count <= 0) return 0;
 
@@ -293,7 +293,7 @@ inline int bb_LoadAnimTexture(const bbString &file, int flags, int width,
   return bb_texture_register_(std::move(t));
 }
 
-inline int bb_CreateTexture(int width, int height, int flags = 1, int frames = 1) {
+int bb_CreateTexture(int width, int height, int flags, int frames) {
   if (width <= 0 || height <= 0 || frames < 1) return 0;
 
   auto t   = std::make_shared<bb_Texture_>();
@@ -311,7 +311,7 @@ inline int bb_CreateTexture(int width, int height, int flags = 1, int frames = 1
   return bb_texture_register_(std::move(t));
 }
 
-inline void bb_FreeTexture(int texture) { bb_textures_.erase(texture); }
+void bb_FreeTexture(int texture) { bb_textures_.erase(texture); }
 
 // ============================================================
 // Abfragen
@@ -319,23 +319,23 @@ inline void bb_FreeTexture(int texture) { bb_textures_.erase(texture); }
 
 // Das Original meldet hier die tatsaechliche Groesse, die vom Wunsch
 // abweicht: die naechsten Zweierpotenzen (BUG-143).
-inline int bb_TextureWidth(int texture) {
+int bb_TextureWidth(int texture) {
   auto *t = bb_texture_get_(texture);
   return t ? t->w : 0;
 }
 
-inline int bb_TextureHeight(int texture) {
+int bb_TextureHeight(int texture) {
   auto *t = bb_texture_get_(texture);
   return t ? t->h : 0;
 }
 
-inline bbString bb_TextureName(int texture) {
+bbString bb_TextureName(int texture) {
   auto *t = bb_texture_get_(texture);
   return t ? t->name : bbString();
 }
 
 // Leere Handles aus GetBrushTexture (BUG-223) zaehlen nicht mit.
-inline int bb_ActiveTextures() {
+int bb_ActiveTextures() {
   int n = 0;
   for (const auto& kv : bb_textures_) n += kv.second ? 1 : 0;
   return n;
@@ -343,7 +343,7 @@ inline int bb_ActiveTextures() {
 
 // Wieviele Lagen der Shader wirklich mischt. Eine groessere Zahl zu melden
 // waere eine Zusage, die das Bild nicht einloest.
-inline int bb_HWTexUnits() { return BB_MAX_TEX_UNITS; }
+int bb_HWTexUnits() { return BB_MAX_TEX_UNITS; }
 
 // ============================================================
 // UV-Transformation
@@ -363,24 +363,24 @@ inline int bb_HWTexUnits() { return BB_MAX_TEX_UNITS; }
 //  Die Reihenfolge ist Drehung, dann Skalierung, dann Verschiebung.
 // ============================================================
 
-inline void bb_ScaleTexture(int texture, float u_scale, float v_scale) {
+void bb_ScaleTexture(int texture, float u_scale, float v_scale) {
   if (auto *t = bb_texture_get_(texture)) { t->uScale = u_scale; t->vScale = v_scale; }
 }
 
-inline void bb_PositionTexture(int texture, float u_offset, float v_offset) {
+void bb_PositionTexture(int texture, float u_offset, float v_offset) {
   if (auto *t = bb_texture_get_(texture)) { t->uPos = u_offset; t->vPos = v_offset; }
 }
 
-inline void bb_RotateTexture(int texture, float angle) {
+void bb_RotateTexture(int texture, float angle) {
   if (auto *t = bb_texture_get_(texture)) t->angle = angle;
 }
 
-inline void bb_TextureBlend(int texture, int blend) {
+void bb_TextureBlend(int texture, int blend) {
   if (auto *t = bb_texture_get_(texture)) t->blend = blend;
 }
 
 // 0 = erster, 1 = zweiter Texturkoordinatensatz des Vertex (3D-24).
-inline void bb_TextureCoords(int texture, int coords) {
+void bb_TextureCoords(int texture, int coords) {
   if (auto *t = bb_texture_get_(texture)) t->coords = coords;
 }
 
@@ -530,7 +530,7 @@ inline const bool bb_texture_hook_reg_ =
 // Puffer, und eine Aenderung ist im naechsten RenderWorld sichtbar.
 // ============================================================
 
-inline int bb_TextureBuffer(int texture, int frame = 0) {
+int bb_TextureBuffer(int texture, int frame) {
   bb_Texture_ *t = bb_texture_get_(texture);
   if (!t || texture >= BB_IMG_BUF_STRIDE_) return 0;
   if (frame < 0 || frame >= static_cast<int>(t->frames.size())) return 0;
@@ -562,7 +562,7 @@ inline const bool bb_texture_canvas_reg_ =
     (bb_canvas_tex_hook_ = bb_texture_canvas_, true);
 
 // Wuerfelumgebungskarten (Flag 128) mischt der Shader nicht.
-inline void bb_SetCubeFace(int /*texture*/, int /*face*/) {}
-inline void bb_SetCubeMode(int /*texture*/, int /*mode*/) {}
+void bb_SetCubeFace(int /*texture*/, int /*face*/) {}
+void bb_SetCubeMode(int /*texture*/, int /*mode*/) {}
 
 #endif // BLITZNEXT_BB_TEXTURE_H

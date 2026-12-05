@@ -22,6 +22,7 @@
 #include "bb_system.h"   // bb_RuntimeError
 #include "bb_path.h"     // bb_utf8_
 #include "bb_bank.h"     // bltz.bank
+#include "bb_plugin_call.h"   // Aufrufrahmen, was das Programm sieht
 #include "plugin_loader.h"
 #include "plugin_loader_os.h"
 
@@ -32,25 +33,7 @@
 #include <string>
 #include <vector>
 
-// Der Aufrufrahmen. Fuer das Plugin undurchsichtig (bltz_call), deshalb hier
-// frei aenderbar, ohne die ABI zu beruehren.
-struct bltz_call {
-  struct Val {
-    char        type;
-    int32_t     i;
-    float       f;
-    std::string s;   // UTF-8
-  };
-  const bltzplug::Command *cmd = nullptr;
-  Val       args[16];
-  int       argc = 0;
-  char      retType = 0;
-  int32_t   retInt = 0;
-  float     retFloat = 0.0f;
-  std::string retStr;     // UTF-8
-  bool      failed = false;
-  std::string errMsg;     // UTF-8
-};
+// Der Aufrufrahmen bltz_call steht in bb_plugin_call.h
 
 // Das native Fenster (bb_sdl.h); haengt an SDL, deshalb hier nur angekuendigt
 inline void *bb_window_native_(const char **system, void **display);
@@ -126,11 +109,7 @@ inline void log(const char *msg) {
   bb_DebugLog(bb_plugin_from_utf8_(msg ? msg : ""));   // derselbe Weg wie DebugLog
 }
 inline const char *version() {
-#ifdef BB_VERSION
-  return BB_VERSION;
-#else
-  return "0.9.0";
-#endif
+  return bb_version_;   // setzt das erzeugte main()
 }
 inline const char *platform() {
 #if defined(_WIN32)
@@ -264,8 +243,8 @@ inline const bltz_host kHostRun = {
 // ---- Anmelden, Starten, Beenden ----
 
 // Statische Anmeldung eines benutzten Befehls; liefert die Platznummer.
-inline int bb_plugin_slot_(const char *plugin, const char *name, const char *ret,
-                           const char *params) {
+int bb_plugin_slot_(const char *plugin, const char *name, const char *ret,
+                    const char *params) {
   auto &st = bb_plugin_state_get_();
   st.slots.push_back({plugin, name, ret, params, nullptr});
   return (int)st.slots.size() - 1;
@@ -293,7 +272,7 @@ inline std::filesystem::path bb_plugin_dir_() {
   return bltzplug::exeDir();
 }
 
-inline void bb_plugin_start_() {
+void bb_plugin_start_() {
   auto &st = bb_plugin_state_get_();
   if (st.started) return;
   st.started = true;
@@ -341,28 +320,28 @@ inline void bb_plugin_frame_() {
 
 // ---- Aufruf ----
 
-inline void bb_plugin_put_(bltz_call::Val &v, char type, int x) {
+void bb_plugin_put_(bltz_call::Val &v, char type, int x) {
   v.type = type;
   if (type == '$') v.s = std::to_string(x);
   else if (type == '#') { v.f = (float)x; v.i = x; }
   else { v.i = x; v.f = (float)x; }
 }
-inline void bb_plugin_put_(bltz_call::Val &v, char type, double x) {
+void bb_plugin_put_(bltz_call::Val &v, char type, double x) {
   v.type = type;
   if (type == '$') v.s = bb_utf8_(bb_Str(x));
   else if (type == '#') { v.f = (float)x; v.i = bb_ToInt(x); }
   else { v.i = bb_ToInt(x); v.f = (float)v.i; }
 }
-inline void bb_plugin_put_(bltz_call::Val &v, char type, float x) {
+void bb_plugin_put_(bltz_call::Val &v, char type, float x) {
   bb_plugin_put_(v, type, (double)x);
 }
-inline void bb_plugin_put_(bltz_call::Val &v, char type, const bbString &x) {
+void bb_plugin_put_(bltz_call::Val &v, char type, const bbString &x) {
   v.type = type;
   if (type == '$') v.s = bb_utf8_(x);
   else if (type == '#') { v.f = bb_ToFloat(x); v.i = bb_ToInt(v.f); }
   else { v.i = bb_ToInt(x); v.f = (float)v.i; }
 }
-inline void bb_plugin_put_(bltz_call::Val &v, char type, const char *x) {
+void bb_plugin_put_(bltz_call::Val &v, char type, const char *x) {
   bb_plugin_put_(v, type, bbString(x ? x : ""));
 }
 
@@ -373,45 +352,31 @@ inline void bb_plugin_put_default_(bltz_call::Val &v, const bltzplug::Param &p) 
   else { v.i = p.def.empty() ? 0 : (int)std::strtol(p.def.c_str(), nullptr, 10); v.f = (float)v.i; }
 }
 
-template <class... A>
-inline void bb_plugin_invoke_(int slot, bltz_call &c, A &&...a) {
+// Die Templates bb_plugin_call_*_ (bb_plugin_call.h) sammeln die Argumente
+// ein; Binden, Vorgaben, Aufruf und Fehler stehen hier.
+void bb_plugin_begin_(int slot, bltz_call &c, size_t given) {
   auto &st = bb_plugin_state_get_();
   if (!st.started) bb_plugin_start_();
   const auto *cmd = (slot >= 0 && slot < (int)st.slots.size()) ? st.slots[slot].cmd : nullptr;
   if (!cmd) bb_plugin_fail_("internal error: plugin command not bound");
   c.cmd = cmd;
-  const size_t given = sizeof...(A);
   if (given < cmd->required || given > cmd->plist.size() || cmd->plist.size() > 16)
     bb_plugin_fail_(cmd->name + ": wrong number of parameters");
-  size_t i = 0;
-  ((bb_plugin_put_(c.args[i], cmd->plist[i].type, std::forward<A>(a)), ++i), ...);
-  for (; i < cmd->plist.size(); ++i) bb_plugin_put_default_(c.args[i], cmd->plist[i]);
+}
+
+char bb_plugin_ptype_(const bltz_call &c, size_t i) {
+  return c.cmd->plist[i].type;
+}
+
+void bb_plugin_finish_(bltz_call &c, size_t given) {
+  const auto *cmd = c.cmd;
+  for (size_t i = given; i < cmd->plist.size(); ++i) bb_plugin_put_default_(c.args[i], cmd->plist[i]);
   c.argc = (int)cmd->plist.size();
   cmd->fn(&c);
   if (c.failed) bb_plugin_fail_(c.errMsg);
 }
 
-template <class... A>
-inline void bb_plugin_call_void_(int slot, A &&...a) {
-  bltz_call c;
-  bb_plugin_invoke_(slot, c, std::forward<A>(a)...);
-}
-template <class... A>
-inline int bb_plugin_call_int_(int slot, A &&...a) {
-  bltz_call c;
-  bb_plugin_invoke_(slot, c, std::forward<A>(a)...);
-  return c.retInt;
-}
-template <class... A>
-inline float bb_plugin_call_float_(int slot, A &&...a) {
-  bltz_call c;
-  bb_plugin_invoke_(slot, c, std::forward<A>(a)...);
-  return c.retFloat;
-}
-template <class... A>
-inline bbString bb_plugin_call_str_(int slot, A &&...a) {
-  bltz_call c;
-  bb_plugin_invoke_(slot, c, std::forward<A>(a)...);
+bbString bb_plugin_ret_str_(const bltz_call &c) {
   return bb_plugin_from_utf8_(c.retStr);
 }
 

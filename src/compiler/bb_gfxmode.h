@@ -90,7 +90,7 @@ inline void bb_gfx_modes_ensure_() {
 
 // ---- Modusabfragen ----
 
-inline int bb_CountGfxModes3D() {
+int bb_CountGfxModes3D() {
   bb_gfx_modes_ensure_();
   return (int)bb_gfx_modes_.size();
 }
@@ -98,27 +98,27 @@ inline int bb_CountGfxModes3D() {
 // Blitz3D unterscheidet 2D- und 3D-faehige Modi. Auf heutiger Hardware ist
 // jeder Modus 3D-faehig, deshalb dieselbe Liste - eine Abweichung, die im
 // Zweifel mehr zulaesst statt weniger.
-inline int bb_CountGfxModes() { return bb_CountGfxModes3D(); }
+int bb_CountGfxModes() { return bb_CountGfxModes3D(); }
 
-inline int bb_GfxModeWidth(int mode) {
+int bb_GfxModeWidth(int mode) {
   bb_gfx_modes_ensure_();
   if (mode < 1 || mode > (int)bb_gfx_modes_.size()) return 0;
   return bb_gfx_modes_[mode - 1].w;
 }
 
-inline int bb_GfxModeHeight(int mode) {
+int bb_GfxModeHeight(int mode) {
   bb_gfx_modes_ensure_();
   if (mode < 1 || mode > (int)bb_gfx_modes_.size()) return 0;
   return bb_gfx_modes_[mode - 1].h;
 }
 
-inline int bb_GfxModeDepth(int mode) {
+int bb_GfxModeDepth(int mode) {
   bb_gfx_modes_ensure_();
   if (mode < 1 || mode > (int)bb_gfx_modes_.size()) return 0;
   return bb_gfx_modes_[mode - 1].depth;
 }
 
-inline int bb_GfxModeExists(int width, int height, int depth) {
+int bb_GfxModeExists(int width, int height, int depth) {
   bb_gfx_modes_ensure_();
   for (const auto &m : bb_gfx_modes_)
     if (m.w == width && m.h == height && m.depth == depth) return 1;
@@ -129,30 +129,30 @@ inline int bb_GfxModeExists(int width, int height, int depth) {
 // Blitz3D musste das noch verneinen, wenn der Desktop nicht in 16 oder 32 Bit
 // lief. Programme lesen das als "darf ich im Fenster starten" und waehlen
 // sonst Vollbild - die Antwort 1 ist also die vertraeglichere.
-inline int bb_Windowed3D() { return 1; }
+int bb_Windowed3D() { return 1; }
 
 // 3D-Faehigkeit je Modus und Treiber (BUG-195): wie oben ist heute jeder
 // Modus und jeder Treiber 3D-faehig. GfxMode3DExists ist darum dasselbe wie
 // GfxModeExists, GfxMode3D und GfxDriver3D melden 1 fuer jeden gueltigen
 // Index (das Original bricht bei einem ungueltigen im Debug-Modus ab, hier
 // wie bei GfxModeWidth 0).
-inline int bb_GfxMode3DExists(int width, int height, int depth) {
+int bb_GfxMode3DExists(int width, int height, int depth) {
   return bb_GfxModeExists(width, height, depth);
 }
-inline int bb_GfxMode3D(int mode) {
+int bb_GfxMode3D(int mode) {
   bb_gfx_modes_ensure_();
   return (mode >= 1 && mode <= (int)bb_gfx_modes_.size()) ? 1 : 0;
 }
 
 // ---- Treiberabfragen ----
 
-inline int bb_CountGfxDrivers() {
+int bb_CountGfxDrivers() {
   bb_sdl_ensure_();
   int n = SDL_GetNumVideoDrivers();
   return n > 0 ? n : 1;
 }
 
-inline bbString bb_GfxDriverName(int driver) {
+bbString bb_GfxDriverName(int driver) {
   bb_sdl_ensure_();
   int n = SDL_GetNumVideoDrivers();
   if (driver < 1 || driver > n) return bbString();
@@ -161,19 +161,19 @@ inline bbString bb_GfxDriverName(int driver) {
 }
 
 // GfxDriver3D: jeder Treiber kann 3D (siehe oben, BUG-195).
-inline int bb_GfxDriver3D(int driver) {
+int bb_GfxDriver3D(int driver) {
   return (driver >= 1 && driver <= bb_CountGfxDrivers()) ? 1 : 0;
 }
 
 // GfxDriverCaps3D ist im Original die Stufe aus gxScene: 100, mit
 // Wuerfeltexturen 110. Wuerfelkarten kennt jeder GL-3.3-Treiber.
-inline int bb_GfxDriverCaps3D() { return 110; }
+int bb_GfxDriverCaps3D() { return 110; }
 
 // SDL3 waehlt den Videotreiber beim Initialisieren; danach laesst er sich
 // nicht mehr wechseln. Der Wert wird deshalb nur gemerkt, damit ein Programm,
 // das ihn setzt und wieder liest, sich nicht widerspricht. Ein echter Wechsel
 // findet nicht statt - das ist eine bewusste Abweichung und keine Auslassung.
-inline void bb_SetGfxDriver(int driver) {
+void bb_SetGfxDriver(int driver) {
   if (driver >= 1) bb_gfx_driver_ = driver;
 }
 

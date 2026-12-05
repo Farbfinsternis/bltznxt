@@ -34,7 +34,7 @@ static inline void bb_cam_frustum_wh_(const bb_CameraEntity_* c, float& w, float
 // bbCameraPick: der Punkt im Viewport wird auf die nahe Ebene umgerechnet.
 // Perspektivisch geht der Strahl vom Auge bis zur fernen Ebene, parallel
 // von diesem Punkt geradeaus bis zur Tiefe far. Dann wie LinePick.
-inline int bb_CameraPick(int camera, float viewport_x, float viewport_y) {
+int bb_CameraPick(int camera, float viewport_x, float viewport_y) {
   bb_CameraEntity_* c = bb_cam_chk_(camera);
   if (!c) return 0;
   const float vw = c->vpW > 0 ? (float)c->vpW : 1.0f;
@@ -71,7 +71,7 @@ inline float bb_projected_[3] = { 0, 0, 0 };
 // vor dem Auge und nicht hinter der fernen Ebene liegt - sonst alles 0. Die
 // nahe Ebene prueft das Original nicht: ein Punkt zwischen Auge und near
 // wird trotzdem projiziert.
-inline void bb_CameraProject(int camera, float x, float y, float z) {
+void bb_CameraProject(int camera, float x, float y, float z) {
   bb_CameraEntity_* c = bb_cam_chk_(camera);
   if (!c) return;
   float inv[16];
@@ -96,9 +96,9 @@ inline void bb_CameraProject(int camera, float x, float y, float z) {
   }
 }
 
-inline float bb_ProjectedX() { return bb_projected_[0]; }
-inline float bb_ProjectedY() { return bb_projected_[1]; }
-inline float bb_ProjectedZ() { return bb_projected_[2]; }
+float bb_ProjectedX() { return bb_projected_[0]; }
+float bb_ProjectedY() { return bb_projected_[1]; }
+float bb_ProjectedZ() { return bb_projected_[2]; }
 
 // ============================================================
 // EntityInView
@@ -108,7 +108,7 @@ inline float bb_ProjectedZ() { return bb_projected_[2]; }
 // (Pivot, Sprite, Licht ...) mit seiner Lage - gegen den Kegel der Kamera,
 // den das Original fuer beide Projektionen gleich baut. Versteckt oder
 // nicht spielt keine Rolle (gemessen).
-inline int bb_EntityInView(int entity, int camera) {
+int bb_EntityInView(int entity, int camera) {
   bb_Entity_* e = bb_ent_chk_(entity);
   bb_CameraEntity_* c = bb_cam_chk_(camera);
   if (!e || !c) return 0;

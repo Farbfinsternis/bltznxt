@@ -121,7 +121,7 @@ inline bool bb_movie_setup_(bb_Movie_& m) {
   return m.mm->SetState(STREAMSTATE_RUN) == S_OK;
 }
 
-inline int bb_OpenMovie(const bbString& file) {
+int bb_OpenMovie(const bbString& file) {
   if (!bb_movie_init_()) return 0;
   IAMMultiMediaStream* am = nullptr;
   if (bb_movie_api_.cocreate(bb_mv_clsid_, nullptr, CLSCTX_INPROC_SERVER,
@@ -202,7 +202,7 @@ inline void bb_movie_blit_(bb_Movie_& m, const std::vector<uint8_t>& px,
   bb_canvas_done_(d);
 }
 
-inline int bb_DrawMovie(int movie, int x = 0, int y = 0, int w = -1, int h = -1) {
+int bb_DrawMovie(int movie, int x, int y, int w, int h) {
   bb_Movie_& m = bb_movie_chk_(movie);
   if (w < 0) w = m.w;
   if (h < 0) h = m.h;
@@ -218,11 +218,11 @@ inline int bb_DrawMovie(int movie, int x = 0, int y = 0, int w = -1, int h = -1)
   return m.playing ? 1 : 0;
 }
 
-inline int bb_MovieWidth(int movie)   { return bb_movie_chk_(movie).w; }
-inline int bb_MovieHeight(int movie)  { return bb_movie_chk_(movie).h; }
-inline int bb_MoviePlaying(int movie) { return bb_movie_chk_(movie).playing ? 1 : 0; }
+int bb_MovieWidth(int movie)   { return bb_movie_chk_(movie).w; }
+int bb_MovieHeight(int movie)  { return bb_movie_chk_(movie).h; }
+int bb_MoviePlaying(int movie) { return bb_movie_chk_(movie).playing ? 1 : 0; }
 
-inline void bb_CloseMovie(int movie) {
+void bb_CloseMovie(int movie) {
   auto it = bb_movies_.find(movie);
   if (it == bb_movies_.end()) return;   // closeMovie: unbekannt -> nichts
   bb_movie_free_(it->second);
@@ -231,12 +231,12 @@ inline void bb_CloseMovie(int movie) {
 
 #else  // ohne DirectShow: kein Film laesst sich oeffnen
 
-inline int  bb_OpenMovie(const bbString&) { return 0; }
-inline int  bb_DrawMovie(int, int = 0, int = 0, int = -1, int = -1) { bb_RuntimeError("Movie does not exist"); return 0; }
-inline int  bb_MovieWidth(int)   { bb_RuntimeError("Movie does not exist"); return 0; }
-inline int  bb_MovieHeight(int)  { bb_RuntimeError("Movie does not exist"); return 0; }
-inline int  bb_MoviePlaying(int) { bb_RuntimeError("Movie does not exist"); return 0; }
-inline void bb_CloseMovie(int) {}
+int  bb_OpenMovie(const bbString&) { return 0; }
+int  bb_DrawMovie(int, int, int, int, int) { bb_RuntimeError("Movie does not exist"); return 0; }
+int  bb_MovieWidth(int)   { bb_RuntimeError("Movie does not exist"); return 0; }
+int  bb_MovieHeight(int)  { bb_RuntimeError("Movie does not exist"); return 0; }
+int  bb_MoviePlaying(int) { bb_RuntimeError("Movie does not exist"); return 0; }
+void bb_CloseMovie(int) {}
 
 #endif
 

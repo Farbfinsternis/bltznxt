@@ -343,7 +343,7 @@ This repository holds two deliberately independent subprojects:
 
 ```
 bltznxt/
-  src/compiler/   ← the compiler and its header-only runtime
+  src/compiler/   ← the compiler and the sources of the runtime
   bin/ tests/ examples/ libs/ tools/
   listserver/     ← list server for internet games (games.php, listserver.js)
   sdk/            ← plugin template (bltznxt_plugin.h is in src/compiler/)
@@ -394,6 +394,9 @@ src/compiler/
   constval.h        ← a folded int/float/string value and its conversions
   commands.h        ← built-in command table (generated, see scripts/)
   emitter.h         ← C++17 code generator (Visitor)
+  bb_api.h          ← what a translated program sees: the small hot parts in full, every other command declared
+  bb_runtime.cpp    ← the whole runtime as one unit, compiled once into libs/runtime/libbltzrt.a
+  bb_thirdparty.cpp ← stb_image, dr_mp3 and stb_vorbis, compiled once into the same library
   bb_runtime.h      ← core runtime (types, data, I/O)
   bb_math.h         ← math functions
   bb_string.h       ← string functions
@@ -432,7 +435,7 @@ src/compiler/
   suggest.h         ← "did you mean …?" for unknown names
 ```
 
-The runtime is **header-only** — the generated `.cpp` file `#include`s only what it needs, then gets compiled by g++ (the bundled MinGW on Windows, the system's g++ on Linux).
+The runtime comes **compiled ahead**, the way Blitz3D shipped its own: the release packages bring `libs/runtime/libbltzrt.a` ready, and in a checkout blitzcc compiles it once on the first build (again only when a runtime source changes). The generated `.cpp` file includes just `bb_api.h`, so g++ (the bundled MinGW on Windows, the system's g++ on Linux) compiles only your program and links it against the library. `blitzcc -monolithic` still compiles everything in one unit, as before.
 
 ---
 

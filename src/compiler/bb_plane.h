@@ -43,7 +43,7 @@ struct bb_PlaneEntity_ : bb_Entity_ {
 // Das Original prueft 1..20 im Debug-Modus. Sein Raster fasst nur 17 x 17
 // Punkte (static Vector vts[17][17]) - mehr als 16 schreibt dort ueber das
 // Feld hinaus; hier ist Platz fuer 20.
-inline int bb_CreatePlane(int segs = 1, int parent = 0) {
+int bb_CreatePlane(int segs, int parent) {
   bb_parent_chk_(parent);
   if (segs < 1 || segs > 20) bb_RuntimeError("Illegal number of segments");
   auto ent = std::make_unique<bb_PlaneEntity_>();

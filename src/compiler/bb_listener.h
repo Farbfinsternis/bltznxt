@@ -120,8 +120,8 @@ inline void bb_snd3d_place_(int ch, int src) {
   bb_snd_apply_(ch);
 }
 
-inline int bb_CreateListener(int parent, float rolloff = 1.0f, float doppler = 1.0f,
-                             float distance = 1.0f) {
+int bb_CreateListener(int parent, float rolloff, float doppler,
+                             float distance) {
   if (bb_listener_ent_()) bb_RuntimeError("Listener already created");
   bb_snd_ensure_();
   const int h = bb_entity_register_(std::make_unique<bb_ListenerEntity_>(), parent);
@@ -133,7 +133,7 @@ inline int bb_CreateListener(int parent, float rolloff = 1.0f, float doppler = 1
   return h;
 }
 
-inline int bb_EmitSound(int snd, int entity) {
+int bb_EmitSound(int snd, int entity) {
   bb_ent_chk_(entity);
   if (!bb_listener_ent_()) bb_RuntimeError("No Listener created");
   const int h = bb_PlaySound(snd);

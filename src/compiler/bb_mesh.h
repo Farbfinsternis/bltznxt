@@ -388,22 +388,22 @@ static inline int bb_mesh_create_(bb_MeshData_ surf, int parent) {
   return bb_mesh_create_(std::move(v), parent);
 }
 
-inline int bb_CreateCube(int parent = 0) {
+int bb_CreateCube(int parent) {
   return bb_mesh_create_(bb_gen_cube_(), parent);
 }
 
-inline int bb_CreateSphere(int segs = 8, int parent = 0) {
+int bb_CreateSphere(int segs, int parent) {
   return bb_mesh_create_(bb_gen_sphere_(segs), parent);
 }
 
 // Der zweite Parameter heisst im Original `solid` und steht auf 1: mit 0
 // fehlen die Deckel. Bis 2026-09-17 hiess er hier `open` mit Vorgabe 0 und
 // bedeutete das Gegenteil (BUG-133).
-inline int bb_CreateCylinder(int segs = 8, int solid = 1, int parent = 0) {
+int bb_CreateCylinder(int segs, int solid, int parent) {
   return bb_mesh_create_(bb_gen_cylinder_(segs, solid != 0), parent);
 }
 
-inline int bb_CreateCone(int segs = 8, int solid = 1, int parent = 0) {
+int bb_CreateCone(int segs, int solid, int parent) {
   return bb_mesh_create_(bb_gen_cone_(segs, solid != 0), parent);
 }
 
@@ -414,7 +414,7 @@ inline int bb_CreateCone(int segs = 8, int solid = 1, int parent = 0) {
 // EntityTexture entity,texture[,frame][,index] - der Index ist laut Doku
 // 0-7 und dient dem Multitexturing (siehe TextureBlend). Ein Texturhandle
 // von 0 raeumt die Lage wieder ab.
-inline void bb_EntityTexture(int entity, int texture, int frame = 0, int index = 0) {
+void bb_EntityTexture(int entity, int texture, int frame, int index) {
   // Im Original ein Model: Netze, Sprites (3D-16) und MD2 (3D-23), keine
   // Pivots.
   bb_Entity_* me = bb_model_chk_(entity);
@@ -440,7 +440,7 @@ inline void bb_EntityTexture(int entity, int texture, int frame = 0, int index =
 // beschreibt: PaintEntity faerbt das Ganze auf einen Schlag, PaintMesh
 // setzt das Aussehen jeder einzelnen Flaeche neu und macht damit
 // unterschiedliche Flaechen gleich.
-inline void bb_PaintMesh(int mesh, int brush) {
+void bb_PaintMesh(int mesh, int brush) {
   auto*      me = bb_mesh_chk_(mesh);
   bb_Brush_* b  = bb_brush_get_(brush);
   if (!me || !b) return;
@@ -470,7 +470,7 @@ static inline void bb_mesh_aabb_(const bb_MeshEntity_* me,
   }
 }
 
-inline float bb_MeshWidth(int h) {
+float bb_MeshWidth(int h) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return 0.0f;
   float x0,x1,y0,y1,z0,z1;
@@ -478,7 +478,7 @@ inline float bb_MeshWidth(int h) {
   return (x1 > x0) ? (x1 - x0) : 0.0f;
 }
 
-inline float bb_MeshHeight(int h) {
+float bb_MeshHeight(int h) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return 0.0f;
   float x0,x1,y0,y1,z0,z1;
@@ -486,7 +486,7 @@ inline float bb_MeshHeight(int h) {
   return (y1 > y0) ? (y1 - y0) : 0.0f;
 }
 
-inline float bb_MeshDepth(int h) {
+float bb_MeshDepth(int h) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return 0.0f;
   float x0,x1,y0,y1,z0,z1;
@@ -498,7 +498,7 @@ inline float bb_MeshDepth(int h) {
 // Raum des Netzes, nur fuer den Sichtkegeltest beim Zeichnen. Sie gehoert
 // dem gemeinsamen Netz (Kopien aus CopyEntity sehen sie mit). EntityInView
 // rechnet weiter mit der echten Box (getBox), wie im Original.
-inline void bb_MeshCullBox(int mesh, float x, float y, float z,
+void bb_MeshCullBox(int mesh, float x, float y, float z,
                            float width, float height, float depth) {
   auto* me = bb_mesh_chk_(mesh);
   if (!me) return;
@@ -549,19 +549,19 @@ static inline void bb_mesh_touch_(bb_MeshEntity_* me) {
 
 // ---- CreateMesh: leeres Netz, Geometrie kommt mit AddMesh oder 3D-15 ----
 
-inline int bb_CreateMesh(int parent = 0) {
+int bb_CreateMesh(int parent) {
   auto ent = std::make_unique<bb_MeshEntity_>();
   return bb_entity_register_(std::move(ent), parent);
 }
 
-inline int bb_CountSurfaces(int h) {
+int bb_CountSurfaces(int h) {
   auto* me = bb_mesh_chk_(h);
   return me ? static_cast<int>(me->surfaces().size()) : 0;
 }
 
 // ---- ScaleMesh / PositionMesh / RotateMesh ----
 
-inline void bb_ScaleMesh(int h, float x_scale, float y_scale, float z_scale) {
+void bb_ScaleMesh(int h, float x_scale, float y_scale, float z_scale) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return;
   for (auto& s : me->surfaces())
@@ -573,7 +573,7 @@ inline void bb_ScaleMesh(int h, float x_scale, float y_scale, float z_scale) {
   bb_mesh_touch_(me);
 }
 
-inline void bb_PositionMesh(int h, float x, float y, float z) {
+void bb_PositionMesh(int h, float x, float y, float z) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return;
   for (auto& s : me->surfaces())
@@ -589,7 +589,7 @@ inline void bb_PositionMesh(int h, float x, float y, float z) {
 // Entity dieselbe Bedeutung haben. Die Normalen drehen mit; ohne das waere
 // ein gedrehtes Netz von der falschen Seite beleuchtet, und davor warnt die
 // Doku im Gegensatz zu ScaleMesh nicht.
-inline void bb_RotateMesh(int h, float pitch, float yaw, float roll) {
+void bb_RotateMesh(int h, float pitch, float yaw, float roll) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return;
   float R[16];
@@ -618,9 +618,9 @@ inline void bb_RotateMesh(int h, float pitch, float yaw, float roll) {
 // 4x4x6-Box macht aus dem Wuerfel einen 6er-Wuerfel von -1 bis 5.
 // samples/Richard_Betson/emerald_gate setzte das Tor bei uns an die
 // Mindestecke statt in die Mitte, neben die Wasserflaeche (BUG-217).
-inline void bb_FitMesh(int h, float x, float y, float z,
+void bb_FitMesh(int h, float x, float y, float z,
                        float width, float height, float depth,
-                       int uniform = 0) {
+                       int uniform) {
   auto* me = bb_mesh_chk_(h);
   if (!me || me->surfaces().empty()) return;
 
@@ -655,7 +655,7 @@ inline void bb_FitMesh(int h, float x, float y, float z,
 // Gemessen: der Umlaufsinn **und** die Normalen kehren sich um. Mit
 // abgeschalteter Rueckseitenentfernung wird die vorher beleuchtete Flaeche
 // danach schwarz - das geht nur, wenn auch die Normale kippt.
-inline void bb_FlipMesh(int h) {
+void bb_FlipMesh(int h) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return;
   for (auto& s : me->surfaces()) {
@@ -691,7 +691,7 @@ struct bb_NormKey_ {
   }
 };
 
-inline void bb_UpdateNormals(int h) {
+void bb_UpdateNormals(int h) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return;
   for (auto& s : me->surfaces()) {
@@ -804,10 +804,10 @@ static inline float bb_vcol_(float v) {
 // zurueck, wie es die Doku beschreibt.
 //
 // Sichtbar wird das Ergebnis erst mit EntityFX 2 (Vertexfarben).
-inline void bb_LightMesh(int h, float red, float green, float blue,
-                         float range = 0.0f,
-                         float light_x = 0.0f, float light_y = 0.0f,
-                         float light_z = 0.0f) {
+void bb_LightMesh(int h, float red, float green, float blue,
+                         float range,
+                         float light_x, float light_y,
+                         float light_z) {
   auto* me = bb_mesh_chk_(h);
   if (!me) return;
   const float r = red / 255.0f, g = green / 255.0f, b = blue / 255.0f;
@@ -847,7 +847,7 @@ inline void bb_LightMesh(int h, float red, float green, float blue,
 // Quelle - Texturen, Farbe, FX - gingen verloren (Issue #1, SCP - Containment
 // Breach: Raeume ohne Texturen). Knochen und Morph Targets uebernimmt
 // AddMesh nicht.
-inline void bb_AddMesh(int source_mesh, int dest_mesh) {
+void bb_AddMesh(int source_mesh, int dest_mesh) {
   auto* src = bb_mesh_chk_(source_mesh);
   auto* dst = bb_mesh_chk_(dest_mesh);
   if (!src || !dst || src == dst) return;
@@ -873,7 +873,7 @@ inline void bb_AddMesh(int source_mesh, int dest_mesh) {
 }
 
 // Laut Doku "identical to performing new_mesh=CreateMesh() : AddMesh mesh,new_mesh".
-inline int bb_CopyMesh(int mesh, int parent = 0) {
+int bb_CopyMesh(int mesh, int parent) {
   if (!bb_mesh_chk_(mesh)) return 0;
   int h = bb_CreateMesh(parent);
   bb_AddMesh(mesh, h);
@@ -887,7 +887,7 @@ inline int bb_CopyMesh(int mesh, int parent = 0) {
 static inline bool bb_tri_tri_hit_(const float* a0, const float* a1, const float* a2,
                                     const float* b0, const float* b1, const float* b2);
 
-inline int bb_MeshesIntersect(int mesh_a, int mesh_b) {
+int bb_MeshesIntersect(int mesh_a, int mesh_b) {
   auto* A = bb_mesh_chk_(mesh_a);
   auto* B = bb_mesh_chk_(mesh_b);
   if (!A || !B) return 0;

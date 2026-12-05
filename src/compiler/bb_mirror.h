@@ -28,7 +28,7 @@ struct bb_MirrorEntity_ : bb_Entity_ {
   }
 };
 
-inline int bb_CreateMirror(int parent = 0) {
+int bb_CreateMirror(int parent) {
   return bb_entity_register_(std::make_unique<bb_MirrorEntity_>(), parent);
 }
 

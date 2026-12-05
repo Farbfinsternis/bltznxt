@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1008,15 +1009,16 @@ static bool findToolchain(Toolchain &tc) {
 // ---- Fertig uebersetzte Laufzeit (SPEED.md) --------------------------------
 //
 // Was nicht vom Programm abhaengt, uebersetzt blitzcc einmal und linkt es als
-// Archiv libbltzrt.a zu jedem Programm (S1: die Fremdbibliotheken stb_image,
-// dr_mp3, stb_vorbis aus bb_thirdparty.cpp). Ein Stempel - SHA-256 ueber die
+// Archiv libbltzrt.a zu jedem Programm: die Fremdbibliotheken stb_image,
+// dr_mp3, stb_vorbis (bb_thirdparty.cpp) und alle Befehle (bb_runtime.cpp);
+// das Programm sieht davon nur bb_api.h. Ein Stempel - SHA-256 ueber die
 // Quellen der Laufzeit, die Schalter und den Compiler - sagt, ob das Archiv
 // noch passt; sonst baut blitzcc es vor dem Programm neu. Abgelegt wird es in
 // libs/runtime/ von BLTZNXT (das Paket bringt es dort fertig mit), ist das
 // nicht beschreibbar, im Zwischenspeicher des Nutzers. BLTZNXT_RUNTIME_DIR
 // ersetzt den Ort (Tests). -monolithic baut alles wie bisher in einer Einheit.
 
-static const char *const kRuntimeSources[] = {"bb_thirdparty.cpp"};
+static const char *const kRuntimeSources[] = {"bb_thirdparty.cpp", "bb_runtime.cpp"};
 static const char *const kRuntimeArchive   = "libbltzrt.a";
 static const char *const kRuntimeStampFile = "libbltzrt.stamp";
 
@@ -1039,7 +1041,7 @@ static std::string runtimeStamp(const Toolchain &tc) {
   // Nichts davon haengt vom Ort ab: ein Paket bringt die Laufzeit fertig mit,
   // und der Stempel muss auch in einem anderen Ordner noch passen (keine
   // absoluten Pfade, keine Dateizeiten - ein ZIP stellt sie nicht genau her)
-  addStr("bltzrt 1");
+  addStr("bltzrt 2");
   for (const auto &a : runtimeFlags()) addArg(a);
   addStr(tc.haveTtf ? "ttf" : "no-ttf");
 #ifndef _WIN32
@@ -1122,6 +1124,10 @@ static bool buildRuntimeIn(const Toolchain &tc, const fs::path &work) {
     for (const auto &a : runtimeFlags()) args.push_back(a);
     for (const auto &a : tc.includes) args.push_back(a);
     args.push_back(arg("-DBB_PREBUILT_RUNTIME"));
+    // Ein Befehl ohne Deklaration in bb_api.h waere fuer das Programm
+    // unsichtbar; g++ bricht dann hier ab statt erst beim Programm (SPEED.md)
+    if (std::strcmp(name, "bb_runtime.cpp") == 0)
+      args.push_back(arg("-Werror=missing-declarations"));
     for (const auto &a : {arg("-c"), arg(src), arg("-o"), arg(obj)}) args.push_back(a);
     if (host::run(args, opt) != 0) {
       std::cerr << "[ERROR] cannot compile the runtime (" << name << ")\n";
@@ -1275,6 +1281,10 @@ public:
     // Listen-Server der Net-Befehle (bb_net.h); opengl32 for 3D (bb_gl_ctx.h)
     for (const char *l : {"-lwinmm", "-lws2_32", "-lwinhttp", "-lopengl32"})
       args.push_back(arg(l));
+    // Die Befehle sind nicht mehr inline (SPEED.md): jedes Programm bringt alle
+    // mit, auch die mit GDI (Gamma, Systemschriften); bisher kam gdi32 nur
+    // mit -mwindows
+    args.push_back(arg("-lgdi32"));
 
     // Ein Programm mit Graphics oder Graphics3D wird ein Fensterprogramm wie
     // in Blitz3D: ohne eigenes Konsolenfenster, das sich sonst beim Start

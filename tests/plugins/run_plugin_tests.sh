@@ -19,13 +19,21 @@ case "$OSTYPE" in
         EXE=".exe"; LIB=".dll"
         export PATH="$PWD/tools/mingw64/bin:$PATH"
         SHARED="-shared"
-        HFLAGS="-static" ;;
+        HFLAGS="-static"
+        # Die Befehle in bb_system.h sind nicht mehr inline (SPEED.md):
+        # MilliSecs braucht winmm auch im Pruefstand
+        HLIBS="-lwinmm" ;;
     *)
         EXE=""; LIB=".so"
         SHARED="-shared -fPIC"
         HFLAGS=""
-        # bb_system.h bindet unter Linux SDL3 ein (Dialoge); nur der Header wird gebraucht
-        [ -d libs/linux/sdl3/include ] && HFLAGS="-I libs/linux/sdl3/include" ;;
+        # bb_system.h bindet unter Linux SDL3 ein (Dialoge); seine Befehle sind
+        # nicht mehr inline (SPEED.md), also linkt der Pruefstand SDL3 auch
+        HLIBS="-lSDL3"
+        if [ -d libs/linux/sdl3/include ]; then
+            HFLAGS="-I libs/linux/sdl3/include"
+            HLIBS="-L libs/linux/sdl3/lib -lSDL3 -Wl,-rpath,$PWD/libs/linux/sdl3/lib"
+        fi ;;
 esac
 
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -59,7 +67,7 @@ if ! build_plugin bltztest \
    || ! build_plugin bltzsdl -DSHIP_SDL \
    || ! EXTRA="$OUT/bltzdep$LIB $RPATH" build_plugin bltzneedsdep -DNEEDS_DEP \
    || ! EXTRA="$OUT/bltzdep$LIB" build_plugin bltznorpath -DNEEDS_DEP \
-   || ! g++ -std=c++17 -I src/compiler $HFLAGS "$SRC/harness.cpp" -o "$OUT/harness$EXE"; then
+   || ! g++ -std=c++17 -I src/compiler $HFLAGS "$SRC/harness.cpp" -o "$OUT/harness$EXE" $HLIBS; then
     echo "FAIL (plugins): build"
     echo "0 passed, 1 failed, 0 skipped"
     exit 1

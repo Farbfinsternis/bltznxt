@@ -417,7 +417,7 @@ inline void bb_md2_capture_toward_(bb_Md2Entity_* m, int frame, float t) {
 
 // ---- LoadMD2 ----
 
-inline int bb_LoadMD2(const bbString& file, int parent = 0) {
+int bb_LoadMD2(const bbString& file, int parent) {
   bb_parent_chk_(parent);   // vor dem Laden (BUG-170)
   auto rep = bb_md2_load_(file.c_str());
   if (!rep) return 0;
@@ -428,8 +428,8 @@ inline int bb_LoadMD2(const bbString& file, int parent = 0) {
 
 // ---- AnimateMD2 (MD2Model::startMD2Anim) ----
 
-inline void bb_AnimateMD2(int md2, int mode = 1, float speed = 1.0f,
-                          int first = 0, int last = 9999, float trans = 0.0f) {
+void bb_AnimateMD2(int md2, int mode, float speed,
+                          int first, int last, float trans) {
   bb_Md2Entity_* m = bb_md2_chk_(md2);
   if (!m) return;
   const int nf = m->rep->n_frames;
@@ -466,17 +466,17 @@ inline void bb_AnimateMD2(int md2, int mode = 1, float speed = 1.0f,
   }
 }
 
-inline float bb_MD2AnimTime(int md2) {
+float bb_MD2AnimTime(int md2) {
   bb_Md2Entity_* m = bb_md2_chk_(md2);
   return m ? m->anim_time : 0.0f;
 }
 
-inline int bb_MD2AnimLength(int md2) {
+int bb_MD2AnimLength(int md2) {
   bb_Md2Entity_* m = bb_md2_chk_(md2);
   return m ? m->rep->n_frames : 0;
 }
 
-inline int bb_MD2Animating(int md2) {
+int bb_MD2Animating(int md2) {
   bb_Md2Entity_* m = bb_md2_chk_(md2);
   return (m && m->anim_mode) ? 1 : 0;
 }

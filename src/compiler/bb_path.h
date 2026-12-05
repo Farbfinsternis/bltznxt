@@ -237,12 +237,7 @@ inline bbString bb_console_in_(const std::string &s) {
 inline bbString bb_arg_text_(const char *s) { return bb_ansi_from_utf8_(s); }
 #endif
 
-// Print/Write: nur echte Strings gehen durch bb_console_text_. Typen mit
-// eigenem operator<< oder einer Umwandlung nach bbString bleiben, wie sie sind.
-template <typename T>
-inline constexpr bool bb_is_text_v_ =
-    std::is_same_v<std::decay_t<T>, bbString> || std::is_same_v<std::decay_t<T>, const char *> ||
-    std::is_same_v<std::decay_t<T>, char *>;
+// bb_is_text_v_ (Print/Write) steht in bb_api.h
 
 // Eine Datei zum Laden (Bild, Textur, Mesh, BSP): nur gewoehnliche Dateien.
 // Unter Linux laesst sich ein Ordner mit fopen oeffnen, und ftell meldet

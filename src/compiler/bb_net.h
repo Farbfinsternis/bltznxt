@@ -3072,7 +3072,7 @@ inline std::string bb_net_default_name_() {
 // ============================================================
 
 // Ohne Dialog: kurz suchen, beitreten (1), sonst hosten (2).
-inline int bb_StartNetGame() {
+int bb_StartNetGame() {
   bb_net_need_no_game_();
   if (!bb_net_have_client_()) return 0;
   if (!bb_net_.extJoin.empty()) {
@@ -3099,7 +3099,7 @@ inline int bb_StartNetGame() {
   return bb_net_host_(bb_net_default_name_());
 }
 
-inline int bb_HostNetGame(const bbString& game_name) {
+int bb_HostNetGame(const bbString& game_name) {
   bb_net_need_no_game_();
   if (!bb_net_have_client_()) return 0;
   return bb_net_host_(game_name);
@@ -3107,7 +3107,7 @@ inline int bb_HostNetGame(const bbString& game_name) {
 
 // Leere IP oder 0.0.0.0: im LAN (und beim Listen-Server) nach dem Spiel suchen.
 // Ein leerer Name passt auf jedes Spiel.
-inline int bb_JoinNetGame(const bbString& game_name, const bbString& ip_address) {
+int bb_JoinNetGame(const bbString& game_name, const bbString& ip_address) {
   bb_net_need_no_game_();
   if (!bb_net_have_client_()) return 0;
   const std::string ip = bb_net_trim_(ip_address);
@@ -3137,12 +3137,12 @@ inline int bb_JoinNetGame(const bbString& game_name, const bbString& ip_address)
   return bb_net_join_(addrs, game_name, false, token, map4);
 }
 
-inline void bb_StopNetGame() {
+void bb_StopNetGame() {
   bb_net_init_();
   if (bb_net_.started) bb_net_stop_(500);
 }
 
-inline int bb_CreateNetPlayer(const bbString& name) {
+int bb_CreateNetPlayer(const bbString& name) {
   bb_net_need_game_();
   auto& S = bb_net_;
   std::lock_guard<std::mutex> g(S.m);
@@ -3158,7 +3158,7 @@ inline int bb_CreateNetPlayer(const bbString& name) {
   return id;
 }
 
-inline void bb_DeleteNetPlayer(int player) {
+void bb_DeleteNetPlayer(int player) {
   bb_net_init_();
   auto& S = bb_net_;
   if (!S.started) return;
@@ -3172,7 +3172,7 @@ inline void bb_DeleteNetPlayer(int player) {
   else if (S.peers.count(S.hostMachine)) bb_net_send_rel_(S.peers[S.hostMachine], payload);
 }
 
-inline bbString bb_NetPlayerName(int player) {
+bbString bb_NetPlayerName(int player) {
   if (player == 0) return "<all>";
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
@@ -3182,7 +3182,7 @@ inline bbString bb_NetPlayerName(int player) {
   return gone == bb_net_.goneNames.end() ? bbString("<unknown>") : gone->second;
 }
 
-inline int bb_NetPlayerLocal(int player) {
+int bb_NetPlayerLocal(int player) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   const auto it = bb_net_.players.find(player);
@@ -3190,7 +3190,7 @@ inline int bb_NetPlayerLocal(int player) {
 }
 
 // to_player = 0: an alle anderen Programme. Zuverlaessig ist die Vorgabe.
-inline void bb_SendNetMsg(int type, const bbString& msg, int from_player, int to_player = 0, int reliable = 1) {
+void bb_SendNetMsg(int type, const bbString& msg, int from_player, int to_player, int reliable) {
   bb_net_need_game_();
   auto& S = bb_net_;
   if (type == 0) return;   // 0 hiesse "keine Nachricht"
@@ -3216,7 +3216,7 @@ inline void bb_SendNetMsg(int type, const bbString& msg, int from_player, int to
   else if (S.peers.count(S.hostMachine)) bb_net_send_(S.peers[S.hostMachine], payload, reliable != 0);
 }
 
-inline int bb_RecvNetMsg() {
+int bb_RecvNetMsg() {
   bb_net_need_game_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   // die 101 ist gelesen: der Name des Gegangenen wird nicht mehr gebraucht
@@ -3228,16 +3228,16 @@ inline int bb_RecvNetMsg() {
   return 1;
 }
 
-inline int bb_NetMsgType() { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.type; }
-inline int bb_NetMsgFrom() { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.from; }
-inline int bb_NetMsgTo()   { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.to; }
-inline bbString bb_NetMsgData() { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.data; }
+int bb_NetMsgType() { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.type; }
+int bb_NetMsgFrom() { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.from; }
+int bb_NetMsgTo()   { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.to; }
+bbString bb_NetMsgData() { std::lock_guard<std::mutex> g(bb_net_.m); return bb_net_.cur.data; }
 
 // ============================================================
 // Spielsuche und Einstellungen (BLTZNXT)
 // ============================================================
 
-inline int bb_FindNetGames(int timeout = 1000) {
+int bb_FindNetGames(int timeout) {
   if (!bb_net_init_()) return 0;
   std::vector<bb_NetOffer_> found = bb_net_find_(timeout);
   std::lock_guard<std::mutex> g(bb_net_.m);
@@ -3249,13 +3249,13 @@ inline const bb_NetOffer_* bb_net_listed_(int index) {
   return (index >= 1 && index <= static_cast<int>(bb_net_.list.size())) ? &bb_net_.list[index - 1] : nullptr;
 }
 
-inline bbString bb_NetGameName(int index) {
+bbString bb_NetGameName(int index) {
   std::lock_guard<std::mutex> g(bb_net_.m);
   const bb_NetOffer_* o = bb_net_listed_(index);
   return o ? o->name : bbString();
 }
 
-inline bbString bb_NetGameIP(int index) {
+bbString bb_NetGameIP(int index) {
   std::lock_guard<std::mutex> g(bb_net_.m);
   const bb_NetOffer_* o = bb_net_listed_(index);
   if (!o) return bbString();
@@ -3263,44 +3263,44 @@ inline bbString bb_NetGameIP(int index) {
   return o->addr.port == bb_net_port_() ? bb_net_ip_text_(o->addr) : bb_net_addr_text_(o->addr);
 }
 
-inline int bb_NetGamePlayers(int index) {
+int bb_NetGamePlayers(int index) {
   std::lock_guard<std::mutex> g(bb_net_.m);
   const bb_NetOffer_* o = bb_net_listed_(index);
   return o ? o->players : 0;
 }
 
-inline int bb_NetGameLAN(int index) {
+int bb_NetGameLAN(int index) {
   std::lock_guard<std::mutex> g(bb_net_.m);
   const bb_NetOffer_* o = bb_net_listed_(index);
   return o ? o->lan : 0;
 }
 
 // 1, solange dieses Programm das Spiel hostet (auch nach einer Migration).
-inline int bb_NetGameHost() {
+int bb_NetGameHost() {
   std::lock_guard<std::mutex> g(bb_net_.m);
   return bb_net_.started && bb_net_.isHost && !bb_net_.lost;
 }
 
-inline void bb_NetGameApp(const bbString& id) {
+void bb_NetGameApp(const bbString& id) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   bb_net_.codeApp = id;
 }
 
-inline void bb_NetGamePort(int port) {
+void bb_NetGamePort(int port) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   bb_net_.codePort = (port > 0 && port < 65536) ? port : 0;
 }
 
-inline void bb_NetGameServer(const bbString& url) {
+void bb_NetGameServer(const bbString& url) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   bb_net_.codeServer = bb_net_trim_(url);
 }
 
 // UPnP beim Hosten ein (Vorgabe) oder aus, etwa fuer reine LAN-Spiele.
-inline void bb_NetGameUPnP(int enable) {
+void bb_NetGameUPnP(int enable) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   bb_net_.codeUpnp = enable != 0;
@@ -3310,7 +3310,7 @@ inline void bb_NetGameUPnP(int enable) {
 // ab (NETWORK.md, "IPv4 durch NAT"). Eine Einstellung von aussen
 // (BLTZNXT_NET_STUN, stun = in der .net-Datei) gewinnt. Wirkt beim naechsten
 // HostNetGame.
-inline void bb_NetGameStun(const bbString& servers) {
+void bb_NetGameStun(const bbString& servers) {
   bb_net_init_();
   std::lock_guard<std::mutex> g(bb_net_.m);
   bb_net_.codeStun = bb_net_trim_(servers);
@@ -3319,7 +3319,7 @@ inline void bb_NetGameStun(const bbString& servers) {
 // 1: der Router leitet den Spielport weiter, 0: nicht, -1: die Antwort steht noch aus.
 // Diagnose-Log in eine Datei schreiben ("" schliesst es). Eine Einstellung
 // von aussen (BLTZNXT_NET_LOG, log = in der .net-Datei) gewinnt.
-inline void bb_NetGameLog(const bbString& file) {
+void bb_NetGameLog(const bbString& file) {
   bb_net_init_();
   if (!bb_net_.extLog.empty()) return;
   bb_net_log_open_(bb_net_trim_(file));
@@ -3328,14 +3328,14 @@ inline void bb_NetGameLog(const bbString& file) {
 
 // HTTP-Status der letzten Abfrage der Liste beim Listen-Server: 200 bei
 // Erfolg, sonst der Fehler (etwa 404), 0 ohne Antwort, -1 nie gefragt.
-inline int bb_NetGameServerStatus() { return bb_net_.serverStatus; }
+int bb_NetGameServerStatus() { return bb_net_.serverStatus; }
 
 // Einen Bericht an den Listen-Server schicken (a=report, samples/netchat/
 // KONZEPT.md): 1, wenn er "ok" antwortet, sonst 0 mit dem Grund auf stderr.
 // Wartet auf die Antwort, hoechstens 10 s. Der Text geht unveraendert hinaus;
 // was drinsteht, verantwortet das Programm (Netchat: keine Adressen, keine
 // Namen). Hoechstens 16 KB, der Listen-Server prueft das ebenso.
-inline int bb_NetGameReport(const bbString& text) {
+int bb_NetGameReport(const bbString& text) {
   bb_net_init_();
   const std::string url = bb_net_server_();
   if (url.empty()) {
@@ -3361,7 +3361,7 @@ inline int bb_NetGameReport(const bbString& text) {
   return 0;
 }
 
-inline int bb_NetGameForwarded() {
+int bb_NetGameForwarded() {
   std::lock_guard<std::mutex> g(bb_net_.m);
   return bb_net_.started && bb_net_.isHost ? bb_net_.upnpState : 0;
 }
