@@ -444,6 +444,7 @@ Every larger update has one theme. First BlitzNext catches up with the last thin
 
 | Update | What it brings |
 |--------|----------------|
+| **Speed Update** | The goal: press F5 and your program starts in a few seconds instead of half a minute. The runtime comes compiled ahead, the way Blitz3D shipped its own, so only your code is compiled. |
 | **Debugger Update** | Find bugs the way you did in Blitz3D: stop the program, step through it line by line and look at your variables. Runtime errors name the file and the line. |
 | **Debugger in the IDE** | The debugger moves into the BLTZNXT IDE, with breakpoints set in the editor and go to definition across `Include` files. |
 | **Steam Update** | Use Steamworks in your own games: achievements, stats, cloud saves, the overlay. BLTZNXT also helps you get your game onto Steam, from the release build to the upload. |
