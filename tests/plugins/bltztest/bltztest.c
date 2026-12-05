@@ -289,7 +289,12 @@ static const bltz_constant constants[] = {
 static const bltz_hooks hooks = { sizeof(bltz_hooks), on_load, on_frame, on_unload };
 
 /* blitzcc copies these next to the program (PL4) */
+#ifdef SHIP_SDL
+/* not allowed: BLTZNXT puts its own SDL next to the program (PL9) */
+static const char *const ship_files[] = { "bltztest.txt", "SDL3.dll", NULL };
+#else
 static const char *const ship_files[] = { "bltztest.txt", NULL };
+#endif
 
 static const bltz_plugin plugin = {
 #ifdef OLD_LAYOUT

@@ -414,3 +414,72 @@ test('build-run: abgebrochenes Speichern vor dem Bauen startet nichts', async ()
 	assert.equal(await w.build.run(), false);
 	assert.equal(w.platform.lastStart(), undefined);
 });
+
+// ------------------------------------------------------- Plugin-Freigabe (PL9)
+
+const FOO_DIR = 'C:\\p\\plugins\\bltzfoo';
+const UNTRUSTED = `plugin "bltzfoo" next to the source is not trusted on this computer (${FOO_DIR}) - a plugin is a program with all your rights; if you know where it comes from, allow it with: blitzcc -trust-plugin "${FOO_DIR}"`;
+
+function fakePlugins(w, { trustOk = true } = {}) {
+	const tc = w.app.services.get('toolchain');
+	const seen = { plugins: [], trusted: [] };
+	tc.plugins = async (source) => {
+		seen.plugins.push(source);
+		return [
+			{ name: 'bltzsteam', version: '0.3.0', dir: 'C:\\blitz\\plugins\\bltzsteam', local: false, trusted: true, fingerprint: '' },
+			{ name: 'bltzfoo', version: '1.2', dir: FOO_DIR, local: true, trusted: false, fingerprint: 'ab'.repeat(32) }
+		];
+	};
+	tc.trustPlugin = async (dir) => {
+		seen.trusted.push(dir);
+		return { ok: trustOk, output: trustOk ? 'trusted on this computer' : 'error: cannot write' };
+	};
+	return seen;
+}
+
+test('build-run: Plugin aus dem Projekt nicht freigegeben - fragen, freigeben, neu bauen', async () => {
+	const w = await world();
+	put(w, 'C:\\p\\a.bb', 'x');
+	await w.fileOps.openPath('C:\\p\\a.bb');
+	const seen = fakePlugins(w);
+	w.s.dialogs.queue.push('trust');
+	await w.build.run();
+	const first = w.platform.lastStart().token;
+	w.platform.build({ type: 'error', message: UNTRUSTED, file: 'C:\\p\\a.bb', line: 3, column: 7 });
+	w.platform.build({ type: 'exit', code: 1 });
+	await settle();
+
+	// kein Fehlerdialog, keine Marker: es ist kein Fehler im Programm
+	assert.equal(w.s.dialogs.shown.length, 1);
+	const d = w.s.dialogs.shown[0];
+	assert.equal(d.title, 'Plugin from the project');
+	assert.ok(d.text.includes('"bltzfoo" 1.2'));
+	assert.ok(d.text.includes(FOO_DIR));
+	assert.ok(d.text.includes('ab'.repeat(32)));
+	assert.equal(d.buttons.find((b) => b.default).id, 'cancel'); // Abbrechen ist die Vorgabe
+	assert.equal(d.cancelId, 'cancel');
+	assert.equal(w.s.diagnostics.filter((x) => x.list).length, 0);
+	assert.deepEqual(seen.plugins, ['C:\\p\\a.bb']);
+	assert.deepEqual(seen.trusted, [FOO_DIR]);
+	// derselbe Bauauftrag noch einmal
+	const again = w.platform.lastStart();
+	assert.notEqual(again.token, first);
+	assert.equal(again.file, 'C:\\p\\a.bb');
+	assert.equal(again.mode, 'run');
+});
+
+test('build-run: Freigabe abgelehnt - nichts freigegeben, nicht neu gebaut', async () => {
+	const w = await world();
+	put(w, 'C:\\p\\a.bb', 'x');
+	await w.fileOps.openPath('C:\\p\\a.bb');
+	const seen = fakePlugins(w);
+	await w.build.check();
+	const first = w.platform.lastStart().token;
+	w.platform.build({ type: 'error', message: UNTRUSTED, file: 'C:\\p\\a.bb', line: 3, column: 7 });
+	w.platform.build({ type: 'exit', code: 1 });
+	await settle();
+	assert.equal(w.s.dialogs.shown.length, 1); // Antwort: cancelId
+	assert.deepEqual(seen.trusted, []);
+	assert.equal(w.platform.lastStart().token, first);
+	assert.ok(w.build.lines.some((l) => l.text.includes('Plugin "bltzfoo" was not allowed')));
+});

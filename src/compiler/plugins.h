@@ -21,10 +21,17 @@
 // anderen Plugins zusammenstoesst, ist erst ein Fehler, wenn das Programm ihn
 // benutzt - ein installiertes Plugin soll kein Programm brechen, das es gar
 // nicht verwendet.
+//
+// Ein Plugin neben der Quelldatei muss freigegeben sein (plugin_trust.h,
+// PL9), sonst ist jeder Aufruf eines seiner Befehle ein Fehler. Seine
+// Befehle bleiben bekannt - die IDE vervollstaendigt sie, und die Meldung
+// sagt, wie man es freigibt. Ueberdeckt es ein installiertes Plugin gleichen
+// Namens, gibt es eine Warnung.
 
 #include "commands.h"
 #include "lexer.h"   // toLower
 #include "plugin_manifest.h"
+#include "plugin_trust.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -49,6 +56,16 @@ struct FoundPlugin {
   bltzplug::Plugin      info;
   std::filesystem::path dir;    // Ordner des Plugins
   bool                  used = false;
+  bool                  local = false;     // neben der Quelldatei, nicht von BLTZNXT
+  bool                  trusted = true;    // installiert oder freigegeben (PL9)
+  std::string           fingerprint;       // nur bei local
+  bool                  reported = false;  // "nicht freigegeben" schon gemeldet
+};
+
+// Ein Ordner, in dem Plugins gesucht werden
+struct PluginRoot {
+  std::filesystem::path path;
+  bool                  local = false;   // der des Projekts (neben der Quelldatei)
 };
 
 class PluginRegistry {
@@ -62,9 +79,13 @@ public:
 
   // Durchsucht die Ordner in dieser Reihenfolge; ein Plugin-Name, der schon
   // gefunden wurde, wird weiter hinten uebergangen.
-  void scan(const std::vector<std::filesystem::path> &roots) {
+  void scan(const std::vector<PluginRoot> &roots) {
     namespace fs = std::filesystem;
-    for (const auto &root : roots) {
+    // Die Freigaben einmal lesen; eine kaputte Liste gibt nichts frei
+    std::vector<bltztrust::Entry> trust;
+    bool trustRead = false;
+    for (const auto &r : roots) {
+      const fs::path &root = r.path;
       std::error_code ec;
       if (root.empty() || !fs::is_directory(root, ec)) continue;
       std::vector<fs::path> dirs;
@@ -81,16 +102,34 @@ public:
       std::sort(dirs.begin(), dirs.end());
       for (const auto &dir : dirs) {
         const std::string name = dir.filename().u8string();
-        if (plugin(name)) continue;
         // Ein Ordner ohne Bibliothek fuer diese Plattform ist kein Fehler
         // (z.B. ein Plugin, das es nur fuer Windows gibt)
         if (!fs::exists(dir / (name + bltzplug::kLibSuffix), ec)) continue;
+        if (const FoundPlugin *first = plugin(name)) {
+          // Das Projekt bringt ein Plugin mit, das auch installiert ist: das
+          // des Projekts gilt - sichtbar, damit es keins still ersetzt
+          if (first->local && !r.local)
+            warnings_.push_back("plugin \"" + first->info.name + "\" next to the source (" +
+                                first->dir.u8string() + ") is used instead of the installed one (" +
+                                dir.u8string() + ")");
+          continue;
+        }
         FoundPlugin fp;
         fp.dir = dir;
         std::string err;
         if (!bltzplug::readManifest(dir, name, fp.info, err)) {
           warnings_.push_back("plugin \"" + name + "\" ignored: " + err);
           continue;
+        }
+        if (r.local) {
+          if (!trustRead) {
+            trustRead = true;
+            std::string terr;
+            if (!bltztrust::load(trust, terr)) warnings_.push_back(terr);
+          }
+          fp.local = true;
+          fp.fingerprint = bltztrust::fingerprint(dir, name, fp.info.shipFiles);
+          fp.trusted = bltztrust::contains(trust, fp.info.name, fp.fingerprint);
         }
         plugins_.push_back(std::move(fp));
         addCommands(plugins_.back());
@@ -122,6 +161,28 @@ public:
     for (auto &p : plugins_)
       if (bltzplug::iequal(p.info.name, name)) return &p;
     return nullptr;
+  }
+  const FoundPlugin *plugin(const std::string &name) const {
+    for (const auto &p : plugins_)
+      if (bltzplug::iequal(p.info.name, name)) return &p;
+    return nullptr;
+  }
+
+  // Die Meldung fuer den ersten Aufruf eines nicht freigegebenen Plugins;
+  // leer, wenn es freigegeben ist oder schon gemeldet wurde (eine Meldung je
+  // Plugin, nicht je Aufruf)
+  std::string untrustedError(const std::string &pluginName) {
+    FoundPlugin *p = plugin(pluginName);
+    if (!p || p->trusted || p->reported) return "";
+    p->reported = true;
+    return untrustedText(*p);
+  }
+
+  static std::string untrustedText(const FoundPlugin &p) {
+    const std::string dir = std::filesystem::path(p.dir).make_preferred().u8string();
+    return "plugin \"" + p.info.name + "\" next to the source is not trusted on this computer (" + dir +
+           ") - a plugin is a program with all your rights; if you know where it comes from, allow "
+           "it with: blitzcc -trust-plugin \"" + dir + "\"";
   }
 
   void markUsed(const std::string &pluginName) {

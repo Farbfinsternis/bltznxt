@@ -25,6 +25,8 @@ import { icons } from './icons.js';
 const OWNER = 'blitzcc'; // Absender der Marker im Editor
 const basename = (p) => String(p).split(/[\\/]/).pop();
 const sameFile = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+// blitzcc: ein Plugin aus dem Projekt ist nicht freigegeben (PLUGINS.md, PL9)
+const UNTRUSTED_RE = /^plugin "([^"]+)" next to the source is not trusted on this computer/;
 
 /** Controller je Aktivierung, damit `activate` an den der `contributes`-Funktion kommt. */
 const controllers = new WeakMap();
@@ -63,6 +65,15 @@ export default {
 			'build.project.skipped': 'This compiler does not know {switches}; built without.',
 			'build.noCompiler': 'blitzcc not found. Set the compiler path in the settings or BLITZPATH.',
 			'build.filter.exe': 'Executable files (*.exe)',
+			'build.trust.title': 'Plugin from the project',
+			'build.trust.text':
+				'The program uses the plugin "{name}"{version}, which came with the project:\n{dir}\n\n' +
+				'A plugin is a program. When your program runs, the plugin can do whatever your user account can do: ' +
+				'read, change and send your files. Allow it only if you know where it comes from.\n\n' +
+				'BLTZNXT remembers the files as they are now (SHA-256 {fingerprint}). ' +
+				'If they change, it asks again.',
+			'build.trust.allow': 'Trust plugin',
+			'build.trust.declined': 'Plugin "{name}" was not allowed; the program was not built.',
 
 			'setting.program.debug': 'Compile with debugging enabled (-d).',
 			'setting.program.commandLine': 'Command line passed to the program.',
@@ -263,10 +274,19 @@ function createController(ctx) {
 				showPhase(session);
 				break;
 
-			case 'error':
+			case 'error': {
 				session.failed = true;
+				// Kein Fehler im Programm: nach dem Ende fragt die IDE, ob das
+				// Plugin freigegeben werden soll (askTrust)
+				const m = UNTRUSTED_RE.exec(ev.message || '');
+				if (m) {
+					session.untrusted = m[1];
+					addLine({ kind: 'error', text: ev.message });
+					break;
+				}
 				await reportError(session, ev);
 				break;
+			}
 
 			case 'running':
 				addLine({ kind: 'info', text: t('build.done.built', { seconds: seconds(session) }) });
@@ -306,10 +326,40 @@ function createController(ctx) {
 				// Der Text der Statuszeile gilt nur für das jüngste, noch laufende Programm
 				if (programs === 0) status('');
 				finished(session, ok);
+				if (session.untrusted) await askTrust(session);
 				break;
 			}
 		}
 		syncContext();
+	}
+
+	/**
+	 * Ein Plugin, das mit dem Projekt kam, ist nicht freigegeben (PL9): zeigen,
+	 * was es ist und woher, und nur mit ausdrücklicher Zustimmung freigeben
+	 * und neu bauen. Abbrechen ist die Vorgabe.
+	 */
+	async function askTrust(session) {
+		const toolchain = ctx.services.get('toolchain');
+		const list = await toolchain.plugins(session.file);
+		const want = session.untrusted.toLowerCase();
+		const p = list.find((x) => x.name.toLowerCase() === want && x.local && !x.trusted);
+		if (!p) return; // die Meldung von blitzcc steht schon in der Ausgabe
+		const choice = await dialogs().message({
+			title: t('build.trust.title'),
+			text: t('build.trust.text', { name: p.name, version: p.version ? ` ${p.version}` : '', dir: p.dir, fingerprint: p.fingerprint }),
+			buttons: [{ id: 'trust', label: t('build.trust.allow') }, { id: 'cancel', label: t('button.cancel'), default: true }],
+			cancelId: 'cancel'
+		});
+		if (choice !== 'trust') {
+			addLine({ kind: 'info', text: t('build.trust.declined', { name: p.name }) });
+			return;
+		}
+		const res = await toolchain.trustPlugin(p.dir);
+		if (!res.ok) {
+			await dialogs().message({ title: t('build.failed.title'), text: res.output, buttons: [{ id: 'ok', label: t('button.ok'), default: true }] });
+			return;
+		}
+		await startBuild(session.request);
 	}
 
 	function endCompiling(session) {
@@ -390,7 +440,8 @@ function createController(ctx) {
 		return started;
 	}
 
-	async function startBuild({ mode, doc, file, scratchFile, output, name, switches, commandLine }) {
+	async function startBuild(request) {
+		const { mode, doc, file, scratchFile, output, name, switches, commandLine } = request;
 
 		clearOutput();
 		ctx.services.tryGet('editor')?.clearDiagnostics(OWNER);
@@ -398,6 +449,8 @@ function createController(ctx) {
 		const token = `b${Date.now().toString(36)}${++counter}`;
 		const session = {
 			token, mode, doc, file, scratchFile,
+			request, // für einen neuen Lauf nach der Freigabe eines Plugins
+			untrusted: null,
 			compiling: true, running: false, failed: false, stopped: false,
 			startedAt: Date.now(), phase: '', timer: null
 		};

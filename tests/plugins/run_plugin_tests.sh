@@ -29,6 +29,8 @@ case "$OSTYPE" in
 esac
 
 rm -rf "$OUT"; mkdir -p "$OUT"
+# Freigaben (PL9) nur fuer diesen Durchgang, nie in die des Nutzers
+export BLTZNXT_TRUST_FILE="$(cd "$OUT" && (pwd -W 2>/dev/null || pwd))/trusted_plugins.json"
 
 build_plugin() {   # build_plugin <name> [-D...]; EXTRA: Bibliotheken dahinter
     local name=$1; shift
@@ -54,6 +56,7 @@ if ! build_plugin bltztest \
    || ! build_plugin bltzbadconst -DBAD_CONST_PREFIX \
    || ! build_plugin bltzold -DOLD_LAYOUT \
    || ! build_plugin bltzmarker -DMARKER \
+   || ! build_plugin bltzsdl -DSHIP_SDL \
    || ! EXTRA="$OUT/bltzdep$LIB $RPATH" build_plugin bltzneedsdep -DNEEDS_DEP \
    || ! EXTRA="$OUT/bltzdep$LIB" build_plugin bltznorpath -DNEEDS_DEP \
    || ! g++ -std=c++17 -I src/compiler $HFLAGS "$SRC/harness.cpp" -o "$OUT/harness$EXE"; then
@@ -355,6 +358,64 @@ else
         echo "FAIL: plugins/manifest_lie_at_start (compile)"; cat "$F/c.err"; ((FAIL++))
     fi
 
+    # Auch die Zusatzdateien haben ihren Hash in der Beschreibungsdatei (PL9)
+    H="$OUT/bb_shipchanged"; mkdir -p "$H"; plugin_into "$H" bltztest
+    echo changed >> "$H/plugins/bltztest/bltztest.txt"
+    compile_case plug_shipchanged "$H" plug_none.bb
+    has_text manifest_ship_changed "$H/plug_shipchanged.cstderr" "plugin \"bltztest\" ignored" \
+        "bltztest.txt has changed since bltztest.bltzplug was written"
+    # ... und die SDL von BLTZNXT darf kein Plugin mitbringen
+    Q="$OUT/bb_sdl/plugins/bltzsdl"; mkdir -p "$Q"; cp "$OUT/bltzsdl$LIB" "$SRC/bltztest/bltztest.txt" "$Q/"
+    "$BLITZCC" -plugin-check "$Q" > "$OUT/check_sdl.txt"; echo "exit $?" >> "$OUT/check_sdl.txt"
+    has_text check_ship_sdl "$OUT/check_sdl.txt" "ship_files must not name \"SDL3.dll\"" "exit 1"
+
+    # ---- Freigabe (PL9) ----------------------------------------------------
+    #
+    # Ein Plugin, das mit einem Projekt kommt (kopiert, nicht hier gebaut),
+    # laeuft erst nach -trust-plugin. Eigene, leere Liste: bltztest ist in
+    # der des Durchgangs schon freigegeben (plugin_into schreibt mit --write).
+    U="$OUT/bb_untrusted"; mkdir -p "$U/plugins"; cp -r "$D/plugins/bltztest" "$U/plugins/"
+    UT="$(cd "$OUT" && (pwd -W 2>/dev/null || pwd))/trust_u.json"; rm -f "$UT"
+    BLTZNXT_TRUST_FILE="$UT" neg_case neg_plug_untrusted "$U" plug_basic.bb \
+        "plugin \"bltztest\" next to the source is not trusted on this computer"
+    has_text untrusted_says_how "$U/neg_plug_untrusted.cstderr" "blitzcc -trust-plugin"
+    if [ -e "$U/bltztest$LIB" ]; then echo "FAIL: plugins/untrusted_not_copied"; ((FAIL++))
+    else echo "PASS: plugins/untrusted_not_copied"; ((PASS++)); fi
+    # Ein Programm, das es nicht benutzt, uebersetzt ohne Meldung
+    if BLTZNXT_TRUST_FILE="$UT" compile_case plug_untrusted_unused "$U" plug_none.bb \
+       && [ ! -s "$U/plug_untrusted_unused.cstderr" ]; then echo "PASS: plugins/untrusted_unused"; ((PASS++))
+    else echo "FAIL: plugins/untrusted_unused"; cat "$U/plug_untrusted_unused.cstderr"; ((FAIL++)); fi
+    # Die IDE erfaehrt es aus -plugin-list
+    BLTZNXT_TRUST_FILE="$UT" "$BLITZCC" -plugin-list "$U/plug_basic.bb" > "$OUT/list_untrusted.json"
+    has_text list_untrusted "$OUT/list_untrusted.json" '"name":"bltztest"' '"local":true,"trusted":false'
+    # Freigeben: zeigt, was freigegeben wird, und danach laeuft es
+    BLTZNXT_TRUST_FILE="$UT" "$BLITZCC" -trust-plugin "$U/plugins/bltztest" > "$OUT/trust.txt"
+    echo "exit $?" >> "$OUT/trust.txt"
+    has_text trust_plugin "$OUT/trust.txt" "plugin \"bltztest\" 0.1.0" "bltztest$LIB  SHA-256 " \
+        "bltztest.txt  SHA-256 " "trusted on this computer" "exit 0"
+    BLTZNXT_TRUST_FILE="$UT" compile_run plug_trusted "$U" plug_basic.bb
+    # Zuruecknehmen
+    BLTZNXT_TRUST_FILE="$UT" "$BLITZCC" -untrust-plugin "$U/plugins/bltztest" > "$OUT/untrust.txt"
+    has_text untrust_plugin "$OUT/untrust.txt" "no longer trusted on this computer"
+    BLTZNXT_TRUST_FILE="$UT" neg_case neg_plug_untrusted_again "$U" plug_basic.bb "is not trusted on this computer"
+    # Die Freigabe gilt den Dateien: ausgetauschte Zusatzdatei samt passend
+    # neu geschriebener Beschreibung (wie ein Angreifer sie liefern wuerde)
+    # ist wieder nicht freigegeben
+    BLTZNXT_TRUST_FILE="$UT" "$BLITZCC" -trust-plugin "$U/plugins/bltztest" > /dev/null
+    echo evil >> "$U/plugins/bltztest/bltztest.txt"
+    BLTZNXT_TRUST_FILE="$OUT/trust_other.json" "$BLITZCC" -plugin-check --write "$U/plugins/bltztest" > /dev/null
+    BLTZNXT_TRUST_FILE="$UT" neg_case neg_plug_swapped "$U" plug_basic.bb "is not trusted on this computer"
+    # Uebersetzen mit -plugin-check --write gibt das Plugin frei (der Autor)
+    BLTZNXT_TRUST_FILE="$UT" "$BLITZCC" -plugin-check --write "$U/plugins/bltztest" > "$OUT/check_write.txt"
+    has_text write_trusts "$OUT/check_write.txt" "wrote bltztest.bltzplug" "trusted on this computer"
+    if BLTZNXT_TRUST_FILE="$UT" compile_case plug_written "$U" plug_basic.bb; then echo "PASS: plugins/written_compiles"; ((PASS++))
+    else echo "FAIL: plugins/written_compiles"; cat "$U/plug_written.cstderr"; ((FAIL++)); fi
+    # Welche Plugins ein Programm benutzt, steht in der Ausgabe - auch fuer die IDE
+    "$BLITZCC" "$D/plug_basic.bb" -o "$D/plug_using" 2> /dev/null | tr -d '\r' > "$OUT/using.txt"
+    blitzide=1 "$BLITZCC" -q -o "$D/plug_using_ide" "$D/plug_basic.bb" 2> /dev/null | tr -d '\r' > "$OUT/using_ide.txt"
+    has_text using_plugins "$OUT/using.txt" "Using plugins: bltztest 0.1.0 (from the project)"
+    has_text using_plugins_ide "$OUT/using_ide.txt" "Using plugins: bltztest 0.1.0 (from the project)..."
+
     # -plugin-list: JSON mit Kurzhilfe und Konstanten (fuer die IDE)
     "$BLITZCC" -plugin-list "$K/plug_const.bb" > "$OUT/list.json"
     has_text plugin_list "$OUT/list.json" '"name":"bltztest"' '"help":"TestPlugAdd(a%,b%)"' \
@@ -371,6 +432,16 @@ else
     else
         echo "FAIL: plugins/list_commands"; grep TestPlug <<< "$kplus"; ((FAIL++))
     fi
+
+    # Installierte Plugins brauchen keine Freigabe (leere Liste)
+    I="$OUT/bb_global"; mkdir -p "$I"
+    if BLTZNXT_TRUST_FILE="$UT.none" BLITZPATH="$gabs" compile_case plug_global "$I" plug_basic.bb \
+       && [ -f "$I/bltztest$LIB" ]; then echo "PASS: plugins/installed_needs_no_trust"; ((PASS++))
+    else echo "FAIL: plugins/installed_needs_no_trust"; cat "$I/plug_global.cstderr"; ((FAIL++)); fi
+    # Ein Plugin des Projekts, das ein installiertes ueberdeckt: Warnung
+    BLITZPATH="$gabs" compile_case plug_shadow "$D" plug_none.bb
+    has_text warn_shadow "$D/plug_shadow.cstderr" "plugin \"bltztest\" next to the source" \
+        "is used instead of the installed one"
 fi
 
 echo "$PASS passed, $FAIL failed, $SKIP skipped"

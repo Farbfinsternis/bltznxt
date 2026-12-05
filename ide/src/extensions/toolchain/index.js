@@ -14,6 +14,8 @@
 //   getInfo()            { available, path, source, version }
 //   listCommands()       [{ name, signature, params }]
 //   symbols()            { commands: [...], keywords: ['If', 'Then', ...] }
+//   plugins(source)      [{ name, version, dir, local, trusted, fingerprint }]
+//   trustPlugin(dir)     { ok, output } - blitzcc -trust-plugin (PL9)
 //   compile(file, opts)  siehe electron/services/toolchain.js
 //
 // Kontext: toolchain.available
@@ -99,6 +101,22 @@ export default {
 			async symbols(source) {
 				if (!platform.hasBackend) return { commands: [], keywords: [] };
 				return platform.invoke('toolchain', 'listSymbols', { ...options(), source: source || undefined });
+			},
+			/**
+			 * Die Plugins zu einer Quelldatei, mit `local` und `trusted` (PL9).
+			 * @param {string} source
+			 */
+			async plugins(source) {
+				if (!platform.hasBackend || !source) return [];
+				return platform.invoke('toolchain', 'listPlugins', { ...options(), source });
+			},
+			/**
+			 * Ein Plugin des Projekts freigeben - nur nach Zustimmung des Nutzers.
+			 * @param {string} dir
+			 */
+			async trustPlugin(dir) {
+				if (!platform.hasBackend) return { ok: false, output: '' };
+				return platform.invoke('toolchain', 'trustPlugin', { ...options(), dir });
 			},
 			async compile(file, opts = {}) {
 				return platform.invoke('toolchain', 'compile', file, { ...opts, ...options() });

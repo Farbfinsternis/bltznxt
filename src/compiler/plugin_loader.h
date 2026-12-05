@@ -296,6 +296,12 @@ inline bool readPlugin(const bltz_plugin *p, const std::string &expectName, Plug
         err = "invalid file name in ship_files: \"" + s + "\"";
         return false;
       }
+      // Die SDL-Bibliotheken legt blitzcc selbst neben das Programm; ein
+      // Plugin darf sie nicht durch eigene ersetzen (PL9)
+      if (istarts(s, "sdl3") || istarts(s, "libsdl3")) {
+        err = "ship_files must not name \"" + s + "\" - BLTZNXT puts its own SDL next to the program";
+        return false;
+      }
       out.shipFiles.push_back(s);
     }
   return true;

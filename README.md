@@ -292,6 +292,14 @@ completes them, with their help text.
   description file `<name>.bltzplug`, which holds the SHA-256 of the library it describes. Plugin
   code runs only when a program that uses the plugin starts. A plugin is a program like any
   other, so install plugins only from people you trust.
+- **Plugins from a project need your OK:** a plugin that came with a project (in `plugins/` next
+  to the source, say from a downloaded ZIP) is used only after you allow it on your computer.
+  The IDE asks the first time you run the program and shows where the plugin lies; on the
+  command line it is `blitzcc -trust-plugin <folder>`. The approval covers the files as they are:
+  a rebuilt or replaced library or `ship_files` file asks again. Plugins in BLTZNXT's own
+  `plugins/` folder need no approval (you put them there), and one you build yourself is
+  allowed by `-plugin-check --write`. If a project brings a plugin you have installed too, its own
+  copy is used and blitzcc warns.
 
 The design and its rules are in [PLUGINS.md](PLUGINS.md) (German).
 

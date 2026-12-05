@@ -22,6 +22,11 @@
 //
 // Die Bibliotheken fuer mehrere Systeme koennen in einem Ordner liegen
 // (<name>.dll und <name>.so): jede hat ihren eigenen Hash in "libraries".
+//
+// Seit PL9 stehen auch die Hashes der Zusatzdateien (ship_files) darin, unter
+// "files": blitzcc kopiert sie neben das Programm, und dort laufen sie mit.
+// Eine ausgetauschte steam_api64.dll faellt so genauso auf wie eine
+// ausgetauschte Bibliothek.
 
 #include "plugin_loader.h"
 #include "sha256.h"
@@ -76,6 +81,21 @@ inline nlohmann::ordered_json manifestDescription(const Plugin &p) {
   j["hooks"]      = hooks;
   j["ship_files"] = p.shipFiles;
   return j;
+}
+
+// Die Hashes der Zusatzdateien, die im Ordner liegen (eine fehlende meldet
+// -plugin-check, beim Uebersetzen scheitert dann das Kopieren)
+inline nlohmann::ordered_json shipHashes(const std::filesystem::path &dir,
+                                         const std::vector<std::string> &ship) {
+  nlohmann::ordered_json files = nlohmann::ordered_json::object();
+  std::error_code ec;
+  for (const auto &f : ship) {
+    const auto path = dir / std::filesystem::u8path(f);
+    if (!std::filesystem::exists(path, ec)) continue;
+    const std::string sha = bltzsha::fileHex(path);
+    if (!sha.empty()) files[f] = sha;
+  }
+  return files;
 }
 
 // Datei lesen und als JSON zerlegen; false + Meldung, wenn das nicht geht
@@ -255,6 +275,26 @@ inline bool readManifest(const std::filesystem::path &dir, const std::string &na
       err = file.filename().u8string() + ": " + err;
       return false;
     }
+    // Die Zusatzdateien kommen neben das Programm und laufen dort mit: ihr
+    // Hash muss passen wie der der Bibliothek (PL9)
+    auto files = j.find("files");
+    if (files != j.end() && !files->is_object()) { err = bad; return false; }
+    for (const auto &f : out.shipFiles) {
+      const fs::path path = dir / fs::u8path(f);
+      if (!fs::exists(path, ec)) continue;   // das Kopieren meldet es
+      if (files == j.end() || !files->contains(f)) {
+        err = file.filename().u8string() + " does not cover " + f +
+              " - run blitzcc -plugin-check --write " + dir.u8string();
+        return false;
+      }
+      const auto &h = (*files)[f];
+      if (!h.is_string()) { err = bad; return false; }
+      if (bltzsha::fileHex(path) != h.get<std::string>()) {
+        err = f + " has changed since " + file.filename().u8string() +
+              " was written - run blitzcc -plugin-check --write " + dir.u8string();
+        return false;
+      }
+    }
     return true;
   } catch (const std::exception &) {
     err = bad;
@@ -283,6 +323,7 @@ inline bool writeManifest(const std::filesystem::path &dir, const std::string &n
       auto oldLibs = old.contains("libraries") && old["libraries"].is_object()
                          ? old["libraries"] : nlohmann::ordered_json::object();
       old.erase("libraries");
+      old.erase("files");
       std::vector<std::string> dropped;
       for (auto it = oldLibs.begin(); it != oldLibs.end(); ++it) {
         if (it.key() == lib || !it.value().is_string()) continue;
@@ -295,6 +336,7 @@ inline bool writeManifest(const std::filesystem::path &dir, const std::string &n
   }
   libs[lib] = sha;
   j["libraries"] = libs;
+  j["files"] = shipHashes(dir, p.shipFiles);
   std::ofstream outFile(file, std::ios::binary | std::ios::trunc);
   if (!outFile) { err = "cannot write " + file.u8string(); return false; }
   outFile << j.dump(2, ' ', false, nlohmann::ordered_json::error_handler_t::replace) << "\n";
@@ -316,7 +358,10 @@ inline int manifestState(const std::filesystem::path &dir, const std::string &na
   if (!j.contains("libraries") || !j["libraries"].is_object() || !j["libraries"].contains(lib) ||
       j["libraries"][lib] != bltzsha::fileHex(dir / lib))
     return 2;
+  const auto files = j.contains("files") ? j["files"] : nlohmann::ordered_json::object();
+  if (files != shipHashes(dir, p.shipFiles)) return 2;
   j.erase("libraries");
+  j.erase("files");
   return j == manifestDescription(p) ? 0 : 2;
 }
 

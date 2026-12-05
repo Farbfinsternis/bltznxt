@@ -84,6 +84,10 @@ with sdk/plugin_template (./build.sh builds it with gcc) and read PLUGIN_AUTHORS
 The compiler and the IDE read only the plugin's description file <name>.bltzplug and
 never run plugin code; that runs only in a program that uses the plugin. A plugin is
 a program like any other: install plugins only from people you trust.
+A plugin that came with a project (plugins/ next to the source) is used only after you
+allow it: the IDE asks when you run the program, or use
+  bin/blitzcc -trust-plugin <plugin folder>
+Plugins in plugins/ of this package need no approval.
 
 The compiler on its own
 -----------------------

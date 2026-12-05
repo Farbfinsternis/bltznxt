@@ -127,10 +127,18 @@ static fs::path globalPluginDir() {
 static void scanPlugins(const std::string &inputPath, bool warn = true) {
   auto &reg = pluginRegistry();
   reg.clear();
-  std::vector<fs::path> roots;
-  if (!inputPath.empty())
-    roots.push_back(fs::absolute(ansiPath(inputPath)).parent_path() / "plugins");
-  roots.push_back(globalPluginDir());
+  std::vector<PluginRoot> roots;
+  const fs::path global = globalPluginDir();
+  if (!inputPath.empty()) {
+    // Neben der Quelldatei: ein Plugin des Projekts, braucht eine Freigabe
+    // (PL9) - ausser die Quelldatei liegt im Ordner von BLTZNXT selbst
+    const fs::path local = fs::absolute(ansiPath(inputPath)).parent_path() / "plugins";
+    std::error_code e1, e2;
+    const bool same = !global.empty() && fs::exists(local, e1) &&
+                      fs::equivalent(local, global, e2);
+    roots.push_back({local, !same});
+  }
+  roots.push_back({global, false});
   reg.scan(roots);
   if (warn)
     for (const auto &w : reg.warnings()) std::cerr << "warning: " << w << "\n";
@@ -1090,10 +1098,24 @@ public:
 
     // Die benutzten Plugins samt ihren Zusatzdateien (PLUGINS.md). Anders als
     // bei SDL ist ein Fehler hier einer: ohne Plugin startet das Programm nicht.
+    // Keine Datei darf eine andere ueberschreiben - nicht das Programm, nicht
+    // die SDL und nicht die eines anderen Plugins (PL9).
+    std::unordered_map<std::string, std::string> placed;   // klein geschrieben -> wer
+    placed[toLower(finalOut.filename().u8string())] = "the program";
+    for (const auto &[from, name] : beside) placed[toLower(name)] = "BLTZNXT";
     for (const auto &p : pluginRegistry().plugins()) {
       if (!p.used) continue;
       std::vector<std::string> files = {p.info.name + bltzplug::kLibSuffix};
       files.insert(files.end(), p.info.shipFiles.begin(), p.info.shipFiles.end());
+      for (const auto &f : files) {
+        auto [it, fresh] = placed.emplace(toLower(f), "plugin \"" + p.info.name + "\"");
+        if (!fresh) {
+          if (it->second == "plugin \"" + p.info.name + "\"") continue;   // zweimal genannt
+          std::cerr << "[ERROR] plugin \"" << p.info.name << "\": " << f << " would replace the file of "
+                    << it->second << " next to the program\n";
+          return false;
+        }
+      }
       for (const auto &f : files) {
         std::error_code ec;
         // Erst loeschen: copy_file mit overwrite_existing scheitert unter
@@ -1253,6 +1275,28 @@ public:
     emitter.setVersion(kVersion);
     emitter.emit(ast.get(), output);
 
+    // Die Plugins, die das Programm braucht: ein nicht freigegebenes ist
+    // spaetestens hier ein Fehler (semant.h meldet es schon am Aufruf), und
+    // welche es sind, steht in der Ausgabe - auch in der IDE (PL9)
+    {
+      std::string used;
+      for (const auto &p : pluginRegistry().plugins()) {
+        if (!p.used) continue;
+        if (!p.trusted) {
+          std::cerr << cfg.inputPath << ":0:0: error: " << PluginRegistry::untrustedText(p) << "\n";
+          try { fs::remove(ansiPath(output + ".cpp")); } catch (...) {}
+          return 1;
+        }
+        used += (used.empty() ? "" : ", ") + p.info.name +
+                (p.info.version.empty() ? "" : " " + p.info.version) +
+                (p.local ? " (from the project)" : " (installed)");
+      }
+      if (!used.empty()) {
+        if (cfg.progress) cfg.progress("Using plugins: " + used + "...");
+        else if (!cfg.quiet) std::cout << "Using plugins: " << used << "\n";
+      }
+    }
+
     // Transpile-only mode: skip compilation, keep the .cpp
     if (cfg.compileOnly) {
       if (!cfg.quiet)
@@ -1302,6 +1346,9 @@ static void showHelp() {
       << "              the plugin's code. --write then writes <name>.bltzplug, the only\n"
       << "              part of a plugin that compiling, +k and -plugin-list read\n"
       << "  -plugin-list [file]  List the plugins found (for file.bb: also its own) as JSON\n"
+      << "  -trust-plugin <dir>  Allow a plugin that comes with a project (plugins/ next\n"
+      << "              to the source) on this computer; reads it, runs nothing\n"
+      << "  -untrust-plugin <dir>  Take that back\n"
       << "\nEnvironment:\n"
       << "  BLITZPATH   Installation root fallback for toolchain lookup\n"
       << "  blitzide    Set by the Blitz3D IDE: run after compiling, errors in\n"
@@ -1341,6 +1388,10 @@ int main(int argc, char **argv) {
         return n;
       };
       return bltzcheck::check(target, isKeyword, builtinsWithPrefix, write);
+    }
+    else if (arg == "-trust-plugin" || arg == "-untrust-plugin") {
+      if (i + 1 >= argc) { std::cerr << "usage: blitzcc " << arg << " <plugin folder>\n"; return 2; }
+      return bltzcheck::trust(ansiPath(argv[++i]).u8string(), arg == "-trust-plugin");
     }
     else if (arg == "-plugin-list") {
       // Ohne Quelldatei nur die Plugins von BLTZNXT, wie -k und +k

@@ -247,6 +247,8 @@ def verify(out):
     env = {k: v for k, v in os.environ.items() if k.upper() not in ("BLITZPATH", "BLITZIDE")}
     env["PATH"] = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
     work = Path(tempfile.mkdtemp(prefix="bltznxt-verify-"))
+    # Freigaben von Plugins (PL9) nur fuer diese Pruefung, nie in die des Nutzers
+    env["BLTZNXT_TRUST_FILE"] = str(work / "trusted_plugins.json")
     failures = 0
 
     def check(label, ok, detail=""):

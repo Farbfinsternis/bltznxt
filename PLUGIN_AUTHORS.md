@@ -216,12 +216,26 @@ next to the executable; a program without plugin commands does not depend on any
 A program looks for its plugins only in its own folder (not the working directory, not
 `PATH`). A missing plugin is a clear message naming it and the place it looked for it.
 
+**A plugin next to the source needs the user's OK.** Someone who downloads a project with
+your plugin in it gets a message instead of a program until they allow it (the IDE asks; on
+the command line it is `blitzcc -trust-plugin plugins/<name>`). The approval covers the
+library and the `ship_files` as they are: when you ship a new build, users are asked again.
+A plugin in BLTZNXT's `plugins/` folder needs no approval. `-plugin-check --write` allows the
+plugin it writes the description for, so your own builds just work on your machine. Tell your
+users in the readme what your plugin does and where its source or its official download is,
+so they can decide.
+
+`ship_files` must not name BLTZNXT's own SDL libraries (`SDL3.dll`, `libSDL3.so.0` …), and no
+file may replace the program, the SDL or a file of another plugin the program uses; blitzcc
+refuses to build then.
+
 ## The description file
 
 BLTZNXT never runs plugin code while someone edits or compiles a program. The compiler and
 the IDE do not load your library; they read `plugins/<name>/<name>.bltzplug`, a JSON file
 with your commands, constants, hooks and `ship_files`, and the SHA-256 of the library it was
-made from. Your code runs only when a program that uses the plugin starts.
+made from and of every file in `ship_files`. Your code runs only when a program that uses
+the plugin starts.
 
 Write it with
 
@@ -230,8 +244,10 @@ blitzcc -plugin-check --write plugins/myplugin
 ```
 
 after every build (the template's build scripts do it), and ship it with the plugin. This
-loads your library once, on your machine. If the library changes and the description file
-does not, blitzcc ignores the plugin with a warning that says how to fix it.
+loads your library once, on your machine, and allows the plugin there (see
+[Where plugins live](#where-plugins-live)). If the library or a file in `ship_files` changes
+and the description file does not, blitzcc ignores the plugin with a warning that says how to
+fix it.
 
 - **Windows and Linux in one folder:** run `--write` on each system. The file keeps the hash
   of the other system's library as long as the description stays the same.
@@ -242,7 +258,9 @@ does not, blitzcc ignores the plugin with a warning that says how to fix it.
 A plugin is a program: once a program that uses it runs, it can do whatever the user's
 account can do. Tell your users where your plugin comes from, and recommend that they
 install plugins only from people they trust. `-plugin-check` runs a plugin's code as well;
-use it on your own plugins.
+use it on your own plugins. To allow a plugin without running anything, there is
+`blitzcc -trust-plugin <folder>` (and `-untrust-plugin` to take it back); it shows the hashes
+of the files it allows.
 
 ## Dependencies
 

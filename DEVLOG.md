@@ -33,6 +33,16 @@ Zig, FreePascal and others can build one, closed-source too. The concept is in
   warning. Plugin code runs only when a program that uses the plugin starts, and the program
   compares the commands it was compiled with against the library's own description. Before
   this, opening a source file in the IDE would have loaded the plugins next to it.
+- **Plugins from a project need your OK.** A plugin that comes with a project (`plugins/` next
+  to the source, as in a downloaded ZIP) is used only after it is allowed on this computer. The
+  IDE asks when you run the program, with the plugin's folder and a warning, and *Cancel* is the
+  default; on the command line it is `blitzcc -trust-plugin <folder>` (`-untrust-plugin` takes it
+  back). The approval covers the library and its `ship_files` as they are, by SHA-256: a rebuilt
+  or replaced file asks again. Installed plugins (BLTZNXT's `plugins/` folder) need no approval,
+  and `-plugin-check --write` allows the plugin its author just built. The description file now
+  holds the hashes of the `ship_files` too; a plugin may not ship BLTZNXT's own SDL or replace
+  another file next to the program; a project plugin that hides an installed one gets a
+  warning; and the build names the plugins a program uses ("Using plugins: …").
 - **For authors:** a template in `sdk/plugin_template` with build scripts for the bundled MinGW
   and for Linux, and `blitzcc -plugin-check`, which loads a plugin, names what is wrong,
   including a missing library it depends on (`-static`, `ship_files`, rpath), and with

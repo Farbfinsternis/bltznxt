@@ -423,6 +423,7 @@ body.resizing {
 
 .dialog-text {
 	white-space: pre-wrap;
+	overflow-wrap: anywhere; /* lange Pfade und Hashes (Plugin-Freigabe) */
 	margin-bottom: 16px;
 	color: var(--fg);
 }

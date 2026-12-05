@@ -175,6 +175,8 @@ check() {   # check <label> <0|1 ok> [detail]
 if [ "$VERIFY" = 1 ]; then
     # The package on its own: a clean folder, no BLITZPATH, the repository not reachable
     work="$(mktemp -d)"
+    # Plugin approvals (PL9) of this check only, never the user's own list
+    export BLTZNXT_TRUST_FILE="$work/trusted_plugins.json"
     cp -r "$OUT" "$work/pkg"
     P="$work/pkg"
     run() { (cd "$work" && env -u BLITZPATH -u blitzide PATH=/usr/bin:/bin "$@"); }

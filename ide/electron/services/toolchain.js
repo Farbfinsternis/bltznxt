@@ -416,8 +416,51 @@ async function compile(file, opts = {}) {
 	};
 }
 
+/**
+ * Die Plugins, die blitzcc für eine Quelldatei findet (`-plugin-list <source>`),
+ * mit `local` (kam mit dem Projekt) und `trusted` (PLUGINS.md, PL9).
+ * Liest nur die Beschreibungsdateien, führt keinen Plugin-Code aus.
+ *
+ * @param {{ compilerPath?: string, source: string }} opts
+ * @returns {Promise<Array<{ name: string, version: string, dir: string, local: boolean, trusted: boolean, fingerprint: string }>>}
+ */
+async function listPlugins({ compilerPath, source } = {}) {
+	const found = resolveCompiler(compilerPath);
+	if (!found.available || !source) return [];
+	const res = await runCompiler(found.path, ['-plugin-list', source], path.dirname(found.path));
+	if (res.exitCode !== 0) return [];
+	try {
+		const data = JSON.parse(res.stdout);
+		return (Array.isArray(data.plugins) ? data.plugins : []).map((p) => ({
+			name: String(p.name || ''),
+			version: String(p.version || ''),
+			dir: String(p.dir || ''),
+			local: p.local === true,
+			trusted: p.trusted !== false,
+			fingerprint: String(p.fingerprint || '')
+		}));
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Gibt ein Plugin des Projekts auf diesem Rechner frei (`blitzcc -trust-plugin`).
+ * Die Oberfläche ruft das nur, nachdem der Nutzer im Dialog zugestimmt hat.
+ *
+ * @param {{ compilerPath?: string, dir: string }} opts
+ * @returns {Promise<{ ok: boolean, output: string }>}
+ */
+async function trustPlugin({ compilerPath, dir } = {}) {
+	const found = resolveCompiler(compilerPath);
+	if (!found.available) return { ok: false, output: 'blitzcc not found' };
+	if (typeof dir !== 'string' || !dir) return { ok: false, output: 'no plugin folder' };
+	const res = await runCompiler(found.path, ['-trust-plugin', dir], path.dirname(found.path));
+	return { ok: res.exitCode === 0, output: (res.stdout + res.stderr).trim() };
+}
+
 // Die Methoden, die der Renderer über die Brücke aufrufen darf.
-const api = { getInfo, listCommands, listSymbols, compile };
+const api = { getInfo, listCommands, listSymbols, listPlugins, trustPlugin, compile };
 
 module.exports = {
 	api,
@@ -428,6 +471,8 @@ module.exports = {
 	listSymbols,
 	parseSymbols,
 	mergePlugins,
+	listPlugins,
+	trustPlugin,
 	compile,
 	resolveCompiler
 };

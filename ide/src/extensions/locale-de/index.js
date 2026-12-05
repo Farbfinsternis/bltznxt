@@ -146,6 +146,15 @@ export const de = {
 	'build.project.skipped': 'Dieser Compiler kennt {switches} nicht; ohne gebaut.',
 	'build.noCompiler': 'blitzcc nicht gefunden. Den Compilerpfad in den Einstellungen oder BLITZPATH setzen.',
 	'build.filter.exe': 'Ausführbare Dateien (*.exe)',
+	'build.trust.title': 'Plugin aus dem Projekt',
+	'build.trust.text':
+		'Das Programm benutzt das Plugin „{name}“{version}, das mit dem Projekt gekommen ist:\n{dir}\n\n' +
+		'Ein Plugin ist ein Programm. Läuft dein Programm, kann das Plugin alles, was dein Benutzerkonto kann: ' +
+		'deine Dateien lesen, ändern und verschicken. Erlaube es nur, wenn du weißt, woher es kommt.\n\n' +
+		'BLTZNXT merkt sich die Dateien, wie sie jetzt sind (SHA-256 {fingerprint}). ' +
+		'Ändern sie sich, fragt es wieder.',
+	'build.trust.allow': 'Plugin erlauben',
+	'build.trust.declined': 'Plugin „{name}“ nicht erlaubt; das Programm wurde nicht gebaut.',
 	'setting.program.debug': 'Mit eingeschaltetem Debugging übersetzen (-d).',
 	'setting.program.commandLine': 'Kommandozeile, die das Programm bekommt.',
 	'setting.build.errorDialog': 'Meldungsfenster zeigen, wenn der Compiler einen Fehler meldet (wie die Original-IDE).',

@@ -3,8 +3,58 @@
 Stand: 2026-12-04 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle
 Empfehlungen vom Nutzer übernommen 2026-12-02). **PL1 bis PL5 fertig 2026-12-02, PL6 fertig
 2026-12-04, PL7 technisch fertig 2026-12-04: ABI 1 eingefroren, PL8 fertig 2026-12-04:
-Plugin-Code läuft erst im Programm** (Abschnitte „Stand PL8“ bis „Stand PL1“). Offen: das
-Release 0.9.0 „PLUGINS“ selbst (Veröffentlichen).
+Plugin-Code läuft erst im Programm, PL9 fertig 2026-12-05: Plugins aus einem Projekt nur nach
+Freigabe** (Abschnitte „Stand PL9“ bis „Stand PL1“). Offen: das Release 0.9.0 „PLUGINS“ selbst
+(Veröffentlichen).
+
+## Stand PL9 (2026-12-05) — Plugins aus einem Projekt nur nach Freigabe
+
+Anlass: Gefahrenanalyse des Nutzers am 05.12. Ein Plugin ist nativer Code mit allen Rechten des
+Benutzers; einsperren lässt er sich nicht (Frame-Hook, Fensterhandle und Steam-Overlay brauchen
+ihn im Prozess). Ein `.bb` kann mit `ExecFile` ohnehin beliebige Programme starten — aber das
+steht lesbar im Quelltext. Nach PL8 blieb als eigentlicher Weg: ein fremdes Projekt (ZIP) bringt
+`plugins/` mit, der Nutzer drückt F5, eine DLL läuft, die niemand angesehen hat. Dazu: ein
+Projekt-Plugin verdeckte still ein installiertes gleichen Namens, und die Zusatzdateien
+(`ship_files`, z. B. `steam_api64.dll`) waren durch keinen Hash gedeckt.
+
+- **Freigabe** (`src/compiler/plugin_trust.h`): ein Plugin aus `plugins/` neben der Quelldatei
+  benutzt blitzcc nur, wenn sein **Fingerabdruck** in der Liste des Nutzers steht
+  (`%APPDATA%\BLTZNXT\trusted_plugins.json`, unter Linux `$XDG_CONFIG_HOME/bltznxt/` bzw.
+  `~/.config/bltznxt/`; `BLTZNXT_TRUST_FILE` ersetzt den Ort für Tests und Paketprüfung).
+  Fingerabdruck = SHA-256 über die Hashes der Bibliothek dieses Systems und aller `ship_files`,
+  also genau der Dateien, die neben das Programm kommen und dort laufen. Unabhängig vom Ort:
+  ein verschobenes Projekt bleibt freigegeben, ein neu gebautes oder ausgetauschtes nicht.
+- **Ohne Freigabe** ist der erste Aufruf eines Befehls ein Fehler (eine Meldung je Plugin, mit
+  Ordner und dem Befehl zum Freigeben), das Plugin wird nicht kopiert. Seine Befehle bleiben
+  bekannt (IDE vervollständigt), Konstanten wirken weiter (nur Werte), ein Programm, das es
+  nicht benutzt, merkt nichts. Nach dem Emitter prüft blitzcc noch einmal alle benutzten Plugins.
+- **Freigeben:** `blitzcc -trust-plugin <ordner>` (liest nur die Beschreibung, zeigt die Hashes,
+  lädt nichts), `-untrust-plugin` nimmt es zurück. `-plugin-check --write` gibt das Plugin frei,
+  das es beschreibt — der Autor hat den Code dabei ohnehin ausgeführt; so laufen eigene Plugins
+  und die Vorlage ohne Zusatzschritt. Plugins im `plugins/`-Ordner von BLTZNXT gelten als
+  freigegeben. Liegt die Quelldatei im Ordner von BLTZNXT selbst, ist ihr `plugins/` der globale.
+- **IDE:** meldet blitzcc „not trusted“, zeigt die IDE statt Fehlerdialog und Marker einen Dialog
+  mit Name, Version, Ordner, Fingerabdruck und Warnung; Vorgabe ist **Abbrechen**. Mit
+  „Plugin erlauben“ ruft sie `-trust-plugin` und startet denselben Bauauftrag neu.
+  `-plugin-list` liefert dazu `local`, `trusted`, `fingerprint`.
+- **Zusatzdateien:** die Beschreibungsdatei hält unter `"files"` den SHA-256 jeder vorhandenen
+  `ship_files`-Datei; passt einer nicht oder fehlt er, wird das Plugin übergangen wie bei der
+  Bibliothek. `ship_files` dürfen nicht mit `SDL3`/`libSDL3` beginnen (Lader, gilt für
+  `-plugin-check`, Beschreibung und Laufzeit), und beim Kopieren darf keine Datei das Programm,
+  die SDL oder die Datei eines anderen benutzten Plugins ersetzen.
+- **Überdecken:** bringt das Projekt ein Plugin mit, das auch installiert ist, gilt das des
+  Projekts (wie bisher), aber mit Warnung, die beide Ordner nennt.
+- **Sichtbar:** blitzcc nennt die benutzten Plugins — „Using plugins: bltzsteam 0.3.0
+  (installed), foo 1.0 (from the project)“ auf der Konsole (ohne `-q`) und als Fortschrittszeile
+  im IDE-Protokoll.
+- Paketprüfungen (`package_release.py`, `package_linux.sh --verify`) schreiben ihre Freigaben in
+  eine eigene Datei im Arbeitsordner.
+
+Bewusst nicht: Sandbox/eigener Prozess (ABI 1 bräuchte einen Umbau und hätte trotzdem Lücken),
+Pflicht-Signaturen (für Hobby-Autoren kaum machbar, beweisen nur die Herkunft), Prüfen der
+Importtabelle auf „verdächtige“ Funktionen (trivial zu umgehen, trifft echte Plugins). Später
+denkbar: Hash-Prüfung der Plugins zur Laufzeit (in die EXE geschrieben), Hinweis auf die
+Windows-Kennzeichnung „aus dem Internet“ (Mark of the Web) im Freigabedialog.
 
 ## Stand PL8 (2026-12-04) — Plugin-Code läuft erst im Programm
 
@@ -608,6 +658,9 @@ In `tests/plugins/`, Teil der Testreihe unter Windows und Linux:
 | `frame`-Hook | wird in `Flip`, `Delay`, `WaitKey` aufgerufen |
 | Kein Plugin-Code beim Übersetzen (PL8) | `bltzmarker` wird bei Übersetzen, `+k`, `-k`, `-plugin-list` nicht geladen |
 | Beschreibungsdatei (PL8) | fehlt, veraltet, verfälscht, kaputt: Plugin übergangen mit Warnung; Lüge fällt beim Start auf |
+| Freigabe (PL9) | Projekt-Plugin ohne Freigabe: Fehler am Aufruf, nicht kopiert; unbenutzt still; `-trust-plugin` → läuft; `-untrust-plugin` → wieder Fehler; ausgetauschte Zusatzdatei mit neuer Beschreibung → nicht freigegeben; installiertes braucht keine |
+| Zusatzdateien (PL9) | geänderte Datei → übergangen; `SDL3.dll` in `ship_files` → `-plugin-check` Fehler |
+| Überdecken, Ausgabe (PL9) | Projekt-Plugin über installiertem → Warnung; „Using plugins: …“ auf der Konsole und als Fortschrittszeile für die IDE |
 
 ## Arbeitspakete
 
@@ -622,6 +675,7 @@ In `tests/plugins/`, Teil der Testreihe unter Windows und Linux:
 | PL6 | Änderungen aus PL5 einarbeiten, `-plugin-check`, Vorlage, `PLUGIN_AUTHORS.md` | Autor kann ohne BLTZNXT-Quelltext ein Plugin bauen |
 | PL7 | ABI 1 einfrieren, Release | Regeln gelten, Doku öffentlich |
 | PL8 | Beschreibungsdatei statt Laden beim Übersetzen (Sicherheit, vor dem Release) | Compiler und IDE führen keinen Plugin-Code aus |
+| PL9 | Freigabe von Projekt-Plugins, Hashes der Zusatzdateien, Überdecken, Plugin-Zeile (Sicherheit, vor dem Release) | fremder Binärcode läuft nur nach ausdrücklicher Zustimmung |
 
 ## Fragenkatalog
 

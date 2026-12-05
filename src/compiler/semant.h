@@ -1222,6 +1222,13 @@ private:
         error(ce->line, ce->col, pc->conflict + " - remove one of the plugins");
         return Ty();
       }
+      // Ein Plugin aus dem Projekt laeuft erst nach Freigabe (PL9)
+      if (const auto *fp = pluginRegistry().plugin(pc->plugin); fp && !fp->trusted) {
+        const std::string msg = pluginRegistry().untrustedError(pc->plugin);
+        if (!msg.empty()) error(ce->line, ce->col, msg);
+        else ++errors_;
+        return Ty();
+      }
       Sig sig = signatureOf("plugin:" + lo, pc->cmd.ret.c_str(), pc->table);
       checkArity(ce, args.size(), sig.required, sig.total);
       for (size_t i = 0; i < args.size() && i < sig.params.size(); ++i)

@@ -240,8 +240,20 @@ inline int check(const std::string &arg, const std::function<bool(const std::str
     const std::string again = "blitzcc -plugin-check --write " + dir.u8string();
     if (write) {
       std::string note, werr;
-      if (bltzplug::writeManifest(dir, name, info, note, werr)) r.line("wrote " + mf);
-      else r.error(werr);
+      if (bltzplug::writeManifest(dir, name, info, note, werr)) {
+        r.line("wrote " + mf);
+        // Wer --write ruft, hat den Code eben ausgefuehrt - meist das eigene
+        // Plugin, gerade gebaut. Es ist damit auf diesem Rechner freigegeben (PL9).
+        const std::string fp = bltztrust::fingerprint(dir, name, info.shipFiles);
+        bool changed = false;
+        std::string terr;
+        if (fp.empty() || !bltztrust::add({info.name, info.version, fp, dir.u8string()}, changed, terr))
+          r.warning("not added to the trusted plugins: " + (terr.empty() ? "cannot read the library" : terr));
+        else
+          r.line("trusted on this computer");
+      } else {
+        r.error(werr);
+      }
       if (!note.empty()) r.warning(note);
     } else {
       switch (bltzplug::manifestState(dir, name, info)) {
@@ -256,6 +268,58 @@ inline int check(const std::string &arg, const std::function<bool(const std::str
   if (r.warnings) std::cout << ", " << r.warnings << " warning(s)";
   std::cout << "\n";
   return r.errors ? 1 : 0;
+}
+
+// ---- -trust-plugin, -untrust-plugin (PL9) ----------------------------------
+//
+// Liest nur die Beschreibungsdatei und die Hashes, laedt nichts. Freigegeben
+// wird der Fingerabdruck der Dateien, die jetzt im Ordner liegen.
+inline int trust(const std::string &arg, bool add) {
+  std::error_code ec;
+  fs::path dir = fs::absolute(fs::u8path(arg), ec);
+  if (!fs::is_directory(dir, ec)) {
+    // Auch die Bibliothek selbst ist recht
+    if (fs::exists(dir, ec) && dir.extension().u8string() == bltzplug::kLibSuffix) dir = dir.parent_path();
+    else { std::cerr << "error: " << arg << " is not a plugin folder\n"; return 1; }
+  }
+  std::string name = dir.filename().u8string();
+  if (name.empty()) { dir = dir.parent_path(); name = dir.filename().u8string(); }
+  bltzplug::Plugin info;
+  std::string err;
+  if (!bltzplug::readManifest(dir, name, info, err)) {
+    std::cerr << "error: plugin \"" << name << "\": " << err << "\n";
+    return 1;
+  }
+  const std::string fp = bltztrust::fingerprint(dir, name, info.shipFiles);
+  if (fp.empty()) { std::cerr << "error: cannot read " << name << bltzplug::kLibSuffix << "\n"; return 1; }
+
+  std::cout << "plugin \"" << info.name << "\"" << (info.version.empty() ? "" : " " + info.version)
+            << ": " << dir.u8string() << "\n";
+  const std::string lib = name + bltzplug::kLibSuffix;
+  std::cout << "  " << lib << "  SHA-256 " << bltzsha::fileHex(dir / lib) << "\n";
+  for (const auto &f : info.shipFiles) {
+    const std::string sha = bltzsha::fileHex(dir / fs::u8path(f));
+    std::cout << "  " << f << "  " << (sha.empty() ? std::string("(missing)") : "SHA-256 " + sha) << "\n";
+  }
+  if (add) {
+    bool changed = false;
+    if (!bltztrust::add({info.name, info.version, fp, dir.u8string()}, changed, err)) {
+      std::cerr << "error: " << err << "\n";
+      return 1;
+    }
+    std::cout << (changed ? "trusted on this computer" : "was already trusted on this computer")
+              << " (" << bltztrust::trustFile().u8string() << ")\n"
+              << "A plugin is a program: when a program that uses it runs, it can do whatever your\n"
+              << "account can do. Rebuilt or replaced, it needs to be trusted again.\n";
+  } else {
+    int removed = 0;
+    if (!bltztrust::remove(info.name, fp, removed, err)) {
+      std::cerr << "error: " << err << "\n";
+      return 1;
+    }
+    std::cout << (removed ? "no longer trusted on this computer" : "was not trusted on this computer") << "\n";
+  }
+  return 0;
 }
 
 // ---- -plugin-list ----------------------------------------------------------
@@ -287,7 +351,9 @@ inline void list(const PluginRegistry &reg) {
     firstP = false;
     o << "{\"name\":" << json(p.info.name) << ",\"version\":" << json(p.info.version)
       << ",\"prefix\":" << json(p.info.prefix) << ",\"abi\":" << p.info.abi
-      << ",\"dir\":" << json(p.dir.u8string()) << ",\"commands\":[";
+      << ",\"dir\":" << json(p.dir.u8string())
+      << ",\"local\":" << (p.local ? "true" : "false") << ",\"trusted\":" << (p.trusted ? "true" : "false")
+      << ",\"fingerprint\":" << json(p.fingerprint) << ",\"commands\":[";
     bool first = true;
     for (const auto &c : p.info.commands) {
       if (!first) o << ",";
