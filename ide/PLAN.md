@@ -375,8 +375,8 @@ oder eine dokumentierte Entscheidung.
 
 ### P7 — Debugger (braucht den Compiler)
 **Konzept und Stand: [DEBUGGER.md](../DEBUGGER.md)** (entschieden 2026-12-06, Laufzeit und IDE
-zusammen). Haltepunkte, Schritte, Variablen, Aufrufliste und Debug-Log sind gebaut (DB5). Es fehlen
-Überwachen, Werte unter dem Mauszeiger und Gehe zur Definition (DB6). Der ursprüngliche Plan:
+zusammen). Gebaut: Haltepunkte, Schritte, Variablen, Aufrufliste und Debug-Log (DB5), Überwachen,
+Werte unter dem Mauszeiger und Gehe zur Definition (DB6). Der ursprüngliche Plan:
 - Compiler/Laufzeit: `-d` erzeugt Anweisungs- und Funktionsmarken, ein Kanal (stdio oder Pipe)
   meldet `stmt`, `enter`, `leave`, `log`, `error` und nimmt `run`, `stop`, `step*`, `end` an.
   Laufzeitfehler mit Zeile gibt es dank BUG-Politik schon auf stderr.

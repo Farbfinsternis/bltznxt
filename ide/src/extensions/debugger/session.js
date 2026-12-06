@@ -39,6 +39,9 @@ export function createController(ctx) {
 	/** Aufgeklappte Knoten, nach Pfad; bleibt über Halte und Sitzungen. */
 	const open = new Set(['Local']);
 
+	/** Überwachte Ausdrücke, über alle Sitzungen. @type {string[]} */
+	let watches = [state.get('debug.watches', [])].flat().filter((x) => typeof x === 'string' && x);
+
 	const files = () => ctx.services.get('files');
 
 	function changed(what) {
@@ -170,9 +173,9 @@ export function createController(ctx) {
 		const frames = stackFrames.map((f) => ({ id: f.id, name: f.name, path: f.source ? f.source.path : '', line: f.line, column: f.column }));
 		const next = {
 			halt, frames, more: Math.max(0, totalFrames - frames.length), frame: 0,
-			reason: body.reason, failed: body.reason === 'exception', message: body.text || '', roots: []
+			reason: body.reason, failed: body.reason === 'exception', message: body.text || '', roots: [], watches: []
 		};
-		next.roots = await loadScopes(session, next).catch(() => []);
+		await loadValues(session, next).catch(() => {});
 		if (gone()) return;
 		session.everHalted = true;
 		session.old = valuesOf(session.before);
@@ -238,9 +241,8 @@ export function createController(ctx) {
 		if (!shown || !shown.frames[index]) return;
 		shown.frame = index;
 		session.old = new Map(); // andere Variablen, kein Vergleich
-		const roots = await loadScopes(session, shown).catch(() => shown.roots);
+		await loadValues(session, shown).catch(() => {});
 		if (s !== session || session.shown !== shown || shown.frame !== index) return;
-		shown.roots = roots;
 		await showFrame();
 		changed('halt');
 	}
@@ -251,6 +253,56 @@ export function createController(ctx) {
 	//   ref/count  was sich nachladen lässt; count > 0: so viele nummerierte Einträge
 	//   owner      Verweis, unter dem setVariable ihn findet
 	//   children   null, solange nicht geladen
+
+	async function loadValues(session, shown) {
+		const index = shown.frame;
+		const [roots, list] = await Promise.all([loadScopes(session, shown), loadWatches(session, shown)]);
+		if (shown.frame !== index) return; // inzwischen ein anderer Aufruf
+		shown.roots = roots;
+		shown.watches = list;
+	}
+
+	function loadWatches(session, shown) {
+		const frameId = shown.frames[shown.frame]?.id;
+		return Promise.all(watches.map(async (expression, index) => {
+			const node = {
+				path: `Watch/${expression}`, scope: '', watch: index, name: expression, value: '', type: '', ref: 0, count: 0, base: 0,
+				editable: false, owner: 0, children: null
+			};
+			try {
+				const v = await ask(session, 'evaluate', { expression, frameId, context: 'watch' });
+				Object.assign(node, { value: v.result, type: v.type || '', ref: v.variablesReference, count: v.indexedVariables || 0 });
+				await loadOpen(session, node);
+			} catch (err) {
+				Object.assign(node, { value: err.message, bad: true });
+			}
+			return node;
+		}));
+	}
+
+	/** Einen Ausdruck ändern (`index`), anhängen (ohne) oder mit '' entfernen. */
+	async function setWatch(text, index = watches.length) {
+		const expression = text.trim();
+		const next = [...watches];
+		next.splice(index, 1, ...(expression ? [expression] : []));
+		watches = next.filter((x, i) => next.indexOf(x) === i);
+		state.set('debug.watches', watches);
+		const session = s;
+		const shown = session && session.shown;
+		if (shown && session.halted) {
+			const list = await loadWatches(session, shown);
+			if (s === session && session.shown === shown) shown.watches = list;
+		}
+		changed('values');
+	}
+
+	/** Der Wert eines Ausdrucks für den Mauszeiger, oder null: keine Variable, kein Halt. */
+	async function evaluate(expression) {
+		const session = s;
+		if (!session || !session.shown || !session.halted) return null;
+		const frameId = session.shown.frames[session.shown.frame]?.id;
+		return ask(session, 'evaluate', { expression, frameId, context: 'hover' }).then((v) => v.result, () => null);
+	}
 
 	async function loadScopes(session, shown) {
 		const frame = shown.frames[shown.frame];
@@ -315,11 +367,8 @@ export function createController(ctx) {
 			return err.message;
 		}
 		// Derselbe Wert kann an mehreren Stellen stehen: alles neu lesen
-		const roots = await loadScopes(session, shown).catch(() => null);
-		if (roots && s === session && session.shown === shown) {
-			shown.roots = roots;
-			changed('values');
-		}
+		await loadValues(session, shown).catch(() => {});
+		if (s === session && session.shown === shown) changed('values');
 		return '';
 	}
 
@@ -332,17 +381,19 @@ export function createController(ctx) {
 			if (n.value) out.set(n.path, n.value);
 			for (const c of n.children || []) walk(c);
 		};
-		for (const n of shown.roots) walk(n);
+		for (const n of [...shown.roots, ...shown.watches]) walk(n);
 		out.call = call ? `${shown.frames.length + shown.more - shown.frame} ${call.name}` : '';
 		return out;
 	}
 
 	function differs(node) {
+		if (!s || !s.shown) return false;
 		const { old, shown } = s;
 		if (!old.has(node.path) || old.get(node.path) === node.value) return false;
-		// Lokale Variablen eines anderen Aufrufs sind andere, auch wenn sie gleich heißen
+		// Lokale Variablen eines anderen Aufrufs sind andere, auch wenn sie gleich heißen;
+		// ein überwachter Name kann eine sein
 		const call = shown.frames[shown.frame];
-		return !node.path.startsWith('Local/') || old.call === `${shown.frames.length + shown.more - shown.frame} ${call.name}`;
+		return !/^(Local|Watch)\//.test(node.path) || old.call === `${shown.frames.length + shown.more - shown.frame} ${call.name}`;
 	}
 
 	// ---- Ereignisse ---------------------------------------------------------------------------
@@ -405,7 +456,9 @@ export function createController(ctx) {
 	return {
 		start, breakpoints, toggleBreakpoint,
 		clearBreakpoints: () => breakpoints.clear(),
-		resume, pause, selectFrame, goTo, toggleNode, setValue, differs,
+		resume, pause, selectFrame, goTo, toggleNode, setValue, differs, setWatch, evaluate,
+		/** Die überwachten Ausdrücke; im Halt mit Wert. */
+		get watches() { return s && s.shown ? s.shown.watches : watches.map((name, watch) => ({ path: `Watch/${name}`, scope: '', watch, name, value: '', ref: 0 })); },
 		isOpen: (node) => open.has(node.path),
 		get shown() { return s ? s.shown : null; },
 		get log() { return log; },

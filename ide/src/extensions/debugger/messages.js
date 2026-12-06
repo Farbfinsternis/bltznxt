@@ -11,7 +11,13 @@ export default {
 		'debug.toggleBreakpoint': 'Toggle Breakpoint',
 		'debug.clearBreakpoints': 'Remove All Breakpoints',
 
+		'debug.addWatch': 'Add to Watch',
+
 		'debug.variables': 'Variables',
+		'debug.watches': 'Watch',
+		'debug.watches.add': 'Variable, e.g. player\\x',
+		'debug.watches.edit': 'Double-click to change the expression',
+		'debug.watches.remove': 'Remove',
 		'debug.calls': 'Call stack',
 		'debug.log': 'Debug log',
 		'debug.running': 'The program is running.',

@@ -139,7 +139,7 @@ function registerTokens() {
 
 /** @type {Map<string, { version: number, program: any }>} Scan je Modell */
 const programCache = new Map();
-/** @type {any[]} Scans der Include-Dateien, die nicht offen sind (setIncludeSources) */
+/** @type {any[]} Scans der Include-Dateien, die nicht offen sind (setIncludePrograms) */
 let includePrograms = [];
 
 function programOf(model) {
@@ -160,11 +160,11 @@ function programsFor(model) {
 }
 
 /**
- * Texte der Include-Dateien (aus der Erweiterung, die Dateien lesen darf).
- * @param {string[]} texts
+ * Scans der Include-Dateien (aus der Erweiterung, die Dateien lesen darf).
+ * @param {any[]} programs
  */
-export function setIncludeSources(texts) {
-	includePrograms = texts.map((t) => scanProgram(t));
+export function setIncludePrograms(programs) {
+	includePrograms = programs;
 }
 
 /** "Plugin bltzsteam" - woher ein Befehl oder eine Konstante kommt. */

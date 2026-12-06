@@ -1,6 +1,7 @@
 // Erweiterung "language-blitz": die Sprache Blitz3D für den Editor.
 //
-// Färbung, Vervollständigung und die Schreibweise der Schlüsselwörter. Die
+// Färbung, Vervollständigung, Gehe zur Definition und die Schreibweise der
+// Schlüsselwörter. Die
 // Liste der eingebauten Befehle und Schlüsselwörter kommt vom Compiler (Dienst
 // "toolchain", `blitzcc +k`) und wird bei jedem Start und nach jedem Wechsel
 // des Compilers neu geholt — nie hier einkopiert.
@@ -8,9 +9,11 @@
 // Das ist heute die einzige Sprache; eine weitere (etwa für Blitz-Includes
 // oder Shader) wäre eine weitere Erweiterung dieser Form.
 
-import { install, setCommands, setIncludeSources } from './blitz3d.js';
+import { install, setCommands, setIncludePrograms } from './blitz3d.js';
 import { buildCaseMap, casingEdits } from './casing.js';
+import { createGoto } from './goto.js';
 import { scanProgram } from './intel.js';
+import messages from './messages.js';
 import { decodeFile } from '../../core/encoding.js';
 
 const INCLUDE_DEPTH = 5;
@@ -21,45 +24,87 @@ const dirOf = (p) => {
 const isAbsolute = (p) => /^([A-Za-z]:[\\/]|[\\/])/.test(p);
 const keyOf = (p) => p.replace(/\\/g, '/').toLowerCase();
 
+const isBlitz = (d) => d.kind === 'file' && Boolean(d.uri) && /\.bb$/i.test(d.uri);
+
 /**
- * Liest die Include-Dateien aller offenen Blitz-Dateien (auch verschachtelt)
- * und gibt ihre Texte an IntelliSense. Pfade gelten wie bei Blitz relativ zum
- * Ordner der Hauptdatei.
+ * Liest die Include-Dateien aller offenen Blitz-Dateien (auch verschachtelt).
+ * Pfade gelten wie bei Blitz relativ zum Ordner der Hauptdatei.
+ * @returns {Promise<Array<{ file: string, text: string, program: any }>>}
  */
 async function loadIncludes(ctx) {
-	if (!ctx.platform.hasBackend) return;
-	const docs = ctx.documents.list().filter((d) => d.kind === 'file' && d.uri && /\.bb$/i.test(d.uri));
+	if (!ctx.platform.hasBackend) return [];
+	const docs = ctx.documents.list().filter(isBlitz);
 	const open = new Set(docs.map((d) => keyOf(d.uri)));
-	/** @type {Map<string, string>} */
-	const texts = new Map();
-	const queue = docs.map((d) => ({ base: dirOf(d.uri), text: d.text, depth: 0 }));
+	/** @type {Map<string, { file: string, text: string, program: any } | null>} */
+	const found = new Map();
+	const queue = docs.map((d) => ({ base: dirOf(d.uri), program: scanProgram(d.text), depth: 0 }));
 	while (queue.length) {
-		const { base, text, depth } = queue.shift();
+		const { base, program, depth } = queue.shift();
 		if (depth >= INCLUDE_DEPTH) continue;
-		for (const inc of scanProgram(text).includes) {
+		for (const inc of program.includes) {
 			const path = isAbsolute(inc) ? inc : `${base}/${inc}`;
 			const key = keyOf(path);
-			if (open.has(key) || texts.has(key)) continue;
-			texts.set(key, '');
+			if (open.has(key) || found.has(key)) continue;
+			found.set(key, null);
 			try {
 				const { bytes } = await ctx.platform.invoke('files', 'read', path);
 				const decoded = decodeFile(new Uint8Array(bytes));
 				if (decoded.binary) continue;
-				texts.set(key, decoded.text);
-				queue.push({ base, text: decoded.text, depth: depth + 1 });
+				const entry = { file: path, text: decoded.text, program: scanProgram(decoded.text) };
+				found.set(key, entry);
+				queue.push({ base, program: entry.program, depth: depth + 1 });
 			} catch {
 				/* fehlende Include-Datei: meldet der Compiler */
 			}
 		}
 	}
-	setIncludeSources([...texts.values()].filter(Boolean));
+	return [...found.values()].filter(Boolean);
 }
+
+/**
+ * Wo liegt eine Include-Datei? Relativ zur Hauptdatei, und die kennt eine
+ * Teildatei nicht: der eigene Ordner, das Projekt, die Ordner der offenen Dateien.
+ */
+async function resolveInclude(ctx, doc, name) {
+	if (!ctx.platform.hasBackend) return null;
+	const main = ctx.services.tryGet('projects')?.buildTarget()?.file;
+	const bases = [doc.uri, main, ...ctx.documents.list().filter(isBlitz).map((d) => d.uri)].filter(Boolean).map(dirOf);
+	for (const path of isAbsolute(name) ? [name] : [...new Set(bases)].map((b) => `${b}/${name}`)) {
+		if (await ctx.platform.invoke('files', 'exists', path)) return path;
+	}
+	return null;
+}
+
+/** Gehe zur Definition je Aktivierung, damit `activate` an das der `contributes`-Funktion kommt. */
+const gotos = new WeakMap();
 
 export default {
 	id: 'language-blitz',
 	dependsOn: ['toolchain'],
 
+	messages,
+
+	contributes: (ctx) => {
+		const state = { includes: [] };
+		const goto = createGoto(ctx, { includes: () => state.includes, resolveInclude: (doc, name) => resolveInclude(ctx, doc, name) });
+		gotos.set(ctx, { goto, state });
+		return {
+			commands: [{
+				id: 'edit.gotoDefinition', title: 'edit.gotoDefinition', enabledWhen: 'document.active',
+				run: () => {
+					const mounted = ctx.services.tryGet('editor')?.monaco;
+					return mounted ? goto.go(mounted.editor) : undefined;
+				}
+			}],
+			menus: [{ menu: 'edit', command: 'edit.gotoDefinition', group: '4_navigate', order: 2 }],
+			keybindings: [{ command: 'edit.gotoDefinition', key: 'F12' }],
+			statusItems: [{ id: 'language.note', align: 'left', priority: 5 }]
+		};
+	},
+
 	activate(ctx) {
+		const { goto, state } = gotos.get(ctx);
+		ctx.subscriptions.add(() => goto.dispose());
 		ctx.subscriptions.add(install());
 
 		/** klein -> Schreibweise; leer, solange kein Compiler geantwortet hat */
@@ -105,7 +150,14 @@ export default {
 		let includeTimer = null;
 		const scheduleIncludes = () => {
 			clearTimeout(includeTimer);
-			includeTimer = setTimeout(() => loadIncludes(ctx).catch((err) => console.warn('[language-blitz] Includes nicht lesbar:', err.message)), 300);
+			includeTimer = setTimeout(async () => {
+				try {
+					state.includes = await loadIncludes(ctx);
+					setIncludePrograms(state.includes.map((i) => i.program));
+				} catch (err) {
+					console.warn('[language-blitz] Includes nicht lesbar:', err.message);
+				}
+			}, 300);
 		};
 		for (const name of ['opened', 'saved', 'activated', 'closed', 'renamed']) ctx.subscriptions.add(ctx.documents.on(name, scheduleIncludes));
 		ctx.subscriptions.add(() => clearTimeout(includeTimer));
@@ -113,7 +165,10 @@ export default {
 
 		// Schreibweise korrigieren, sobald der Editor da ist
 		ctx.services.waitFor('editor').then((editorService) => {
-			const off = editorService.onDidMount((editor, monaco) => attachCasing(editor, monaco, () => caseMap));
+			const off = editorService.onDidMount((editor, monaco) => {
+				attachCasing(editor, monaco, () => caseMap);
+				goto.attach(editor, monaco);
+			});
 			ctx.subscriptions.add(off);
 		});
 	}

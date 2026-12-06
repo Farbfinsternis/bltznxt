@@ -159,6 +159,11 @@ export const de = {
 	'setting.program.commandLine': 'Kommandozeile, die das Programm bekommt.',
 	'setting.build.errorDialog': 'Meldungsfenster zeigen, wenn der Compiler einen Fehler meldet (wie die Original-IDE).',
 
+	// ---- language-blitz ------------------------------------------------------
+	'edit.gotoDefinition': 'Gehe zur Definition',
+	'edit.gotoDefinition.none': 'Keine Deklaration von {name} gefunden.',
+	'edit.gotoDefinition.nothing': 'Hier steht kein Name.',
+
 	// ---- debugger ------------------------------------------------------------
 	'menu.debug': 'Debuggen',
 	'debug.continue': 'Weiter',
@@ -168,7 +173,12 @@ export const de = {
 	'debug.stepOut': 'Schritt hinaus',
 	'debug.toggleBreakpoint': 'Haltepunkt setzen/entfernen',
 	'debug.clearBreakpoints': 'Alle Haltepunkte entfernen',
+	'debug.addWatch': 'Überwachen',
 	'debug.variables': 'Variablen',
+	'debug.watches': 'Überwachen',
+	'debug.watches.add': 'Variable, z. B. spieler\\x',
+	'debug.watches.edit': 'Doppelklick ändert den Ausdruck',
+	'debug.watches.remove': 'Entfernen',
 	'debug.calls': 'Aufrufliste',
 	'debug.log': 'Debug-Log',
 	'debug.running': 'Das Programm läuft.',

@@ -126,7 +126,7 @@ function addOnce(list, seen, entry) {
  * @typedef {{ name: string, suffix: string, type: string, def: string }} Param
  * @typedef {{ name: string, suffix: string, params: Param[], line: number, endLine: number,
  *             locals: VarEntry[] }} FunctionEntry
- * @typedef {{ name: string, line: number, fields: Array<{ name: string, suffix: string, type: string }> }} TypeEntry
+ * @typedef {{ name: string, line: number, fields: Array<{ name: string, suffix: string, type: string, line: number }> }} TypeEntry
  */
 
 /**
@@ -214,7 +214,7 @@ export function scanProgram(text) {
 			}
 			if (type && (m = /^Field\s+(.*)$/i.exec(stmt))) {
 				for (const v of splitTop(m[1]).map(parseVar).filter(Boolean)) {
-					addOnce(type.fields, typeSeen, { name: v.name, suffix: v.suffix, type: v.type });
+					addOnce(type.fields, typeSeen, { name: v.name, suffix: v.suffix, type: v.type, line: lineNo });
 				}
 				continue;
 			}

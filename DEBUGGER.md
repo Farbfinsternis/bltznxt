@@ -6,6 +6,23 @@ Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED
 in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
 (Nutzer 2026-12-06).
 
+## Stand DB6 (2026-12-06) — Überwachen, Mauszeiger, Gehe zur Definition
+
+- **Überwachen:** dritte Ansicht rechts, zwischen Variablen und Aufrufliste. Ein Ausdruck kommt über
+  das Feld darunter oder mit „Überwachen“ im Menü „Debug“ und im Rechtsklickmenü des Editors dazu
+  (markierter Text oder der Ausdruck am Cursor). Doppelklick auf den Namen ändert ihn. Die Liste
+  steht in `state.json` und gilt für alle Programme. Geht ein Ausdruck nicht, steht der Grund da.
+- **Mauszeiger:** Im Halt zeigt er den Wert des Ausdrucks bis zum Wort darunter, in
+  `a(i)\ziel\leben` über `ziel` also `a(i)\ziel`. Funktionen werden nie aufgerufen.
+- **Gehe zur Definition:** F12, Strg+Klick oder das Menü „Bearbeiten“. Für Funktionen, Types und ihre
+  Felder, Konstanten, Globale, Lokale, `Dim`-Felder und Labels; auf einer `Include`-Zeile öffnet es
+  die Datei. Gesucht wird in der eigenen Datei, in den Includes und in den anderen offenen Dateien.
+  Findet sich nichts, sagt es die Statusleiste. Das Suchen steht in
+  `ide/src/extensions/language-blitz/definition.js`, ohne Monaco.
+- **Tests:** Windows und Linux je 250 Unit-Tests und 285 Prüfungen der Oberfläche. Im vollen Lauf
+  scheiterte eine, weil sie den neuen Eintrag im Menü „Bearbeiten“ noch nicht kannte; danach lief nur
+  ihr Szenario noch einmal. Compiler und Laufzeit sind seit DB5 unverändert.
+
 ## Stand DB5 (2026-12-06) — Debugger in der IDE
 
 - **Main-Prozess:** `ide/electron/debug-session.js` lauscht und spricht DAP (ohne Electron prüfbar),

@@ -1,4 +1,4 @@
-// Die Ansichten des Debuggers: Variablen, Aufrufliste, Debug-Log.
+// Die Ansichten des Debuggers: Variablen, Überwachen, Aufrufliste, Debug-Log.
 
 import { h } from '../../shell/dom.js';
 
@@ -11,18 +11,19 @@ function panel(el, title, ...body) {
 	return () => { head.textContent = title(); };
 }
 
-export function mountVariables(el, ctx, controller) {
+/**
+ * Ein Baum von Werten (session.js): aufklappen, ändern. `draw` zeichnet die
+ * Ansicht neu, `fail` zeigt, warum ein Wert nicht ging.
+ */
+function createTree(ctx, controller, { draw, fail }) {
 	const t = ctx.i18n.t;
-	const note = h('div', { class: 'debug-note', hidden: true });
-	const list = h('div', { class: 'debug-list', role: 'tree' });
-	const renderTitle = panel(el, () => t('debug.variables'), note, list);
-	/** Der Knoten, dessen Wert gerade getippt wird: so lange nicht neu zeichnen. */
-	let editing = null;
+	/** Gerade wird getippt: so lange nicht neu zeichnen. */
+	let editing = false;
 
 	function row(node, depth) {
 		const isOpen = Boolean(node.ref) && controller.isOpen(node);
 		const name = node.scope ? t(`debug.scope.${node.scope}`) : node.name;
-		const value = h('span', { class: 'debug-value' + (controller.differs(node) ? ' changed' : ''), text: node.value });
+		const value = h('span', { class: 'debug-value' + (node.bad ? ' bad' : controller.differs(node) ? ' changed' : ''), text: node.value });
 		const el = h('div', {
 			class: 'debug-row' + (node.scope ? ' scope' : ''),
 			role: 'treeitem',
@@ -41,69 +42,129 @@ export function mountVariables(el, ctx, controller) {
 			value.classList.add('editable');
 			// Ein Klick auf den Wert klappt nicht auf, sonst träfe der Doppelklick eine neue Zeile
 			value.addEventListener('click', (ev) => ev.stopPropagation());
-			value.addEventListener('dblclick', () => edit(node, value));
+			value.addEventListener('dblclick', () => {
+				// Ein Objekt lässt sich nur auf Null setzen
+				if (!ctx.context.get('debug.failed')) edit(value, node.ref ? 'Null' : node.value, (text) => controller.setValue(node, text));
+			});
 		}
 		return el;
 	}
 
-	function edit(node, value) {
-		if (editing || ctx.context.get('debug.failed')) return;
-		editing = node;
+	/** Ein Feld an Stelle von `target`. @param {(text: string) => Promise<string | void>} apply  gibt zurück, warum es nicht ging */
+	function edit(target, text, apply) {
+		if (editing) return;
+		editing = true;
 		const input = h('input', { class: 'debug-input', type: 'text', spellcheck: 'false' });
-		// Ein Objekt lässt sich nur auf Null setzen
-		input.value = node.ref ? 'Null' : node.value;
-		value.replaceWith(input);
+		input.value = text;
+		target.replaceWith(input);
 		input.focus();
 		input.select();
 		let done = false;
 		const end = () => {
 			if (done) return;
 			done = true;
-			editing = null;
-			render();
+			editing = false;
+			draw();
 		};
 		input.addEventListener('click', (ev) => ev.stopPropagation());
 		input.addEventListener('blur', end);
 		input.addEventListener('keydown', async (ev) => {
 			if (ev.key === 'Escape') return end();
 			if (ev.key !== 'Enter') return;
-			const why = await controller.setValue(node, input.value);
+			const why = await apply(input.value);
 			if (!why) return end();
 			input.classList.add('bad');
 			input.title = why;
-			note.textContent = why;
-			note.hidden = false;
+			fail(why);
 		});
 	}
 
-	function render() {
-		if (editing) return;
-		renderTitle();
-		const shown = controller.shown;
-		note.hidden = !shown || !controller.sourceChanged;
-		note.textContent = note.hidden ? '' : t('debug.changed');
-		if (!shown) return list.replaceChildren(h('div', { class: 'outline-empty', text: t('debug.running') }));
-		const rows = [];
-		const add = (node, depth) => {
-			rows.push(row(node, depth));
-			if (node.ref && controller.isOpen(node)) for (const c of node.children || []) add(c, depth + 1);
-		};
-		for (const node of shown.roots) add(node, 0);
-		const top = list.scrollTop;
-		list.replaceChildren(...rows);
-		list.scrollTop = top;
+	/** Die Zeilen eines Knotens und dessen, was darunter offen ist. */
+	function rows(node, depth = 0) {
+		const below = node.ref && controller.isOpen(node) ? node.children || [] : [];
+		return [row(node, depth), ...below.flatMap((c) => rows(c, depth + 1))];
 	}
 
 	const offs = [
 		controller.onDidChange((what) => {
 			// Das Programm läuft weiter: die Eingabe gilt nicht mehr
-			if (what === 'halt' || what === 'session') editing = null;
-			if (what !== 'log' && what !== 'breakpoints') render();
+			if (what === 'halt' || what === 'session') editing = false;
+			if (what !== 'log' && what !== 'breakpoints') draw();
 		}),
-		ctx.i18n.onDidChange(render)
+		ctx.i18n.onDidChange(draw)
 	];
+	return { rows, edit, get editing() { return editing; }, dispose: () => offs.forEach((off) => off()) };
+}
+
+export function mountVariables(el, ctx, controller) {
+	const t = ctx.i18n.t;
+	const note = h('div', { class: 'debug-note', hidden: true });
+	const list = h('div', { class: 'debug-list', role: 'tree' });
+	const renderTitle = panel(el, () => t('debug.variables'), note, list);
+	const tree = createTree(ctx, controller, {
+		draw: render,
+		fail(why) {
+			note.textContent = why;
+			note.hidden = false;
+		}
+	});
+
+	function render() {
+		if (tree.editing) return;
+		renderTitle();
+		const shown = controller.shown;
+		note.hidden = !shown || !controller.sourceChanged;
+		note.textContent = note.hidden ? '' : t('debug.changed');
+		if (!shown) return list.replaceChildren(h('div', { class: 'outline-empty', text: t('debug.running') }));
+		const top = list.scrollTop;
+		list.replaceChildren(...shown.roots.flatMap((node) => tree.rows(node)));
+		list.scrollTop = top;
+	}
+
 	render();
-	return () => offs.forEach((off) => off());
+	return tree.dispose;
+}
+
+export function mountWatches(el, ctx, controller) {
+	const t = ctx.i18n.t;
+	const list = h('div', { class: 'debug-list', role: 'tree' });
+	const add = h('input', { class: 'outline-filter debug-add', type: 'text', spellcheck: 'false' });
+	const renderTitle = panel(el, () => t('debug.watches'), list, add);
+	el.classList.add('debug-watches');
+	const tree = createTree(ctx, controller, { draw: render, fail() {} });
+	add.addEventListener('keydown', async (ev) => {
+		if (ev.key !== 'Enter' || !add.value.trim()) return;
+		const text = add.value;
+		add.value = '';
+		await controller.setWatch(text);
+		list.scrollTop = list.scrollHeight;
+	});
+
+	function render() {
+		if (tree.editing) return;
+		renderTitle();
+		add.placeholder = t('debug.watches.add');
+		const top = list.scrollTop;
+		list.replaceChildren(...controller.watches.flatMap((node) => {
+			const [head, ...below] = tree.rows(node);
+			const name = head.querySelector('.debug-name');
+			name.title = t('debug.watches.edit');
+			name.addEventListener('click', (ev) => ev.stopPropagation());
+			name.addEventListener('dblclick', () => tree.edit(name, node.name, (text) => controller.setWatch(text, node.watch)));
+			head.append(h('button', {
+				class: 'debug-remove', type: 'button', text: '×', title: t('debug.watches.remove'), 'aria-label': t('debug.watches.remove'),
+				onclick: (ev) => {
+					ev.stopPropagation();
+					controller.setWatch('', node.watch);
+				}
+			}));
+			return [head, ...below];
+		}));
+		list.scrollTop = top;
+	}
+
+	render();
+	return tree.dispose;
 }
 
 export function mountCalls(el, ctx, controller) {

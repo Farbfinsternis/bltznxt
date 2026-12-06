@@ -1053,6 +1053,7 @@ select.settings-input {
 	border-bottom: 1px solid var(--border);
 }
 
+.sidebar > .view.debug-watches,
 .sidebar > .view.debug-calls {
 	flex: 1;
 }
@@ -1116,6 +1117,11 @@ select.settings-input {
 	color: var(--danger);
 }
 
+.debug-value.bad {
+	color: var(--fg-dim);
+	font-style: italic;
+}
+
 .debug-value.editable {
 	cursor: text;
 }
@@ -1132,6 +1138,32 @@ select.settings-input {
 
 .debug-input.bad {
 	border-color: var(--danger);
+}
+
+.debug-add {
+	flex: none;
+	width: auto;
+	margin: 4px 6px;
+}
+
+.debug-remove {
+	position: sticky;
+	right: 0;
+	margin-left: auto;
+	padding: 0 4px;
+	background: var(--bg-alt);
+	border: 0;
+	color: var(--fg-dim);
+	visibility: hidden;
+}
+
+.debug-row:hover .debug-remove {
+	visibility: visible;
+}
+
+.goto-link {
+	text-decoration: underline;
+	cursor: pointer;
 }
 
 .debug-point::before {

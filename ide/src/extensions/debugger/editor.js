@@ -4,7 +4,20 @@
 // Die Punkte sind Dekorationen des Modells und wandern beim Bearbeiten mit;
 // nach jeder Änderung liest die Liste der Haltepunkte die neuen Zeilen ab.
 
+import { LANGUAGE_ID } from '../language-blitz/blitz3d.js';
+import { chainAt } from '../language-blitz/definition.js';
 import { fileOf } from './breakpoints.js';
+
+const MAX_HOVER = 500;
+
+/** Der Ausdruck am Cursor, oder was markiert ist. */
+export function expressionAtCursor(editor) {
+	const model = editor.getModel();
+	const selection = editor.getSelection();
+	if (!model || !selection) return '';
+	if (!selection.isEmpty()) return selection.startLineNumber === selection.endLineNumber ? model.getValueInRange(selection) : '';
+	return chainAt(model.getLineContent(selection.startLineNumber), selection.startColumn)?.text ?? '';
+}
 
 export function attachEditor(editor, monaco, ctx, controller) {
 	const { documents } = ctx;
@@ -76,6 +89,22 @@ export function attachEditor(editor, monaco, ctx, controller) {
 		});
 	}
 
+	// ---- Wert unter dem Mauszeiger ---------------------------------------------------
+
+	const hovers = monaco.languages.registerHoverProvider(LANGUAGE_ID, {
+		async provideHover(model, position) {
+			if (model !== editor.getModel() || !controller.shown) return null;
+			const chain = chainAt(model.getLineContent(position.lineNumber), position.column);
+			const value = chain ? await controller.evaluate(chain.text) : null;
+			if (value === null) return null; // ein Befehl, eine Funktion, ein Schlüsselwort
+			const text = value.length > MAX_HOVER ? `${value.slice(0, MAX_HOVER)}...` : value;
+			return {
+				range: new monaco.Range(position.lineNumber, chain.start + 1, position.lineNumber, chain.end + 1),
+				contents: [{ value: `~~~~\n${chain.text} = ${text}\n~~~~` }]
+			};
+		}
+	});
+
 	// ---- Maus am Rand ------------------------------------------------------------------
 
 	const subs = [
@@ -105,6 +134,7 @@ export function attachEditor(editor, monaco, ctx, controller) {
 
 	return () => {
 		off();
+		hovers.dispose();
 		for (const sub of subs) sub.dispose();
 	};
 }

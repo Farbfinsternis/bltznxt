@@ -527,7 +527,7 @@ async function scenarioEditor() {
 	const editMenu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : ''))`);
 	check('Bearbeiten-Menü: Anordnung des Originals (Zwischenablage, Auswahl, Suchen, Leisten)',
-		editMenu.join('|') === 'Undo [Ctrl+Z]|Redo [Ctrl+Y]|-|Cut [Ctrl+X] (aus)|Copy [Ctrl+C] (aus)|Paste [Ctrl+V]|-|Select All [Ctrl+A]|-|Find... [Ctrl+F]|Find Next [F3]|Replace... [Ctrl+R]|Find Previous [Shift+F3]|-|Go to Function/Type/Label... [Ctrl+Shift+O]|-|Fold All|Unfold All|-|Show Toolbars [Shift+Escape]|Show Sidebar [Ctrl+B]|Show Jump List [Ctrl+Alt+B]',
+		editMenu.join('|') === 'Undo [Ctrl+Z]|Redo [Ctrl+Y]|-|Cut [Ctrl+X] (aus)|Copy [Ctrl+C] (aus)|Paste [Ctrl+V]|-|Select All [Ctrl+A]|-|Find... [Ctrl+F]|Find Next [F3]|Replace... [Ctrl+R]|Find Previous [Shift+F3]|-|Go to Function/Type/Label... [Ctrl+Shift+O]|Go to Definition [F12]|-|Fold All|Unfold All|-|Show Toolbars [Shift+Escape]|Show Sidebar [Ctrl+B]|Show Jump List [Ctrl+Alt+B]',
 		editMenu.join('|'));
 	await js(win, `document.body.click()`);
 
@@ -967,6 +967,23 @@ async function scenarioDebugger() {
 	await js(win, `document.querySelectorAll('.debug-call')[1].click()`);
 	check('Aufrufliste: Klick zeigt den Aufrufer', await haltedAt(10, 'debug-line caller') && (await rows()).some((l) => l.startsWith('g.Gegner')));
 
+	// --- Überwachen und Mauszeiger ------------------------------------------------------------------
+	await js(win, `(() => { const i = document.querySelector('.debug-add'); i.value = 'g'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+	await js(win, `${edApi}.editor.setPosition({ lineNumber: 11, column: 25 }); window.__ide.app.run('debug.addWatch'); 0`);
+	await waitFor(win, `document.querySelectorAll('.debug-watches .debug-row').length === 2`, 5000);
+	const watches = () => js(win, `[...document.querySelectorAll('.debug-watches .debug-row')].map((r) => r.querySelector('.debug-name').textContent + ' = ' + r.querySelector('.debug-value').textContent).join('|')`);
+	check('Überwachen: Eingabefeld und Befehl am Cursor', await watches() === 'g = {leben = 0, name$ = "Bob"}|punkte = 41', await watches());
+	await js(win, `document.querySelector('.debug-watches .debug-row').click()`);
+	await waitFor(win, `document.querySelectorAll('.debug-watches .debug-row').length === 4`, 5000);
+	check('Überwachen: ein Objekt lässt sich aufklappen', await js(win, `document.querySelectorAll('.debug-watches .debug-row').length === 4`));
+	await js(win, `document.querySelector('.debug-watches .debug-row').click()`);
+	await js(win, `${edApi}.editor.setPosition({ lineNumber: 8, column: 4 }); ${edApi}.editor.focus(); ${edApi}.editor.trigger('t', 'editor.action.showHover', null); 0`);
+	check('Mauszeiger: zeigt den Wert des Ausdrucks',
+		await waitFor(win, `[...document.querySelectorAll('.monaco-hover')].some((e) => e.textContent.replace(/\\u00a0/g, ' ').includes('g\\\\name = "Bob"'))`, 5000),
+		await js(win, `[...document.querySelectorAll('.monaco-hover')].map((e) => e.textContent).join('|')`));
+	await shot('debugger-hover');
+	await js(win, `${edApi}.editor.setPosition({ lineNumber: 1, column: 1 }); 0`);
+
 	// --- Werte ändern ---------------------------------------------------------------------------------
 	const edit = async (value) => {
 		await js(win, `document.querySelector('.debug-row[data-path="Global/punkte"] .debug-value').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
@@ -978,6 +995,10 @@ async function scenarioDebugger() {
 	await js(win, `document.querySelector('.debug-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 	await edit('1000');
 	check('Ändern: Doppelklick, Zahl, Enter', (await rows()).includes('punkte = 1000'), (await rows()).join(' | '));
+	check('Überwachen: folgt der Änderung', /punkte = 1000$/.test(await watches()), await watches());
+	await js(win, `document.querySelector('.debug-watches .debug-remove').click()`);
+	await sleep(200);
+	check('Überwachen: entfernen', await watches() === 'punkte = 1000', await watches());
 	await shot('debugger-halt');
 	await key(win, { key: 'F11', shiftKey: true });
 	check('Umschalt+F11: zurück beim Aufrufer', await haltedAt(11) || await haltedAt(10), await lineOf('debug-line'));
@@ -1035,6 +1056,7 @@ async function scenarioDebugger() {
 	check('Haltepunkte: in state.json gemerkt, nicht in der .bb',
 		JSON.stringify(state.state['debug.breakpoints']?.map((b) => [path.basename(b.file), b.lines])) === '[["spiel.bb",[10]]]' && !/10/.test(fs.readFileSync(game, 'latin1')),
 		JSON.stringify(state.state['debug.breakpoints']));
+	check('Überwachen: in state.json gemerkt', JSON.stringify(state.state['debug.watches']) === '["punkte"]');
 	check('Debugger: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
@@ -1659,6 +1681,55 @@ async function scenarioJumpList() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// DB6: Gehe zur Definition, auch in Dateien, die nicht offen sind
+async function scenarioDefinition() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const file = path.join(dir, 'haupt.bb');
+	fs.mkdirSync(path.join(dir, 'teile'));
+	fs.writeFileSync(file, ['Include "teile/gegner.bb"', 'Global held.Gegner', 'held = Neu(3)', 'Print held\\leben', 'Print Unbekannt(1)'].join('\r\n'));
+	fs.writeFileSync(path.join(dir, 'teile', 'gegner.bb'), ['; Gegner', 'Include "teile/mehr.bb"', 'Type Gegner', '  Field name$, leben', 'End Type', 'Function Neu.Gegner(n)', 'End Function'].join('\r\n'));
+	fs.writeFileSync(path.join(dir, 'teile', 'mehr.bb'), 'Const VIEL = 3\r\n');
+	hostService.setLaunchArgs(['electron', 'app', file], false, dir);
+	const { win, errors, started } = await openWindow(dir);
+	check('Definition: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'haupt.bb' && ${edApi} && ${edApi}.editor.getModel()`, 8000);
+	await sleep(900); // Includes werden kurz verzögert gelesen
+	const here = () => js(win, `(() => { const p = ${edApi}.editor.getPosition(); return window.__ide.app.documents.active.title + ':' + p.lineNumber + ':' + p.column; })()`);
+	const back = () => js(win, `window.__ide.app.documents.activate(window.__ide.app.documents.find(${JSON.stringify(file)}).id); 0`);
+	const f12 = async (line, column) => {
+		await js(win, `${edApi}.editor.setPosition({ lineNumber: ${line}, column: ${column} }); 0`);
+		await key(win, { key: 'F12' });
+		await sleep(400);
+		return here();
+	};
+	let got = await f12(3, 9);
+	check('F12: Funktion in einer Include-Datei, die nicht offen war', got === 'gegner.bb:6:10', got);
+	got = await f12(2, 15);
+	check('F12: Include in einer Teildatei, relativ zur Hauptdatei', got.startsWith('mehr.bb:'), got);
+	await back();
+	got = await f12(4, 14);
+	check('F12: Feld eines Type', got === 'gegner.bb:4:16', got);
+	await back();
+	got = await f12(5, 10);
+	check('F12: nichts gefunden, die Statuszeile sagt es', got === 'haupt.bb:5:10' && /Unbekannt/.test(await js(win, `document.querySelector('[data-status="language.note"]')?.textContent ?? ''`)), got);
+
+	// Strg+Klick mit echter Maus
+	const spot = await js(win, `(() => { const ed = ${edApi}.editor; const b = ed.getDomNode().getBoundingClientRect(); const p = ed.getScrolledVisiblePosition({ lineNumber: 4, column: 8 }); return { x: Math.round(b.left + p.left + 3), y: Math.round(b.top + p.top + 8) }; })()`);
+	await waitFor(win, `Boolean(document.elementFromPoint(${spot.x}, ${spot.y})?.closest('.view-line'))`, 5000);
+	win.webContents.sendInputEvent({ type: 'mouseMove', ...spot, modifiers: ['control'] });
+	await waitFor(win, `document.querySelector('.goto-link') !== null`, 3000);
+	check('Strg: der Name ist unterstrichen', await js(win, `document.querySelector('.goto-link')?.textContent`) === 'held');
+	win.webContents.sendInputEvent({ type: 'mouseDown', ...spot, button: 'left', clickCount: 1, modifiers: ['control'] });
+	win.webContents.sendInputEvent({ type: 'mouseUp', ...spot, button: 'left', clickCount: 1, modifiers: ['control'] });
+	await sleep(400);
+	check('Strg+Klick: springt zur Deklaration', await here() === 'haupt.bb:2:8', await here());
+	check('Definition: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 // P17: Rechtsklickmenü der Dateiliste — echte Maus (sendInputEvent), echte Dateien.
 // Papierkorb und Dateimanager sind ersetzt: sonst landeten Testdateien im
 // Papierkorb des Rechners und gingen Explorer-Fenster auf.
@@ -1864,6 +1935,7 @@ app.whenReady().then(async () => {
 		SettingsClose: scenarioSettingsClose,
 		IntelliSense: scenarioIntelliSense,
 		JumpList: scenarioJumpList,
+		Definition: scenarioDefinition,
 		FileContextMenu: scenarioFileContextMenu,
 		CorruptSettings: scenarioCorruptSettings
 	};

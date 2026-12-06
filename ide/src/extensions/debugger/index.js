@@ -6,8 +6,8 @@
 // das Protokoll in DEBUGGER.md.
 
 import { createController } from './session.js';
-import { attachEditor } from './editor.js';
-import { mountVariables, mountCalls, mountLog } from './views.js';
+import { attachEditor, expressionAtCursor } from './editor.js';
+import { mountVariables, mountWatches, mountCalls, mountLog } from './views.js';
 import { icons } from './icons.js';
 import messages from './messages.js';
 
@@ -37,7 +37,14 @@ export default {
 				{ id: 'debug.stepInto', title: 'debug.stepInto', icon: icons.stepInto, enabledWhen: canStep, run: () => controller.resume('stepIn') },
 				{ id: 'debug.stepOut', title: 'debug.stepOut', icon: icons.stepOut, enabledWhen: canStep, run: () => controller.resume('stepOut') },
 				{ id: 'debug.toggleBreakpoint', title: 'debug.toggleBreakpoint', enabledWhen: 'document.active', run: () => controller.toggleBreakpoint() },
-				{ id: 'debug.clearBreakpoints', title: 'debug.clearBreakpoints', enabledWhen: 'debug.hasBreakpoints', run: () => controller.clearBreakpoints() }
+				{ id: 'debug.clearBreakpoints', title: 'debug.clearBreakpoints', enabledWhen: 'debug.hasBreakpoints', run: () => controller.clearBreakpoints() },
+				{
+					id: 'debug.addWatch', title: 'debug.addWatch', enabledWhen: 'debug.shown && document.active',
+					run: () => {
+						const mounted = ctx.services.get('editor').monaco;
+						return mounted ? controller.setWatch(expressionAtCursor(mounted.editor)) : undefined;
+					}
+				}
 			],
 
 			menubar: [{ id: 'debug', title: 'menu.debug', order: 40 }],
@@ -50,7 +57,10 @@ export default {
 				{ menu: 'debug', command: 'debug.stepInto', group: '2_step', order: 2 },
 				{ menu: 'debug', command: 'debug.stepOut', group: '2_step', order: 3 },
 				{ menu: 'debug', command: 'debug.toggleBreakpoint', group: '3_points', order: 1 },
-				{ menu: 'debug', command: 'debug.clearBreakpoints', group: '3_points', order: 2 }
+				{ menu: 'debug', command: 'debug.clearBreakpoints', group: '3_points', order: 2 },
+				{ menu: 'debug', command: 'debug.addWatch', group: '4_watch' },
+				// Das Bearbeiten-Menü ist auch das Rechtsklickmenü des Editors
+				{ menu: 'edit', command: 'debug.addWatch', group: '6_debug', when: 'debug.shown' }
 			],
 
 			keybindings: [
@@ -72,7 +82,8 @@ export default {
 			// Ab dem ersten Halt: wer nie anhält, sieht keinen Unterschied
 			views: [
 				{ id: 'debug.variables', location: 'sidebar-right', order: 1, when: 'debug.shown', always: true, mount: (el) => mountVariables(el, ctx, controller) },
-				{ id: 'debug.calls', location: 'sidebar-right', order: 2, when: 'debug.shown', always: true, mount: (el) => mountCalls(el, ctx, controller) },
+				{ id: 'debug.watches', location: 'sidebar-right', order: 2, when: 'debug.shown', always: true, mount: (el) => mountWatches(el, ctx, controller) },
+				{ id: 'debug.calls', location: 'sidebar-right', order: 3, when: 'debug.shown', always: true, mount: (el) => mountCalls(el, ctx, controller) },
 				{ id: 'debug.log', location: 'panel', title: 'debug.log', order: 30, when: 'debug.hasLog', mount: (el) => mountLog(el, ctx, controller) }
 			]
 		};

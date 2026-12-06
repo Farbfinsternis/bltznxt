@@ -98,6 +98,10 @@ function fakePlatform() {
 					return { body: { breakpoints: a.breakpoints.map((b) => (/a\.bb$|untitled/.test(a.source.path) ? { verified: true, line: b.line === 2 ? 3 : b.line } : { verified: false })) } };
 				case 'stackTrace': return { body: { stackFrames: p.frames, totalFrames: p.frames.length } };
 				case 'scopes': return { body: { scopes: ['Local', 'Global', 'Constants', 'Types'].map((name, i) => ({ name, variablesReference: i + 1 })) } };
+				case 'evaluate': {
+					const known = { n: { result: p.vars[1][0].value }, held: { result: '{leben = 5}', variablesReference: 5 } }[a.expression];
+					return known ? { body: { variablesReference: 0, ...known } } : { error: `No variable here: ${a.expression}` };
+				}
 				case 'variables': {
 					if (a.variablesReference === 6) return { body: { variables: Array.from({ length: a.count }, (_, i) => V(`(${a.start + i})`, '0')) } };
 					return { body: { variables: p.vars[a.variablesReference] } };
@@ -244,6 +248,38 @@ test('debugger: Werte ändern, abgelehnt und übernommen; Aufrufer ansehen', asy
 	await w.controller.selectFrame(1);
 	assert.deepEqual(w.platform.asked('scopes').at(-1).args, { frameId: 1 });
 	assert.deepEqual(w.controller.placeIn(doc), { line: 1, column: 1, top: false, message: '' });
+});
+
+test('debugger: Überwachen — auswerten, aufklappen, ändern, entfernen, merken', async () => {
+	const w = await world();
+	const doc = open(w);
+	const list = () => w.controller.watches.map((n) => [n.name, n.value]);
+	await w.controller.setWatch(' n ');
+	await w.controller.setWatch('fehlt');
+	await w.controller.setWatch('n'); // steht schon da
+	assert.deepEqual(list(), [['n', ''], ['fehlt', '']], 'ohne Programm nur die Namen');
+	assert.equal(w.controller.differs(w.controller.watches[0]), false);
+	await w.run('t', doc);
+	await w.stop('t', { reason: 'breakpoint' });
+	assert.deepEqual(list(), [['n', '3'], ['fehlt', 'No variable here: fehlt']]);
+	await w.controller.setWatch('held', 1); // statt "fehlt"
+	await w.controller.toggleNode(w.controller.watches[1]);
+	assert.deepEqual(w.controller.watches[1].children.map((c) => [c.name, c.editable, c.owner]), [['leben', true, 5]]);
+
+	await w.controller.resume('next');
+	w.platform.vars[1][0] = V('n', '4');
+	await w.stop('t', { reason: 'step' });
+	assert.deepEqual(w.controller.watches.map(w.controller.differs), [true, false]);
+	assert.equal(w.controller.watches[1].children.length, 1, 'bleibt aufgeklappt');
+	await w.controller.selectFrame(1);
+	assert.equal(w.platform.asked('evaluate').at(-1).args.frameId, 1);
+
+	assert.equal(await w.controller.evaluate('n'), '4');
+	assert.equal(await w.controller.evaluate('Print'), null);
+	await w.controller.setWatch('', 0);
+	assert.deepEqual(w.app.state.get('debug.watches'), ['held']);
+	await w.controller.resume('continue');
+	assert.equal(await w.controller.evaluate('n'), null, 'nur im Halt');
 });
 
 test('debugger: Laufzeitfehler steht an seiner Zeile', async () => {
