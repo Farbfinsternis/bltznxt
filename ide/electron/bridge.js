@@ -25,6 +25,7 @@ const services = {
 	host: require('./services/host'),
 	window: require('./services/window'),
 	build: require('./services/build'),
+	debug: require('./services/debug'),
 	shell: require('./services/shell'),
 	themes: require('./services/themes'),
 	packages: require('./services/packages')

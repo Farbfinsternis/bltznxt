@@ -14,6 +14,7 @@ const { BrowserWindow } = require('electron');
 const { EVENT } = require('../channels');
 const { runBuild } = require('./build-runner');
 const { splitCommandLine } = require('../build-protocol');
+const debug = require('./debug');
 
 /** @type {Map<string, { handle: { kill(): void }, sender: import('electron').WebContents }>} */
 const runs = new Map();
@@ -24,13 +25,17 @@ function emit(sender, token, event) {
 }
 
 /**
- * @param {{ token: string, file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, output?: string, commandLine?: string, compilerPath?: string }} opts
+ * @param {{ token: string, file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, debugger?: boolean, output?: string, commandLine?: string, compilerPath?: string }} opts
  * @returns {Promise<{ started: boolean, pid?: number }>}
  */
 async function start(opts) {
 	const sender = this && this.sender;
 	if (!opts || typeof opts.token !== 'string' || !opts.token) throw new Error('build: token fehlt');
 	if (runs.has(opts.token)) throw new Error(`build: token "${opts.token}" läuft schon`);
+
+	// Mit Debugger: erst lauschen, dann bauen. Klappt es nicht, läuft das
+	// Programm eben ohne.
+	const debugEnv = opts.debugger && opts.debug && opts.mode === 'run' ? await debug.open(opts.token, sender).catch(() => undefined) : undefined;
 
 	const handle = runBuild(
 		{
@@ -40,10 +45,14 @@ async function start(opts) {
 			output: opts.output,
 			switches: Array.isArray(opts.switches) ? opts.switches.map(String) : [],
 			args: splitCommandLine(opts.commandLine),
-			compilerPath: opts.compilerPath
+			compilerPath: opts.compilerPath,
+			debugEnv
 		},
 		(event) => {
-			if (event.type === 'exit' || event.type === 'failed') runs.delete(opts.token);
+			if (event.type === 'exit' || event.type === 'failed') {
+				runs.delete(opts.token);
+				debug.close(opts.token);
+			}
 			emit(sender, opts.token, event);
 		}
 	);

@@ -117,7 +117,7 @@ async function scenarioNormal() {
 	// --- Menüleiste --------------------------------------------------------
 	const titles = await js(win, `[...document.querySelectorAll('.menu-title')].map((b) => b.textContent)`);
 	check('Menüleiste: Menüs mit Einträgen sichtbar, leere nicht',
-		JSON.stringify(titles) === JSON.stringify(['File', 'Edit', 'Program', 'Help']), titles.join(','));
+		JSON.stringify(titles) === JSON.stringify(['File', 'Edit', 'Program', 'Debug', 'Help']), titles.join(','));
 
 	// Datei-Menü: Reihenfolge und Kürzel des Originals
 	await js(win, `document.querySelector('.menu-title[data-menu="file"]').click()`);
@@ -870,6 +870,177 @@ async function scenarioBuild() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// DB5 (DEBUGGER.md): ein echtes Programm anhalten, hineinschauen, ändern, weiterlaufen lassen
+async function scenarioDebugger() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const game = path.join(dir, 'spiel.bb');
+	const loop = path.join(dir, 'schleife.bb');
+	fs.writeFileSync(game, [
+		'Global punkte = 40', 'Type Gegner', '  Field leben, name$', 'End Type', '', 'Dim welt(250)',
+		'g.Gegner = New Gegner', 'g\\name = "Bob"', '', 'Zaehle(2)',
+		'DebugLog "punkte " + punkte', 'Print punkte', 'h.Gegner = Null', 'Print h\\leben',
+		'Function Zaehle(n)', '  For i = 1 To n', '    punkte = punkte + i', '  Next', 'End Function', ''
+	].join('\r\n'));
+	fs.writeFileSync(loop, 'Repeat\r\n  i = i + 1\r\n  Delay 5\r\nForever\r\n');
+	hostService.setLaunchArgs(['electron', 'app', game], false, dir);
+	const { win, errors, started } = await openWindow(dir, { offscreen: Boolean(process.env.UI_SHOT) });
+	check('Debugger: IDE gestartet', started);
+	if (!started) return win.destroy();
+	await waitFor(win, `window.__ide.app.documents.active !== null && window.__ide.app.services.get('toolchain').info?.available === true`, 10000);
+	if (!(await js(win, `Boolean(window.__ide.app.services.get('toolchain').info?.available)`))) {
+		console.log('SKIP  Debugger: kein Compiler gefunden');
+		win.destroy();
+		return;
+	}
+	const shot = async (name) => {
+		if (process.env.UI_SHOT) fs.writeFileSync(path.join(process.env.UI_SHOT, `${name}.png`), (await win.webContents.capturePage()).toPNG());
+	};
+	const ctxKey = (k) => js(win, `window.__ide.app.context.get('${k}')`);
+	const lineOf = (cls) => js(win, `(() => { const m = ${edApi}.editor.getModel(); return m.getAllDecorations().filter((d) => (d.options.className || '') === '${cls}').map((d) => d.range.startLineNumber).join(); })()`);
+	const points = () => js(win, `${edApi}.editor.getModel().getAllDecorations().filter((d) => /debug-point/.test(d.options.glyphMarginClassName || '') && !/hint/.test(d.options.glyphMarginClassName)).map((d) => d.range.startLineNumber).join()`);
+	const rows = () => js(win, `[...document.querySelectorAll('.debug-row')].map((r) => r.querySelector('.debug-name').textContent + (r.querySelector('.debug-value') ? ' = ' + r.querySelector('.debug-value').textContent : ''))`);
+	const calls = () => js(win, `[...document.querySelectorAll('.debug-call')].map((r) => r.textContent).join('|')`);
+	const haltedAt = (line, cls = 'debug-line') =>
+		waitFor(win, `window.__ide.app.context.get('debug.halted') && ${edApi}.editor.getModel().getAllDecorations().some((d) => d.options.className === '${cls}' && d.range.startLineNumber === ${line})`, 60000);
+	const twisty = (dataPath) => js(win, `document.querySelector('.debug-row[data-path=' + JSON.stringify(${JSON.stringify(dataPath)}) + ']').click()`);
+
+	// --- Haltepunkte: Rand und F9 ------------------------------------------------------------
+	await js(win, `${edApi}.editor.focus(); ${edApi}.editor.setPosition({ lineNumber: 9, column: 1 }); 0`);
+	await key(win, { key: 'F9' });
+	check('Haltepunkt: F9 setzt ihn auf die Zeile des Cursors', await points() === '9', await points());
+	const margin = await js(win, `(() => {
+		const ed = ${edApi}.editor; const box = ed.getDomNode().getBoundingClientRect(); const info = ed.getLayoutInfo();
+		return { x: Math.round(box.left + info.glyphMarginLeft + info.glyphMarginWidth / 2), y: Math.round(box.top + ed.getTopForLineNumber(13) - ed.getScrollTop() + 8) };
+	})()`);
+	// Ein verstecktes Fenster zeichnet verzögert: erst klicken, wenn der Rand da ist
+	check('Haltepunkt: der Editor hat einen Rand dafür',
+		await waitFor(win, `Boolean(document.elementFromPoint(${margin.x}, ${margin.y})?.closest('.margin'))`, 5000),
+		await js(win, `document.elementFromPoint(${margin.x}, ${margin.y})?.className`));
+	const click = async () => {
+		win.webContents.sendInputEvent({ type: 'mouseMove', x: margin.x, y: margin.y });
+		win.webContents.sendInputEvent({ type: 'mouseDown', x: margin.x, y: margin.y, button: 'left', clickCount: 1 });
+		win.webContents.sendInputEvent({ type: 'mouseUp', x: margin.x, y: margin.y, button: 'left', clickCount: 1 });
+		await sleep(200);
+	};
+	await click();
+	check('Haltepunkt: Klick an den Rand setzt ihn', await points() === '9,13', await points());
+	await js(win, `${edApi}.editor.executeEdits('t', [{ range: { startLineNumber: 10, startColumn: 1, endLineNumber: 10, endColumn: 1 }, text: '; neu\\n' }]); 0`);
+	check('Haltepunkt: wandert beim Bearbeiten mit', await points() === '9,14', await points());
+	await js(win, `${edApi}.editor.trigger('t', 'undo', null); 0`);
+	check('Haltepunkt: und beim Rückgängigmachen zurück', await points() === '9,13', await points());
+	await click();
+	check('Haltepunkt: zweiter Klick entfernt ihn', await points() === '9', await points());
+
+	// --- Starten, anhalten ---------------------------------------------------------------------
+	check('Vor dem Start: keine Knöpfe, keine Ansichten des Debuggers',
+		await js(win, `!document.querySelector('.toolbar-button[data-command^="debug."]') && [...document.querySelectorAll('.debug-view')].every((v) => v.hidden)`));
+	await js(win, `window.__ide.app.settings.set('workbench.showRightSidebar', false)`);
+	await key(win, { key: 'F5' });
+	check('Halt: auf der nächsten Anweisung nach der leeren Zeile', await haltedAt(10), await lineOf('debug-line'));
+	check('Haltepunkt: ist auf diese Zeile gerückt', await points() === '10', await points());
+	await sleep(100);
+	check('Halt: Knöpfe in der Symbolleiste, Ansichten rechts, auch bei ausgeblendeter Leiste',
+		await js(win, `[...document.querySelectorAll('.toolbar-button')].slice(-6).map((b) => b.dataset.command + (b.disabled ? '-' : '')).join()`) ===
+			'debug.continue,debug.pause-,debug.stepOver,debug.stepInto,debug.stepOut,program.stop' &&
+		await js(win, `!document.querySelector('.sidebar-right').hidden && document.querySelector('.view[data-view="outline"]').hidden && !document.querySelector('.view[data-view="debug.variables"]').hidden`));
+	let list = await rows();
+	check('Variablen: Lokal aufgeklappt, Global zu',
+		list[0] === 'Local' && list.includes('g.Gegner = {leben = 0, name$ = "Bob"}') && list.includes('Global') && !list.some((l) => l.startsWith('punkte')), list.join(' | '));
+	await twisty('Global');
+	await waitFor(win, `document.querySelector('.debug-row[data-path="Global/welt"]') !== null`, 5000);
+	await twisty('Global/welt');
+	await waitFor(win, `[...document.querySelectorAll('.debug-name')].some((e) => e.textContent === '200 … 250')`, 5000);
+	list = await rows();
+	check('Variablen: großes Feld in Blöcken', list.includes('punkte = 40') && list.includes('welt = (250)') && list.includes('0 … 99') && list.includes('200 … 250'), list.join(' | '));
+	await twisty('Global/welt');
+
+	// --- Schritte ---------------------------------------------------------------------------------
+	await key(win, { key: 'F11' });
+	check('F11: hinein in die Funktion', await haltedAt(16), await lineOf('debug-line'));
+	check('Aufrufliste: Funktion und Hauptprogramm', await calls() === 'Zaehlespiel.bb:16|main programspiel.bb:10', await calls());
+	await key(win, { key: 'F10' });
+	check('F10: eine Anweisung weiter', await haltedAt(17));
+	await key(win, { key: 'F10' });
+	await waitFor(win, `[...document.querySelectorAll('.debug-row')].some((r) => r.textContent.includes('punkte=41'))`, 5000);
+	check('Variablen: geänderter Wert ist hervorgehoben',
+		await js(win, `document.querySelector('.debug-row[data-path="Global/punkte"] .debug-value').classList.contains('changed') && document.querySelectorAll('.debug-value.changed').length <= 2`));
+	await js(win, `document.querySelectorAll('.debug-call')[1].click()`);
+	check('Aufrufliste: Klick zeigt den Aufrufer', await haltedAt(10, 'debug-line caller') && (await rows()).some((l) => l.startsWith('g.Gegner')));
+
+	// --- Werte ändern ---------------------------------------------------------------------------------
+	const edit = async (value) => {
+		await js(win, `document.querySelector('.debug-row[data-path="Global/punkte"] .debug-value').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+		await js(win, `(() => { const i = document.querySelector('.debug-input'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+		await sleep(300);
+	};
+	await edit('viel');
+	check('Ändern: Unsinn wird mit Grund abgelehnt', await js(win, `document.querySelector('.debug-input.bad') !== null && /whole number/.test(document.querySelector('.debug-note').textContent)`));
+	await js(win, `document.querySelector('.debug-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+	await edit('1000');
+	check('Ändern: Doppelklick, Zahl, Enter', (await rows()).includes('punkte = 1000'), (await rows()).join(' | '));
+	await shot('debugger-halt');
+	await key(win, { key: 'F11', shiftKey: true });
+	check('Umschalt+F11: zurück beim Aufrufer', await haltedAt(11) || await haltedAt(10), await lineOf('debug-line'));
+
+	// --- Weiter bis zum Laufzeitfehler -------------------------------------------------------------------
+	await key(win, { key: 'F5' });
+	check('F5 im Halt: weiter, bis zum Laufzeitfehler', await haltedAt(14, 'debug-line failed'), await lineOf('debug-line failed'));
+	await sleep(200);
+	check('Laufzeitfehler: Meldung über der Zeile, kein Dialog',
+		/Object does not exist/.test(await js(win, `document.querySelector('.debug-error')?.textContent ?? ''`)) && !(await dialogOpen(win)),
+		await js(win, `document.querySelector('.debug-error')?.textContent ?? ''`));
+	check('Laufzeitfehler: nur noch ansehen, keine Schritte',
+		await ctxKey('debug.failed') && await js(win, `!window.__ide.app.commands.isEnabled('debug.stepOver') && window.__ide.app.commands.isEnabled('debug.continue')`));
+	const logged = await js(win, `[...document.querySelectorAll('.debug-log .output-line')].map((e) => e.textContent).join('|')`);
+	check('Debug-Log: eigener Reiter mit der Zeile des Programms',
+		/^punkte 10\d\d$/.test(logged) && await js(win, `[...document.querySelectorAll('.panel-tab')].some((b) => b.textContent === 'Debug log')`), logged);
+	check('Ausgabe: was das Programm bis zum Halt geschrieben hat, ist schon da',
+		await js(win, `[...document.querySelectorAll('.view[data-view="output"] .output-line')].at(-1).textContent`) === '1002');
+	await shot('debugger-error');
+	await key(win, { key: 'F5' });
+	check('Danach endet das Programm, der Debugger räumt auf',
+		await waitFor(win, `!window.__ide.app.context.get('debug.active') && !window.__ide.app.context.get('program.running')`, 15000));
+	await sleep(200);
+	check('Nach dem Ende: Leiste wieder wie vorher, keine Zeile markiert, Log bleibt',
+		await js(win, `document.querySelector('.sidebar-right').hidden && !document.querySelector('.toolbar-button[data-command^="debug."]') && document.querySelectorAll('.debug-log .output-line').length === 1 && !document.querySelector('.debug-error')`) &&
+		await lineOf('debug-line failed') === '');
+	const out = await js(win, `[...document.querySelectorAll('.view[data-view="output"] .output-line')].map((e) => e.textContent).join(' | ')`);
+	check('Ausgabe: der geänderte Wert und der Fehler mit Datei und Zeile', /\| 10\d\d \|/.test(out) && /Object does not exist.*spiel\.bb.*14/.test(out), out);
+	await js(win, `window.__ide.app.settings.set('workbench.showRightSidebar', true)`);
+
+	// --- Anhalten, Quelltext ändern, beenden ---------------------------------------------------------------
+	dialogStub.openAnswers.push([loop]);
+	await key(win, { key: 'o', ctrlKey: true });
+	await waitFor(win, `window.__ide.app.documents.active?.title === 'schleife.bb'`, 5000);
+	await key(win, { key: 'F5' });
+	check('Endlosschleife: läuft', await waitFor(win, `window.__ide.app.context.get('debug.active') && window.__ide.app.context.get('program.running')`, 60000));
+	await sleep(300);
+	await js(win, `document.querySelector('.toolbar-button[data-command="debug.pause"]').click()`);
+	check('Anhalten: hält mitten in der Schleife', await waitFor(win, `window.__ide.app.context.get('debug.halted')`, 5000) && Number(await js(win, `${edApi}.editor.getPosition().lineNumber`)) <= 4);
+	await sleep(200);
+	check('Anhalten: Statuszeile sagt es, die Sprungliste steht darunter',
+		await js(win, `document.querySelector('[data-status="debug.status"]')?.textContent === 'Paused' && !document.querySelector('.view[data-view="outline"]').hidden`));
+	const before = Number(await lineOf('debug-line'));
+	await js(win, `${edApi}.editor.executeEdits('t', [{ range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, text: '; neu\\n' }]); 0`);
+	await sleep(100);
+	check('Quelltext geändert: Hinweis, die Markierung wandert mit',
+		await js(win, `!document.querySelector('.debug-note').hidden && /has changed/.test(document.querySelector('.debug-note').textContent)`) && Number(await lineOf('debug-line')) === before + 1);
+	await key(win, { key: 'F5', shiftKey: true });
+	check('Umschalt+F5: beendet auch ein angehaltenes Programm',
+		await waitFor(win, `!window.__ide.app.context.get('debug.active') && !window.__ide.app.context.get('program.running')`, 15000));
+
+	// --- Gemerkt, und nie in der Quelle ------------------------------------------------------------------------
+	await sleep(500);
+	const state = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+	check('Haltepunkte: in state.json gemerkt, nicht in der .bb',
+		JSON.stringify(state.state['debug.breakpoints']?.map((b) => [path.basename(b.file), b.lines])) === '[["spiel.bb",[10]]]' && !/10/.test(fs.readFileSync(game, 'latin1')),
+		JSON.stringify(state.state['debug.breakpoints']));
+	check('Debugger: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioSidebar() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	const game = path.join(dir, 'spiel');
@@ -1041,7 +1212,7 @@ async function scenarioProject() {
 		await waitFor(win, `window.__ide.app.context.get('program.running') === false && window.__ide.app.context.get('build.compiling') === false`, 20000);
 
 		// Programm erstellen: Vorschlag aus dem Projekt, Icon und Version in der EXE
-		const exe = path.join(projDir, 'Mein Spiel.exe');
+		const exe = path.join(projDir, process.platform === 'win32' ? 'Mein Spiel.exe' : 'Mein Spiel');
 		let suggested = null;
 		dialogService.setImpl({
 			open: async () => dialogStub.openAnswers.shift() ?? null,
@@ -1115,7 +1286,7 @@ async function scenarioLanguage() {
 	const menus = () => js(win, `[...document.querySelectorAll('.menu-title')].map((b) => b.textContent).join(',')`);
 	check('Sprache: Vorgabe "auto" bei englischem System = Englisch',
 		await js(win, `window.__ide.app.settings.get('workbench.language') === 'auto' && window.__ide.app.i18n.language === 'en'`) &&
-		await menus() === 'File,Edit,Program,Help');
+		await menus() === 'File,Edit,Program,Debug,Help');
 
 	await js(win, `window.__ide.app.run('workbench.openSettings'); 0`);
 	await waitFor(win, `document.querySelector('select[data-setting="workbench.language"]') !== null`, 5000);
@@ -1124,7 +1295,7 @@ async function scenarioLanguage() {
 		options === 'auto=System language|en=English|de=Deutsch', options);
 	await js(win, `(() => { const s = document.querySelector('select[data-setting="workbench.language"]'); s.value = 'de'; s.dispatchEvent(new Event('change')); return 0; })()`);
 	await sleep(300);
-	check('Sprache: Deutsch wirkt sofort auf die Menüleiste', await menus() === 'Datei,Bearbeiten,Programm,Hilfe', await menus());
+	check('Sprache: Deutsch wirkt sofort auf die Menüleiste', await menus() === 'Datei,Bearbeiten,Programm,Debuggen,Hilfe', await menus());
 	check('Sprache: Reiter und Einstellungsseite neu aufgebaut',
 		await js(win, `document.querySelector('.tab.active .tab-title').textContent`) === 'Einstellungen' &&
 		await js(win, `document.querySelector('select[data-setting="workbench.language"]').value`) === 'de' &&
@@ -1159,10 +1330,10 @@ async function scenarioLanguage() {
 	if (!started) return win.destroy();
 	await waitFor(win, `window.__ide.app.host.list().every((e) => e.state !== "pending")`);
 	await sleep(200);
-	check('Sprache: nach Neustart Deutsch', await menus() === 'Datei,Bearbeiten,Programm,Hilfe', await menus());
+	check('Sprache: nach Neustart Deutsch', await menus() === 'Datei,Bearbeiten,Programm,Debuggen,Hilfe', await menus());
 	await js(win, `window.__ide.app.settings.set('workbench.language', 'en'); 0`);
 	await sleep(200);
-	check('Sprache: zurück auf Englisch', await menus() === 'File,Edit,Program,Help', await menus());
+	check('Sprache: zurück auf Englisch', await menus() === 'File,Edit,Program,Debug,Help', await menus());
 	check('Sprache: keine Fehler auf der Konsole (Neustart)', errors.length === 0, errors.slice(0, 3).join(' || '));
 	win.destroy();
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
@@ -1513,7 +1684,8 @@ async function scenarioFileContextMenu() {
 	await waitFor(win, `document.querySelector('.explorer-row') !== null`, 8000);
 
 	const center = (selector) => js(win, `(() => { const b = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return b ? { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) } : null; })()`);
-	const rowSel = (name) => `.explorer-row[data-path$=${JSON.stringify('\\' + name)}]`;
+	const bin = process.platform === 'win32' ? 'Recycle Bin' : 'Trash';
+	const rowSel = (name) => `.explorer-row[data-path$=${JSON.stringify(path.sep + name)}]`;
 	const mouse = async (r, button) => {
 		win.webContents.sendInputEvent({ type: 'mouseMove', x: r.x, y: r.y });
 		win.webContents.sendInputEvent({ type: 'mouseDown', x: r.x, y: r.y, button, clickCount: 1 });
@@ -1601,7 +1773,7 @@ async function scenarioFileContextMenu() {
 	check('F2 auf einer Zeile fragt nach dem neuen Namen', f2);
 	await js(win, `document.querySelector(${JSON.stringify(rowSel('haupt.bb'))}).focus()`);
 	await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))`);
-	const asked = await waitFor(win, `/Move "haupt.bb" to the Recycle Bin\\?/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
+	const asked = await waitFor(win, `/Move "haupt.bb" to the ${bin}\\?/.test(document.querySelector('.dialog-text')?.textContent || '')`, 2000);
 	await clickDialog(win, 'no');
 	await sleep(300);
 	check('Entf fragt nach; Abbrechen lässt die Datei', asked && fs.existsSync(path.join(game, 'haupt.bb')) && trashed.length === 0);
@@ -1612,7 +1784,7 @@ async function scenarioFileContextMenu() {
 	await clickDialog(win, 'yes');
 	await sleep(500);
 	check('Löschen: in den Papierkorb, Reiter ohne Änderungen geht mit, Zeile weg',
-		yesLabel === 'Move to Recycle Bin' && trashed.length === 1 && trashed[0] === path.join(game, 'haupt.bb') &&
+		yesLabel === `Move to ${bin}` && trashed.length === 1 && trashed[0] === path.join(game, 'haupt.bb') &&
 		await js(win, `!window.__ide.app.documents.list().some((d) => d.title === 'haupt.bb')`) && !(await rows()).includes('haupt.bb'),
 		`${yesLabel} | ${trashed.join()} | ${(await rows()).join()}`);
 
@@ -1684,6 +1856,7 @@ app.whenReady().then(async () => {
 		LaunchFilesAndAbschalten: scenarioLaunchFilesAndAbschalten,
 		Editor: scenarioEditor,
 		Build: scenarioBuild,
+		Debugger: scenarioDebugger,
 		Sidebar: scenarioSidebar,
 		Project: scenarioProject,
 		Language: scenarioLanguage,

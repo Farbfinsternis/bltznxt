@@ -23,7 +23,7 @@ const { parseLine, createLineSplitter, buildArgs } = require('../build-protocol'
 const { resolveCompiler } = require('./toolchain');
 
 /**
- * @param {{ file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, output?: string, args?: string[], compilerPath?: string }} opts
+ * @param {{ file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, output?: string, args?: string[], compilerPath?: string, debugEnv?: string }} opts
  * @param {(event: object) => void} onEvent
  * @returns {{ pid: number | undefined, kill(): void } | null}  `null`, wenn der Start scheiterte (das Ereignis 'failed' ist dann schon gesendet)
  */
@@ -47,7 +47,8 @@ function runBuild(opts, onEvent) {
 		child = spawn(found.path, argv, {
 			// Das Programm läuft im Ordner seiner Quelldatei; blitzcc erbt ihn
 			cwd: path.dirname(opts.file),
-			env: { ...process.env, blitzide: '1' },
+			// BLTZNXT_DEBUG erbt das Programm von blitzcc (debug-session.js)
+			env: { ...process.env, blitzide: '1', ...(opts.debugEnv ? { BLTZNXT_DEBUG: opts.debugEnv } : {}) },
 			windowsHide: true,
 			// Außerhalb von Windows eine eigene Prozessgruppe: killTree beendet
 			// dann blitzcc, g++ und das Programm zusammen (siehe dort).

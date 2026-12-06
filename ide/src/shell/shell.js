@@ -281,19 +281,21 @@ export function createShell({ root, app }) {
 		sashEl.hidden = !showSidebar;
 		ide.dataset.sidebar = showSidebar ? 'on' : 'off';
 
-		// Rechte Seitenleiste: dieselben Regeln, Einstellung `workbench.showRightSidebar`
+		// Rechte Seitenleiste: dieselben Regeln, Einstellung `workbench.showRightSidebar`.
+		// Eine Ansicht mit `always` (der Debugger beim Halt) kommt auch, wenn der
+		// Benutzer die Leiste ausgeblendet hat — dann allein.
+		const rightOn = settings.get('workbench.showRightSidebar', true);
 		const rightViews = views.filter((v) => v.location === 'sidebar-right').sort(byOrder);
 		let anyRightView = false;
 		for (const view of rightViews) {
 			const entry = mountView(view, sidebarRightEl);
-			const show = context.evaluate(view.when);
+			const show = context.evaluate(view.when) && (rightOn || Boolean(view.always));
 			entry.el.hidden = !show;
 			if (show) anyRightView = true;
 		}
-		const showRight = anyRightView && settings.get('workbench.showRightSidebar', true);
-		sidebarRightEl.hidden = !showRight;
-		sashRightEl.hidden = !showRight;
-		ide.dataset.sidebarRight = showRight ? 'on' : 'off';
+		sidebarRightEl.hidden = !anyRightView;
+		sashRightEl.hidden = !anyRightView;
+		ide.dataset.sidebarRight = anyRightView ? 'on' : 'off';
 
 		const panelViews = views.filter((v) => v.location === 'panel').sort(byOrder);
 		const visible = panelViews.filter((v) => context.evaluate(v.when));

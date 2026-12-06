@@ -1043,3 +1043,155 @@ select.settings-input {
 	border-right: none;
 	border-left: 1px solid var(--border);
 }
+
+/* ---- Debugger (Erweiterung "debugger") ------------------------------------------ */
+
+.sidebar > .view.debug-view {
+	display: flex;
+	flex-direction: column;
+	flex: 2;
+	border-bottom: 1px solid var(--border);
+}
+
+.sidebar > .view.debug-calls {
+	flex: 1;
+}
+
+.debug-title {
+	flex: none;
+	margin: 0;
+	padding: 6px;
+}
+
+.debug-note {
+	flex: none;
+	padding: 4px 6px;
+	border-left: 3px solid var(--danger);
+	background: var(--bg-raised);
+}
+
+.debug-list {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding-bottom: 4px;
+}
+
+.debug-row {
+	display: flex;
+	gap: 4px;
+	padding: 1px 6px;
+	cursor: default;
+	white-space: nowrap;
+	font-family: Consolas, "Courier New", monospace;
+	font-size: 12px;
+}
+
+.debug-row.scope {
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: 600;
+	color: var(--fg-dim);
+}
+
+.debug-row:hover {
+	background: var(--bg-hover);
+}
+
+.debug-twisty {
+	flex: none;
+	width: 10px;
+	color: var(--fg-dim);
+}
+
+.debug-equals {
+	color: var(--fg-dim);
+}
+
+.debug-value {
+	white-space: pre;
+}
+
+.debug-value.changed {
+	color: var(--danger);
+}
+
+.debug-value.editable {
+	cursor: text;
+}
+
+.debug-input {
+	flex: 1;
+	min-width: 60px;
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--accent);
+	padding: 0 2px;
+	font: inherit;
+}
+
+.debug-input.bad {
+	border-color: var(--danger);
+}
+
+.debug-point::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 10px;
+	height: 10px;
+	box-sizing: border-box;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background: #e51400;
+}
+
+.debug-point.off::before {
+	background: none;
+	border: 2px solid #848484;
+}
+
+.debug-point.hint {
+	cursor: pointer;
+}
+
+.debug-point.hint::before {
+	opacity: 0.4;
+}
+
+.debug-arrow::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-40%, -50%);
+	border: 5px solid transparent;
+	border-left: 8px solid #ffcc00;
+	border-right: 0;
+}
+
+.debug-arrow.caller::after {
+	border-left-color: #89d185;
+}
+
+.debug-line {
+	background: rgba(255, 204, 0, 0.22);
+}
+
+.debug-line.caller {
+	background: rgba(137, 209, 133, 0.18);
+}
+
+.debug-line.failed {
+	background: rgba(241, 76, 76, 0.25);
+}
+
+.debug-error {
+	box-sizing: border-box;
+	padding-left: 8px;
+	white-space: pre;
+	overflow: hidden;
+	background: #a1260d;
+	color: #ffffff;
+}

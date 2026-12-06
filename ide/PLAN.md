@@ -122,7 +122,7 @@ ide/
     shell/                  Fenster: Menüleiste, Symbolleiste, Tabs, Panels, Statuszeile
     extensions/             eingebaut (später: auch aus einem Benutzerordner)
       files/  editor/  language-blitz/  build-run/  outline/
-      help/   settings/  recent/        debugger/ (spät)
+      help/   settings/  recent/        debugger/
     platform/               Brücke zum Backend (heute schon da)
 ```
 
@@ -374,8 +374,9 @@ es lokal, `F:\dev\Blitz3D`, und die Testinstallation mit BLTZNXT). Beispiele der
 oder eine dokumentierte Entscheidung.
 
 ### P7 — Debugger (braucht den Compiler)
-**Konzept: [DEBUGGER.md](../DEBUGGER.md)** (entschieden 2026-12-06, Laufzeit und IDE zusammen).
-Erst **Protokoll entwerfen**, dann bauen; beides gehört in `KNOWN_ISSUES.md` erst dann weg.
+**Konzept und Stand: [DEBUGGER.md](../DEBUGGER.md)** (entschieden 2026-12-06, Laufzeit und IDE
+zusammen). Haltepunkte, Schritte, Variablen, Aufrufliste und Debug-Log sind gebaut (DB5). Es fehlen
+Überwachen, Werte unter dem Mauszeiger und Gehe zur Definition (DB6). Der ursprüngliche Plan:
 - Compiler/Laufzeit: `-d` erzeugt Anweisungs- und Funktionsmarken, ein Kanal (stdio oder Pipe)
   meldet `stmt`, `enter`, `leave`, `log`, `error` und nimmt `run`, `stop`, `step*`, `end` an.
   Laufzeitfehler mit Zeile gibt es dank BUG-Politik schon auf stderr.

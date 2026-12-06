@@ -243,5 +243,5 @@ The 3D layer is under active development — see [ROADMAP3D.md](ROADMAP3D.md). B
   names the file and the line.
 - **The BLTZNXT IDE (`ide/`) is a work in progress.** You can write, save, build (F5/F6/F7),
   create executables and run programs from it; it has no help browser and no settings page yet
-  (`ide/PLAN.md`, P4 and P5). Its "Debug Enabled?" switch makes runtime errors name the
-  file and the line; there is no debugger yet.
+  (`ide/PLAN.md`, P4 and P5). With "Debug Enabled?" on, programs started with F5
+  run in its debugger.

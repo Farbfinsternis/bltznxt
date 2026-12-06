@@ -230,6 +230,9 @@ void halt(const char *reason, const std::string &description = "", const std::st
     if (!d.connected) return;
   }
   const auto since = std::chrono::steady_clock::now();
+#ifdef _WIN32
+  AllowSetForegroundWindow(ASFW_ANY);   // sonst darf die IDE beim Halt nicht nach vorn
+#endif
   std::cout.flush();   // was das Programm bis hier geschrieben hat, soll man sehen
   const bool window = bb_halt_hook_ && !bb_crashed_;
   if (window) bb_halt_hook_(bb_halt_::Begin);

@@ -264,6 +264,8 @@ function createController(ctx) {
 			contextmenu: false,
 			// Einklappen (P15): Pfeile immer sichtbar, Bereiche aus language-blitz/structure.js
 			folding: true,
+			// Rand links neben den Zeilennummern: Haltepunkte (Erweiterung "debugger")
+			glyphMargin: true,
 			foldingStrategy: 'auto',
 			showFoldingControls: 'always',
 			foldingHighlight: true
@@ -376,6 +378,7 @@ function createController(ctx) {
 					domReadOnly: true,
 					automaticLayout: true,
 					minimap: { enabled: false },
+					glyphMargin: false,
 					scrollBeyondLastLine: false,
 					contextmenu: false,
 					renderLineHighlight: 'all',

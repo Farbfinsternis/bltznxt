@@ -18,7 +18,9 @@
 // Kontext: build.compiling (blitzcc arbeitet), program.running (mindestens ein
 // Programm läuft), build.hasLast (es gibt etwas für F6), output.hasContent,
 // program.debugOn.
-// Ereignisse: build:started, build:finished ({ mode, ok })
+// Ereignisse: build:started ({ token, mode, file, scratchFile, docId, debugger }),
+// build:finished ({ token, mode, ok, file }). Gibt es einen Dienst "debugger"
+// und ist Debug an, läuft das Programm unter ihm.
 
 import { icons } from './icons.js';
 
@@ -91,7 +93,7 @@ export default {
 
 		return {
 			settings: {
-				// Original: prg_debug (Vorgabe an) — bei uns ohne Wirkung, siehe KNOWN_ISSUES
+				// Original: prg_debug (Vorgabe an)
 				'program.debug': { type: 'boolean', default: true, description: 'setting.program.debug' },
 				// Original: cmd_line
 				'program.commandLine': { type: 'string', default: '', description: 'setting.program.commandLine' },
@@ -385,7 +387,7 @@ function createController(ctx) {
 	}
 
 	function finished(session, ok) {
-		ctx.events.emit('build:finished', { mode: session.mode, ok, file: session.file });
+		ctx.events.emit('build:finished', { token: session.token, mode: session.mode, ok, file: session.file });
 		syncContext();
 	}
 
@@ -463,14 +465,17 @@ function createController(ctx) {
 		sessions.set(token, session);
 		compiling++;
 		syncContext();
-		ctx.events.emit('build:started', { mode, file });
+		const debug = settings.get('program.debug');
+		const withDebugger = debug && mode === 'run' && Boolean(ctx.services.tryGet('debugger'));
+		ctx.events.emit('build:started', { token, mode, file, scratchFile, docId: doc.id, debugger: withDebugger });
 
 		try {
 			const result = await platform.invoke('build', 'start', {
 				token,
 				file,
 				mode,
-				debug: settings.get('program.debug'),
+				debug,
+				debugger: withDebugger,
 				output,
 				switches,
 				commandLine,

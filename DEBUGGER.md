@@ -6,6 +6,35 @@ Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED
 in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
 (Nutzer 2026-12-06).
 
+## Stand DB5 (2026-12-06) — Debugger in der IDE
+
+- **Main-Prozess:** `ide/electron/debug-session.js` lauscht und spricht DAP (ohne Electron prüfbar),
+  der Dienst `debug` hält die Sitzungen. `build` öffnet für F5 mit Debug eine Sitzung, bevor es baut.
+- **Erweiterung `ide/src/extensions/debugger/`:** `session.js` (Ablauf, ohne Oberfläche),
+  `breakpoints.js`, `editor.js` (alles mit Monaco), `views.js`.
+- **Haltepunkte:** Klick an den Rand oder F9. Sie wandern beim Bearbeiten mit, stehen in `state.json`
+  und nie in der `.bb`. Beim Start rücken sie auf die nächste Anweisung. Kennt das Programm die
+  Stelle nicht, ist der Punkt hohl.
+- **Menü „Debug“** mit F5 (nur im Halt: Weiter), F10, F11, Umschalt+F11, Anhalten und Beenden. Die
+  Knöpfe stehen nur während einer Sitzung in der Symbolleiste.
+- **Ansichten:** Variablen und Aufrufliste rechts, auch wenn die Leiste ausgeblendet ist. Sie kommen
+  erst mit dem **ersten Halt** (im Entwurf: mit der Sitzung), sonst spränge das Fenster bei jedem F5.
+  Das Debug-Log bleibt nach dem Ende stehen.
+- **Variablen:** Aufgeklapptes bleibt über die Schritte offen, geänderte Werte sind hervorgehoben,
+  Doppelklick ändert. Felder über 100 Einträge stehen in Blöcken.
+- **Laufzeitfehler** stehen über ihrer Zeile, ohne Dialog.
+- **Quelltext geändert:** Die Ansicht sagt es. Halt und Haltepunkte treffen trotzdem die richtige
+  Zeile, solange nur an einer Stelle geändert wurde.
+- **Eine Sitzung zur Zeit:** Ein zweites Programm löst das erste ab, das ohne Debugger weiterläuft.
+- **Einstellung** `program.debugFullscreen`: Das Programm darf im Debugger ins Vollbild.
+- **Nach vorn:** Beim Halt kommt die IDE nach vorn, bei „Weiter“ das Spiel, wenn es vorher vorn war.
+  Windows erlaubt das nur, wenn das Programm zustimmt (`AllowSetForegroundWindow` in `bb_debug.cpp`).
+- **Tests:** Windows und Linux je 243 Unit-Tests und 271 Prüfungen der Oberfläche in versteckten
+  Fenstern, darunter eine ganze Debug-Sitzung; `tests/debug/` 32/32. Drei ältere Stellen im Test
+  gingen von Windows aus (Pfadtrenner, `.exe`, „Recycle Bin“) und laufen jetzt auch unter Linux. Die
+  volle Suite lief mit DB4; seitdem kam in der Laufzeit nur `AllowSetForegroundWindow` dazu.
+  **Nicht geprüft:** der Wechsel zwischen der IDE und einem echten Spielfenster.
+
 ## Stand DB4 (2026-12-06) — Halten im echten Programm
 
 - **Fenster:** Während des Halts holt der Hauptthread alle 15 ms die Fensternachrichten ab
@@ -29,7 +58,6 @@ in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein geme
   fünf Einzelschritte, weiter, im Halt geschlossen. Beide Fenster antworteten immer, beide Programme
   endeten mit 0, Blox'n'Balls lief trotz Vollbild-Einstellung im Fenster. Einen gefangenen Zeiger hat
   der Test nicht erreicht. Volle Windows-Suite 549/549.
-- **Offen für DB5:** Beim Weiterlaufen kommt das Spielfenster noch nicht nach vorn.
 
 ## Stand DB3 (2026-12-06) — Werte
 
