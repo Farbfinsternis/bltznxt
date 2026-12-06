@@ -6,6 +6,10 @@
 #   scripts/package_linux.sh            dist/bltznxt-v<version>-linux-x64/ and .tar.gz
 #   scripts/package_linux.sh --verify   then check the package on its own
 #   scripts/package_linux.sh --no-build do not rebuild ide/dist
+#   scripts/package_linux.sh --label test1   test package: bltznxt-v<version>-test1-linux-x64
+#
+# If the version is already released (tag v<version> on another commit), only
+# --label works: a test run would replace the released package in dist/.
 #
 # Requirements: ./build_linux.sh has run (bin/blitzcc, libs/linux/sdl3,
 # libs/linux/sdl3_ttf), ide/ has node_modules (npm install).
@@ -35,13 +39,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD=1
 VERIFY=0
-for arg in "$@"; do
-    case "$arg" in
+LABEL=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         --no-build) BUILD=0 ;;
         --verify)   VERIFY=1 ;;
-        -h|--help)  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) echo "unknown option: $arg" >&2; exit 2 ;;
+        --label)    LABEL="${2:-}"; shift
+                    [[ "$LABEL" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "--label needs a name (letters, digits, . _ -)" >&2; exit 2; } ;;
+        -h|--help)  sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
+    shift
 done
 
 log()  { echo "$*"; }
@@ -56,7 +64,15 @@ for lib in sdl3 sdl3_ttf; do
 done
 [ -x "$ROOT/ide/node_modules/electron/dist/electron" ] || fail "ide/node_modules missing - run 'npm install' in ide/"
 
-NAME="bltznxt-v$VER-linux-x64"
+if [ -z "$LABEL" ]; then
+    tag="$(git -C "$ROOT" rev-parse -q --verify "refs/tags/v$VER^{commit}" 2>/dev/null || true)"
+    head="$(git -C "$ROOT" rev-parse -q --verify HEAD 2>/dev/null || true)"
+    if [ -n "$tag" ] && [ "$tag" != "$head" ]; then
+        fail "v$VER is already released from another commit - raise the version in ide/package.json or pass --label <name>"
+    fi
+fi
+NAME_VER="$VER${LABEL:+-$LABEL}"
+NAME="bltznxt-v$NAME_VER-linux-x64"
 OUT="$ROOT/dist/$NAME"
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -90,7 +106,9 @@ done
 log "... runtime"
 # The prebuilt runtime (SPEED.md), built by the package's own blitzcc so its
 # stamp matches the package. A user with another g++ gets it rebuilt once.
-(cd "$OUT" && env -u BLITZPATH -u BLTZNXT_RUNTIME_DIR "$OUT/bin/blitzcc" -build-runtime) ||
+# The folder is given: otherwise blitzcc would take a matching runtime from the
+# user's cache and the package would come without one.
+(cd "$OUT" && env -u BLITZPATH BLTZNXT_RUNTIME_DIR="$OUT/libs/runtime" "$OUT/bin/blitzcc" -build-runtime) ||
     fail "blitzcc -build-runtime failed"
 [ -f "$OUT/libs/runtime/libbltzrt.a" ] || fail "libs/runtime/libbltzrt.a missing after -build-runtime"
 
@@ -155,7 +173,7 @@ cp "$ROOT/ide/node_modules/electron/dist/LICENSE" "$OUT/LICENSES/Electron-LICENS
 if [ -f "$ROOT/ide/node_modules/monaco-editor/LICENSE" ]; then
     cp "$ROOT/ide/node_modules/monaco-editor/LICENSE" "$OUT/LICENSES/monaco-editor-LICENSE.txt"
 fi
-sed "s/@VERSION@/$VER/g" "$ROOT/scripts/package_readme_linux.txt" > "$OUT/README.txt"
+sed "s/@VERSION@/$NAME_VER/g" "$ROOT/scripts/package_readme_linux.txt" > "$OUT/README.txt"
 
 # Starter: Chromium's sandbox needs a setuid-root helper, which an unpacked
 # archive cannot have - then the sandbox is switched off (both settings are

@@ -5,6 +5,10 @@
     py scripts/package_release.py --no-zip   nur den Ordner
     py scripts/package_release.py --verify   danach das Paket pruefen (uebersetzt und startet Programme)
     py scripts/package_release.py --no-build ide/dist nicht neu bauen (sonst: npm run build)
+    py scripts/package_release.py --label test1   Testpaket: bltznxt-v<Version>-test1-win64
+
+Ist die Version schon veroeffentlicht (Tag v<Version> auf einem anderen Commit), geht es nur
+mit --label: sonst ersetzte ein Testlauf das veroeffentlichte Paket in dist/.
 
 Voraussetzungen: bin/blitzcc.exe ist gebaut (build_windows.bat oder die Zeile im
 README), ide/ hat node_modules (npm install), die MinGW-Toolchain liegt unter
@@ -39,6 +43,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -58,6 +63,16 @@ def log(msg):
 
 def version():
     return json.loads((ROOT / "ide" / "package.json").read_text(encoding="utf-8"))["version"]
+
+
+def released_elsewhere(ver):
+    """Der Tag v<ver> existiert und zeigt nicht auf den ausgecheckten Commit."""
+    def rev(name):
+        r = subprocess.run(["git", "-c", "safe.directory=*", "rev-parse", "-q", "--verify", name + "^{commit}"],
+                           cwd=ROOT, capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    tag = rev(f"refs/tags/v{ver}")
+    return bool(tag) and tag != rev("HEAD")
 
 
 def copy_tree(src, dst, ignore=None):
@@ -101,9 +116,11 @@ def add_compiler(out):
 def add_runtime(out):
     """Die fertig uebersetzte Laufzeit (SPEED.md): das Paket bringt sie mit,
     der Nutzer wartet nie auf sie. Gebaut vom blitzcc und g++ des Pakets selbst,
-    damit der Stempel genau zu diesem Paket passt."""
-    env = {k: v for k, v in os.environ.items()
-           if k.upper() not in ("BLITZPATH", "BLITZIDE", "BLTZNXT_RUNTIME_DIR")}
+    damit der Stempel genau zu diesem Paket passt. Der Ort ist fest vorgegeben:
+    sonst naehme blitzcc eine passende Laufzeit aus dem Zwischenspeicher des
+    Nutzers, und im Paket fehlte sie."""
+    env = {k: v for k, v in os.environ.items() if k.upper() not in ("BLITZPATH", "BLITZIDE")}
+    env["BLTZNXT_RUNTIME_DIR"] = str(out / "libs" / "runtime")
     env["PATH"] = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
     r = run([str(out / "bin" / "blitzcc.exe"), "-build-runtime"], out, env, timeout=900)
     lib = out / "libs" / "runtime" / "libbltzrt.a"
@@ -360,14 +377,22 @@ def main():
     ap.add_argument("--no-zip", action="store_true")
     ap.add_argument("--no-build", action="store_true", help="ide/dist nicht neu bauen")
     ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--label", default="", help="Namenszusatz fuer ein Testpaket, z. B. test1")
     args = ap.parse_args()
+    if args.label and not re.fullmatch(r"[A-Za-z0-9._-]+", args.label):
+        ap.error("--label: nur Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich")
 
     ver = version()
     reported = subprocess.run([str(ROOT / "bin" / "blitzcc.exe"), "-v"], capture_output=True, text=True).stdout
     if ver not in reported:
         raise SystemExit(f"bin/blitzcc.exe meldet '{reported.strip()}', erwartet {ver} - neu bauen")
 
-    out = ROOT / "dist" / f"bltznxt-v{ver}-win64"
+    if not args.label and released_elsewhere(ver):
+        raise SystemExit(f"v{ver} ist schon veroeffentlicht und der Stand ist ein anderer - "
+                         "Version in ide/package.json erhoehen oder --label <name> angeben")
+    name_ver = f"{ver}-{args.label}" if args.label else ver
+
+    out = ROOT / "dist" / f"bltznxt-v{name_ver}-win64"
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -382,17 +407,17 @@ def main():
     for step in (add_compiler, add_libs, add_toolchain, add_runtime, add_ide, add_samples, add_plugins):
         log(f"... {step.__name__}")
         step(out)
-    add_docs(out, ver)
+    add_docs(out, name_ver)
     log(f"Ordner: {out}  ({dir_size(out) / 1e6:.0f} MB)")
 
     failures = verify(out) if args.verify else 0
 
     if not args.no_zip:
-        target = ROOT / "dist" / f"bltznxt-v{ver}-win64.zip"
+        target = ROOT / "dist" / f"bltznxt-v{name_ver}-win64.zip"
         log(f"... ZIP {target.name}")
         zip_dir(out, target)
         digest = sha256(target)
-        (ROOT / "dist" / f"{target.name}.sha256").write_text(f"{digest} *{target.name}\n", encoding="ascii")
+        (ROOT / "dist" / f"{target.name}.sha256").write_text(f"{digest} *{target.name}\n", encoding="ascii", newline=chr(10))
         log(f"ZIP: {target}  ({target.stat().st_size / 1e6:.0f} MB)\nSHA-256: {digest}")
 
     return 1 if failures else 0

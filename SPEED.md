@@ -1,10 +1,38 @@
 # BLTZNXT — Speed-Update (Konzept)
 
-Stand: 2026-12-05 · **S0–S4 umgesetzt**, offen S5 (Pakete, IDE, Linux-Paket) und S6 (Release) ·
+Stand: 2026-12-06 · **S0–S5 umgesetzt**, offen: Testpaket beim externen Tester ·
 **Entscheidungen getroffen** (Fragenkatalog am Ende, alle
-Empfehlungen vom Nutzer übernommen 2026-12-05). Reihenfolge laut
-Nutzer 2026-12-05: Speed-Update → Debugger → Debugger in der IDE → Steam. Buglist: WEAK-29
+Empfehlungen vom Nutzer übernommen 2026-12-05). **Kein eigenes Release mehr** (Nutzer
+2026-12-06): Speed, Debugger und Debugger in der IDE erscheinen zusammen als „Debugger Update“
+0.10.0, danach Steam. Buglist: WEAK-29
 (Übersetzungszeit), WEAK-01 (alles in Headern).
+
+## Stand S5 (2026-12-06) — Pakete, Linux, Blitz3D-IDE
+
+Geprüft mit Testpaketen (`--label test1 --verify`), der Compiler blieb unverändert:
+
+- **Windows-Paket:** alle Prüfungen grün, ZIP 210 MB (0.9.0: 208 MB). Entpackt an anderem Ort,
+  mit Leerzeichen oder Umlaut im Pfad und schreibgeschützt: passt jeweils ohne Neubau, `Print "hi"`
+  1,2 s (allererster Lauf 3,3 s).
+- **Linux-Paket** (WSL, Ubuntu 24.04): alle Prüfungen grün samt IDE-Start. Passt der Stempel nicht
+  (anderes g++) und ist der Ordner schreibgeschützt, baut blitzcc die Laufzeit einmal in den
+  Zwischenspeicher des Nutzers: erster Bau 27 s, danach 0,7 s. Steht so in der README des Pakets.
+- **Blitz3D-IDE** (`scripts/blitzide_sim.cpp`, nachgebauter Blitz3D-Ordner mit Junctions auf das
+  Paket): Start, Prüfen, Fehlerort und „Create Executable“ in Ordnung, BirdDemo 2,3 s. Fehlt die
+  Laufzeit, erscheint „Building runtime (once)...“ als Fortschritt, einmalig 43 s; sie lag danach
+  im Zwischenspeicher statt in `libs/runtime` (Ursache nicht untersucht, funktioniert).
+- **BLTZNXT-IDE:** Unit 228/228, Rauchtest mit dem Compiler des Pakets, UI-Test 235/235. Die IDE
+  aus dem Windows-Paket findet ihren eigenen Compiler und baut damit; ihr Fenster wurde dort nicht
+  geöffnet.
+- **Plugins:** die Vorlage baut und läuft aus beiden Paketen.
+
+Behoben an den Paketskripten:
+
+- Lag eine passende Laufzeit im Zwischenspeicher des Nutzers, baute `-build-runtime` keine ins
+  Paket, und der Paketbau brach ab. Der Ort ist jetzt über `BLTZNXT_RUNTIME_DIR` vorgegeben.
+- `--label <name>` für Testpakete. Ohne Label bricht der Bau ab, wenn `v<Version>` schon auf einem
+  anderen Commit veröffentlicht ist; sonst ersetzte ein Testlauf das Release-Paket in `dist/`.
+- Die `.sha256` des Windows-Pakets hat jetzt LF; mit CRLF scheiterte `sha256sum -c`.
 
 ## Stand S3/S4 (2026-12-05) — die Laufzeit als Bibliothek
 
@@ -304,7 +332,7 @@ langsamer wird:
 | **S3** | `bb_api.h` + Prüfungen; Befehle in den Headern ohne `inline`/Vorgaben | `-monolithic` baut weiter, alle Prüfungen grün |
 | **S4** | Laufzeit als Bibliothek, Programm sieht nur `bb_api.h`; Linken mit `--gc-sections` | BirdDemo < 3 s, Suite grün, Benchmark ohne Verlust |
 | **S5** | Linux, Pakete (Windows/Linux) bringen die Bibliothek mit, Blitz3D-IDE-Modus, Plugins | Paketprüfungen grün, WSL-Suite grün |
-| **S6** | Release „Speed Update“ (Logo vom Nutzer, Notes, README) | veröffentlicht |
+| **S6** | ~~Release „Speed Update“~~ entfällt (Nutzer 2026-12-06): Teil des „Debugger Update“ 0.10.0; vorher ein Testpaket für den externen Tester | Testpaket gelaufen |
 
 Später, nur bei Bedarf: Bibliothek auf mehrere Einheiten verteilen (schnellerer Neubau).
 
@@ -326,4 +354,5 @@ Später, nur bei Bedarf: Bibliothek auf mehrere Einheiten verteilen (schnellerer
 5. **Debug-Bau** linkt die optimierte Laufzeit; eine zweite Bibliothek erst, wenn der Debugger
    sie braucht? *Empfehlung: ja.*
 6. **Release:** eigenes Release „Speed Update“ als 0.10.0, Themen-Logo vom Nutzer?
-   *Empfehlung: ja.*
+   *Empfehlung: ja.* **Überholt (Nutzer 2026-12-06):** gemeinsames Release mit Debugger und
+   Debugger in der IDE. Dringende Fehler bis dahin als 0.9.x von einem Zweig ab `v0.9.0`.

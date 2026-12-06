@@ -378,6 +378,7 @@ Erst **Protokoll entwerfen**, dann bauen; beides gehört in `KNOWN_ISSUES.md` er
 - Compiler/Laufzeit: `-d` erzeugt Anweisungs- und Funktionsmarken, ein Kanal (stdio oder Pipe)
   meldet `stmt`, `enter`, `leave`, `log`, `error` und nimmt `run`, `stop`, `step*`, `end` an.
   Laufzeitfehler mit Zeile gibt es dank BUG-Politik schon auf stderr.
+- Laufzeit und IDE gehören zum selben Release (Nutzer 2026-12-06), ein gemeinsames Konzept.
 - IDE: Debugger als Erweiterung: Schritt-Befehle, aktuelle Zeile im Editor, Aufrufliste,
   Variablenbaum, Debug-Log. Setzt erst auf, wenn die Kanalbeschreibung steht.
 
@@ -703,7 +704,9 @@ Projektdatei (App-ID), beim Bauen `steam_appid.txt` und die Laufzeit-DLL neben d
    Einzelheiten im Konzept).
 
 Voraussetzung sind der **Debugger** und der **Debugger in der IDE**; Reihenfolge damit:
-Debugger-Update → Debugger in der IDE → Steam-Update. Das Plugin-System wird vorgezogen und
+Debugger-Update → Debugger in der IDE → Steam-Update. **Seit 2026-12-06 (Nutzer):** Speed,
+Debugger und Debugger in der IDE (P7) sind ein gemeinsames Release, das „Debugger Update“ 0.10.0;
+das Konzept für Laufzeit und IDE entsteht zusammen. Danach Steam. Das Plugin-System wird vorgezogen und
 jetzt geplant und gebaut (Nutzer 2026-12-02); Konzept in [PLUGINS.md](../PLUGINS.md).
 
 ---

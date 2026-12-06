@@ -24,7 +24,9 @@ Getting started
 1. Unpack the archive anywhere:   tar xzf bltznxt-v@VERSION@-linux-x64.tar.gz
 2. Start the IDE:                 bltznxt-v@VERSION@-linux-x64/bltznxt-ide
 3. File > Open Folder... and choose samples/friendlyfire, open friendlyfire.bb, press F5.
-   The first build takes some seconds; the Output tab shows what the compiler does.
+   A build takes a few seconds; the Output tab shows what the compiler does. With
+   another g++ than the one this package was built with (Ubuntu 24.04), the very first
+   build also compiles the runtime once and takes about half a minute longer.
 
 Menu entry and desktop icon
 ---------------------------
@@ -114,7 +116,8 @@ What is in the package
   install-desktop.sh  menu entry and desktop icon for the IDE
   bin/             blitzcc, the compiler
   ide/              the IDE (an Electron application)
-  src/, libs/       the runtime headers and the SDL3 libraries the programs are built with
+  src/, libs/       the runtime (compiled ahead in libs/runtime) and the SDL3 libraries
+                    the programs are built with
   samples/          Friendly Fire, a small Quake III style arena shooter written in Blitz3D,
                     and Netchat, a chat that shows the network commands
   examples/         more small programs

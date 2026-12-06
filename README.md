@@ -447,9 +447,7 @@ Every larger update has one theme. First BlitzNext catches up with the last thin
 
 | Update | What it brings |
 |--------|----------------|
-| **Speed Update** | The goal: press F5 and your program starts in a few seconds instead of half a minute. The runtime comes compiled ahead, the way Blitz3D shipped its own, so only your code is compiled. |
-| **Debugger Update** | Find bugs the way you did in Blitz3D: stop the program, step through it line by line and look at your variables. Runtime errors name the file and the line. |
-| **Debugger in the IDE** | The debugger moves into the BLTZNXT IDE, with breakpoints set in the editor and go to definition across `Include` files. |
+| **Debugger Update** | Find bugs the way you did in Blitz3D: stop the program, step through it line by line and look at your variables. Runtime errors name the file and the line. The debugger is part of the BLTZNXT IDE from the start, with breakpoints set in the editor and go to definition across `Include` files. And trying things out gets fast: press F5 and most programs start within a few seconds instead of up to half a minute, because the runtime comes compiled ahead, the way Blitz3D shipped its own. |
 | **Steam Update** | Use Steamworks in your own games: achievements, stats, cloud saves, the overlay. BLTZNXT also helps you get your game onto Steam, from the release build to the upload. |
 | **Vector Update** | Vectors become part of the language. Three lines for x, y and z turn into one: `pos = pos + vel * 2`. With commands for length, distance, dot and cross product. |
 | **Render Target Update** | A camera renders straight into a texture: mirrors, in-game monitors and minimaps without a detour. Bright lights no longer burn out; exposure and tone mapping are set per camera. |
