@@ -42,6 +42,7 @@ struct bb_dbg_type_ {
   void              *(*at)(void *, std::size_t);
   const bb_dbg_struct_ *type;                   // Object: der Blitz-Type
   void              *(*object)(const void *);   // Object: lebendes Objekt oder nullptr
+  void               (*clear)(void *) = nullptr;   // Object: auf Null setzen
 };
 
 struct bb_dbg_field_ {
@@ -88,7 +89,8 @@ template <class T> struct bb_dbg_make_<bb_ref<T>> {
             [](const void *p) -> void * {
               T *o = static_cast<const bb_ref<T> *>(p)->get();
               return o && o->__alive__ ? o : nullptr;
-            }};
+            },
+            [](void *p) { *static_cast<bb_ref<T> *>(p) = nullptr; }};
   }
 };
 template <class T, std::size_t N> struct bb_dbg_make_<std::array<T, N>> {

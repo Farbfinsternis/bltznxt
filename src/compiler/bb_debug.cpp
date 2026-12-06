@@ -1,6 +1,7 @@
 // Der Debugger in der Laufzeit (DEBUGGER.md, DB2): Verbindung zur IDE, Debug
 // Adapter Protocol, Haltepunkte, Schritte, Anhalten - und der Fehlertext mit
-// Ort, den ein Debug-Bau auch ohne Debugger schreibt.
+// Ort, den ein Debug-Bau auch ohne Debugger schreibt. Die Werte stehen in
+// bb_debug_values.h.
 //
 // Drittes Mitglied von libbltzrt.a. Nur ein Programm mit "blitzcc -d" ruft
 // bb_dbg_start_, nur dort kommt diese Datei in die EXE.
@@ -31,6 +32,7 @@
 #include <thread>
 
 #include "bb_debug.h"
+#include "bb_debug_values.h"
 #include "bb_json.h"
 #include "bb_path.h"   // bb_utf8_
 
@@ -113,7 +115,7 @@ socket_t connect_local(int port) {
 
 // ---- JSON schreiben ----
 
-std::string quoted(const std::string &utf8) {
+std::string json_text(const std::string &utf8) {
   std::string out = "\"";
   for (unsigned char c : utf8) {
     if (c == '"' || c == '\\') { out += '\\'; out += static_cast<char>(c); }
@@ -226,13 +228,14 @@ void halt(const char *reason, const std::string &description = "", const std::st
     d.pausing = false;
     d.failed = std::strcmp(reason, "exception") == 0;
     d.halted = true;
+    nodes.clear();   // die Nummern vom letzten Halt gelten nicht mehr
     // "Beenden" kann gekommen sein, seit die Marke nachgesehen hat: dann nicht
     // mehr warten, es weckt niemand mehr
     d.go = d.quit;
     if (!d.go) {
       std::string body = std::string("{\"reason\":\"") + reason + "\",\"threadId\":1,\"allThreadsStopped\":true";
-      if (!description.empty()) body += ",\"description\":" + quoted(description);
-      if (!text.empty()) body += ",\"text\":" + quoted(bb_utf8_(text));
+      if (!description.empty()) body += ",\"description\":" + json_text(description);
+      if (!text.empty()) body += ",\"text\":" + json_text(bb_utf8_(text));
       // Noch unter der Sperre: auf eine Anfrage, die gleich darauf kommt, steht
       // "halted" schon
       send_event("stopped", body + "}");
@@ -268,12 +271,12 @@ bool on_log(const std::string &text) {
     std::lock_guard<std::mutex> l(d.lock);
     if (!d.connected) return false;
   }
-  std::string body = "{\"category\":\"console\",\"output\":" + quoted(bb_utf8_(text) + "\n");
+  std::string body = "{\"category\":\"console\",\"output\":" + json_text(bb_utf8_(text) + "\n");
   if (const bb_dbg_frame_ *f = bb_dbg_top_; f && f->mark >= 0) {
     const bb_dbg_mark_ &m = bb_dbg_tables_.marks[f->mark];
     const bb_dbg_file_ &file = bb_dbg_tables_.files[m.file];
     body += ",\"line\":" + std::to_string(m.line - 1 + d.line_base) + ",\"source\":{\"name\":" +
-            quoted(bb_utf8_(file.name)) + ",\"path\":" + quoted(bb_utf8_(file.path)) + "}";
+            json_text(bb_utf8_(file.name)) + ",\"path\":" + json_text(bb_utf8_(file.path)) + "}";
   }
   send_event("output", body + "}");
   return true;
@@ -301,12 +304,12 @@ struct Request {
 
 void respond(const Request &r, const std::string &body = "") {
   send_message("\"type\":\"response\",\"request_seq\":" + std::to_string(r.seq) +
-               ",\"success\":true,\"command\":" + quoted(r.command) + (body.empty() ? "" : ",\"body\":" + body));
+               ",\"success\":true,\"command\":" + json_text(r.command) + (body.empty() ? "" : ",\"body\":" + body));
 }
 
 void refuse(const Request &r, const std::string &why) {
   send_message("\"type\":\"response\",\"request_seq\":" + std::to_string(r.seq) +
-               ",\"success\":false,\"command\":" + quoted(r.command) + ",\"message\":" + quoted(why));
+               ",\"success\":false,\"command\":" + json_text(r.command) + ",\"message\":" + json_text(why));
 }
 
 // Zwei Schreibweisen desselben Pfads: unter Windows sind "/" und "\" gleich und
@@ -323,7 +326,7 @@ std::string path_key(std::string p) {
 
 std::string source_of(int file) {
   const bb_dbg_file_ &f = bb_dbg_tables_.files[file];
-  return "{\"name\":" + quoted(bb_utf8_(f.name)) + ",\"path\":" + quoted(bb_utf8_(f.path)) + "}";
+  return "{\"name\":" + json_text(bb_utf8_(f.name)) + ",\"path\":" + json_text(bb_utf8_(f.path)) + "}";
 }
 
 // Ersetzt die Haltepunkte einer Datei. Steht auf der Zeile keine Anweisung,
@@ -378,7 +381,7 @@ void stack_trace(const Request &r) {
   for (const bb_dbg_frame_ *f = bb_dbg_top_; f; f = f->up, ++k) {
     if (k < start || k - start >= levels) continue;
     if (!list.empty()) list += ",";
-    list += "{\"id\":" + std::to_string(f->depth + 1) + ",\"name\":" + quoted(bb_utf8_(function_name(*f)));
+    list += "{\"id\":" + std::to_string(f->depth + 1) + ",\"name\":" + json_text(bb_utf8_(function_name(*f)));
     if (const int n = f->mark; n >= 0) {
       const bb_dbg_mark_ &m = bb_dbg_tables_.marks[n];
       list += ",\"line\":" + std::to_string(m.line - 1 + d.line_base) +
@@ -389,6 +392,133 @@ void stack_trace(const Request &r) {
     list += "}";
   }
   respond(r, "{\"stackFrames\":[" + list + "],\"totalFrames\":" + std::to_string(k) + "}");
+}
+
+// ---- Werte ----
+
+// Der Aufruf zu einer Nummer aus stackTrace; ohne Nummer der innerste
+const bb_dbg_frame_ *frame_of(const bb_Json_ &id) {
+  const bb_dbg_frame_ *f = bb_dbg_top_;
+  if (id.has()) while (f && f->depth + 1 != id.i(0)) f = f->up;
+  return f;
+}
+
+// "value", "type" und was sich aufklappen laesst; key heisst das erste Feld
+std::string describe(const Value &v, const char *key) {
+  std::string text, type;
+  int ref = 0;
+  size_t indexed = 0;
+  const bb_dbg_struct_ *s = nullptr;
+  if (is_array(v)) {
+    text = bounds(*v.type, v.at);
+    type = type_name(*v.type);
+    indexed = v.type->size(v.at);
+    if (indexed) ref = open_node({Node::Array, nullptr, nullptr, v});
+  } else if (!v.object && is_scalar(*v.type)) {
+    text = scalar_text(*v.type, v.at);
+    type = type_name(*v.type);
+  } else if (void *o = object_of(v, s)) {
+    text = preview(*s, o);
+    type = s->name;
+    Node n{Node::Object, nullptr, s, v};
+    n.value.at = o;
+    if (s->nfields) ref = open_node(n);
+  } else {
+    text = "Null";
+    type = v.type->type->name;
+  }
+  std::string out = std::string("\"") + key + "\":" + json_text(text) + ",\"type\":" + json_text(type) +
+                    ",\"variablesReference\":" + std::to_string(ref);
+  if (indexed) out += ",\"indexedVariables\":" + std::to_string(indexed);
+  return out;
+}
+
+void scopes(const Request &r) {
+  const bb_dbg_frame_ *f = frame_of(r.args["frameId"]);
+  if (!f) { refuse(r, "No such call"); return; }
+  std::string list;
+  auto add = [&](const char *name, Node::What what, int count) {
+    if (!count) return;
+    if (!list.empty()) list += ",";
+    list += std::string("{\"name\":\"") + name + "\",\"variablesReference\":" +
+            std::to_string(open_node({what, f, nullptr, {}})) + ",\"namedVariables\":" + std::to_string(count) +
+            (what == Node::Locals ? ",\"presentationHint\":\"locals\"" : "") + ",\"expensive\":false}";
+  };
+  add("Local", Node::Locals, f->func->nvars);
+  add("Global", Node::Globals, bb_dbg_tables_.nglobals);
+  add("Constants", Node::Consts, bb_dbg_tables_.nconsts);
+  add("Types", Node::Types, bb_dbg_tables_.ntypes);
+  respond(r, "{\"scopes\":[" + list + "]}");
+}
+
+const Node *node_of(const Request &r) {
+  const int ref = r.args["variablesReference"].i(0);
+  if (ref >= 1 && ref <= static_cast<int>(nodes.size())) return &nodes[static_cast<size_t>(ref) - 1];
+  refuse(r, "No longer valid");
+  return nullptr;
+}
+
+void variables(const Request &r) {
+  const Node *found = node_of(r);
+  if (!found) return;
+  const Node n = *found;   // Kopie: describe haengt an nodes an
+  const std::string &filter = r.args["filter"].str;
+  std::string list;
+  auto add = [&](const std::string &name, const std::string &rest) {
+    if (!list.empty()) list += ",";
+    list += "{\"name\":" + json_text(bb_utf8_(name)) + "," + rest + "}";
+  };
+  // Wer nicht blaettert, bekommt von einem Riesenfeld nur den Anfang
+  const size_t from = static_cast<size_t>(std::max(r.args["start"].i(0), 0));
+  const size_t count = r.args["count"].i(0) > 0 ? static_cast<size_t>(r.args["count"].i(0)) : 10000;
+  if (!filter.empty() && (filter == "indexed") != is_indexed(n)) {
+    // die andere Art gibt es hier nicht
+  } else if (n.what == Node::Types) {
+    for (size_t i = from; i < from + count && i < static_cast<size_t>(bb_dbg_tables_.ntypes); ++i) {
+      const bb_dbg_struct_ *s = bb_dbg_tables_.types[i];
+      const size_t k = alive(*s);
+      add(s->name, "\"value\":\"" + std::to_string(k) + (k == 1 ? " object" : " objects") +
+                   "\",\"variablesReference\":" + std::to_string(k ? open_node({Node::List, nullptr, s, {}}) : 0) +
+                   ",\"indexedVariables\":" + std::to_string(k));
+    }
+  } else {
+    each(n, from, from + count, [&](const std::string &name, const Value &v) {
+      std::string rest = describe(v, "value");
+      if (!v.expr.empty() && v.index.empty()) rest += ",\"evaluateName\":" + json_text(bb_utf8_(v.expr));
+      if (v.fixed) rest += ",\"presentationHint\":{\"attributes\":[\"constant\",\"readOnly\"]}";
+      add(name, rest);
+      return true;
+    });
+  }
+  respond(r, "{\"variables\":[" + list + "]}");
+}
+
+void set_variable(const Request &r) {
+  const Node *found = node_of(r);
+  if (!found) return;
+  if (dbg().failed) { refuse(r, "The program ends with this error, nothing can be changed"); return; }
+  const Node n = *found;
+  const std::string want = lower(from_utf8(r.args["name"].str));
+  std::string why = "No such variable";
+  Value v;
+  each(n, 0, SIZE_MAX, [&](const std::string &name, const Value &x) {
+    if (lower(name) != want) return true;
+    v = x;
+    why = set_value(v, r.args["value"].str);
+    return false;
+  });
+  if (!why.empty()) refuse(r, why);
+  else              respond(r, "{" + describe(v, "value") + "}");
+}
+
+void evaluate(const Request &r) {
+  const bb_dbg_frame_ *f = frame_of(r.args["frameId"]);
+  if (!f) { refuse(r, "No such call"); return; }
+  const std::string text = from_utf8(r.args["expression"].str);
+  Expression e{text, f};
+  Value v;
+  if (e.whole(v)) respond(r, "{" + describe(v, "result") + "}");
+  else            refuse(r, bb_utf8_(e.error));
 }
 
 void handle(const Request &r) {
@@ -410,7 +540,8 @@ void handle(const Request &r) {
     if (r.args["linesStartAt1"].has())   d.line_base = r.args["linesStartAt1"].t(true) ? 1 : 0;
     if (r.args["columnsStartAt1"].has()) d.col_base = r.args["columnsStartAt1"].t(true) ? 1 : 0;
     respond(r, "{\"supportsConfigurationDoneRequest\":true,\"supportsTerminateRequest\":true,"
-               "\"supportTerminateDebuggee\":true}");
+               "\"supportTerminateDebuggee\":true,\"supportsSetVariable\":true,"
+               "\"supportsEvaluateForHovers\":true}");
     send_event("initialized");
   } else if (c == "launch" || c == "attach") {
     // Das Programm laeuft schon; stopOnEntry haelt vor der ersten Anweisung
@@ -426,11 +557,13 @@ void handle(const Request &r) {
     d.wake.notify_all();
   } else if (c == "threads") {
     respond(r, "{\"threads\":[{\"id\":1,\"name\":\"main program\"}]}");
-  } else if (c == "stackTrace") {
-    if (d.halted && !d.go) stack_trace(r);
-    else refuse(r, "The program is running");
-  } else if (c == "scopes") {
-    respond(r, "{\"scopes\":[]}");   // Werte: DB3
+  } else if (c == "stackTrace" || c == "scopes" || c == "variables" || c == "setVariable" || c == "evaluate") {
+    if (!d.halted || d.go)       refuse(r, "The program is running");
+    else if (c == "stackTrace")  stack_trace(r);
+    else if (c == "scopes")      scopes(r);
+    else if (c == "variables")   variables(r);
+    else if (c == "setVariable") set_variable(r);
+    else                         evaluate(r);
   } else if (c == "continue") {
     resume(-1);
   } else if (c == "next") {

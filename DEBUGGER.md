@@ -6,6 +6,28 @@ Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED
 in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
 (Nutzer 2026-12-06).
 
+## Stand DB3 (2026-12-06) — Werte
+
+- **`bb_debug_values.h`** (neu, nur für `bb_debug.cpp`): zeigen, aufklappen, ändern, Ausdrücke.
+  Anfragen `scopes`, `variables`, `setVariable`, `evaluate`, nur während des Halts.
+- **Bereiche:** `Local` je Aufruf (im Hauptprogramm dessen Variablen), `Global` mit den `Dim`-Feldern,
+  `Constants`, `Types`. Leere Bereiche fehlen.
+- **Schreibweise:** `tempo# = 2.5`, `name$ = "Bob"`, `weg.Gegner = Null`. Ein Objekt zeigt seine
+  einfachen Felder gleich mit: `held.Gegner = {leben = 5, tempo# = 2.5, name$ = "Bob"}`. Ein Feld
+  zeigt seine Grenzen wie im Quelltext: `welt = (3, 2)`, `a = [2]`.
+- **Aufklappen auf Klick**, auch im Kreis. Felder und Objektlisten lassen sich blättern (`start`,
+  `count`); ohne `count` kommen höchstens 10.000 Einträge. Ein String wird nach 10.000 Bytes
+  abgeschnitten.
+- **Ändern:** Zahlen (auch `$ff`, `%101`, `True`), Texte mit oder ohne Anführungszeichen, Objekte nur
+  auf `Null`. Abgelehnte Eingaben ändern nichts. Konstanten sind fest; nach einem Laufzeitfehler
+  lässt sich nur noch nachsehen.
+- **Ausdrücke:** `held\ziel\leben`, `welt(x, y + 1)`, `a[i]`. Mehr als im Entwurf: Ein Index darf eine
+  Summe oder Differenz sein, sonst zeigte der Mauszeiger über `a(i - 1)` nichts. Funktionen nie.
+- **Tests:** drei DAP-Fälle mit `tests/debug/dap/werte.bb`, dazu Werte beim Laufzeitfehler.
+  Windows und Linux 31/31 in `tests/debug/`. BLTZCRFT, vor der ersten Anweisung angehalten: 505
+  Einträge gelesen, jede Variable und Konstante über ihren Namen noch einmal, alle gleich.
+  Volle Windows-Suite 548/548.
+
 ## Stand DB2 (2026-12-06) — Verbindung, Haltepunkte, Schritte
 
 - **`bb_debug.cpp`** (neu, drittes Mitglied von `libbltzrt.a`, nur in einem Debug-Bau gelinkt): der
@@ -16,7 +38,7 @@ in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein geme
   `configurationDone`. Ohne die Variable oder ohne Gegenstelle läuft es einfach los.
 - **Anfragen:** `initialize`, `launch`/`attach` (`stopOnEntry`), `setBreakpoints`,
   `setExceptionBreakpoints`, `configurationDone`, `threads`, `stackTrace`, `continue`, `next`,
-  `stepIn`, `stepOut`, `pause`, `terminate`, `disconnect`. `scopes` ist leer bis DB3.
+  `stepIn`, `stepOut`, `pause`, `terminate`, `disconnect`.
 - **Haltepunkte** rücken auf die nächste Anweisung, die Antwort nennt die echte Stelle. Sie lassen
   sich setzen und löschen, während das Programm läuft.
 - **Anhalten** wirkt auch in `Delay`, `WaitKey` und `Flip`. **Beenden** räumt an der nächsten Marke

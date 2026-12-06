@@ -140,6 +140,34 @@ class Session {
     return stackFrames.map((f) => `${f.name} ${f.source.name}:${f.line}`);
   }
 
+  // Werte: "name = wert", wie sie die IDE zeigt
+  async scope(name, frame = 0) {
+    const { stackFrames } = await this.request('stackTrace', { threadId: 1 });
+    const { scopes } = await this.request('scopes', { frameId: stackFrames[frame].id });
+    return scopes.find((x) => x.name === name).variablesReference;
+  }
+
+  async children(variablesReference, page = {}) {
+    return (await this.request('variables', { variablesReference, ...page })).variables;
+  }
+
+  async list(ref, page) { return (await this.children(ref, page)).map((v) => `${v.name} = ${v.value}`); }
+
+  // Klappt der Reihe nach auf: open(bereich, 'held.Gegner', 'ziel.Gegner')
+  async open(ref, ...names) {
+    for (const n of names) ref = (await this.children(ref)).find((v) => v.name === n).variablesReference;
+    return ref;
+  }
+
+  async eval(expression, frame = 0) {
+    const { stackFrames } = await this.request('stackTrace', { threadId: 1 });
+    return (await this.request('evaluate', { expression, frameId: stackFrames[frame].id, context: 'hover' })).result;
+  }
+
+  async set(variablesReference, name, value) {
+    return (await this.request('setVariable', { variablesReference, name, value })).value;
+  }
+
   async exit() { return limit(this.exited, 'the program to end'); }
 
   kill() {

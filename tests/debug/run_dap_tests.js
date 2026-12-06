@@ -26,6 +26,7 @@ const built = {};
 const program = (name) => (built[name] ??= build(path.join(srcDir, name + '.bb')));
 
 const main = path.join(srcDir, 'ablauf.bb');
+const werte = path.join(srcDir, 'werte.bb');
 const rechnen = path.join(srcDir, 'teile', 'rechnen.bb');
 
 const cases = {
@@ -184,12 +185,103 @@ const cases = {
     assert.strictEqual(s.err, '');
   },
 
+  async 'values: variables of every kind'(s) {
+    await s.start(program('werte'));
+    await s.configure({ [werte]: [37] });
+    assert.strictEqual(await s.stopped(), 'breakpoint Zeige werte.bb:37');
+    const bob = '{leben = 5, tempo# = 2.5, name$ = "Bob"}', eva = '{leben = 0, tempo# = 0.0, name$ = "Eva"}';
+    assert.deepStrictEqual(await s.list(await s.scope('Local')), ['n = 3', 't$ = "par"', 'feld# = [2]', 'punkte = 1']);
+    assert.deepStrictEqual(await s.list(await s.open(await s.scope('Local'), 'feld#')), ['[0] = 0.0', '[1] = 0.5', '[2] = 0.0']);
+    assert.deepStrictEqual(await s.list(await s.scope('Local', 1)),
+      ['g.Gegner = ' + eva, 'weg.Gegner = Null', 'x = 2', 'y# = 0.25', 's$ = "Grüße"']);
+    const global = await s.scope('Global');
+    assert.deepStrictEqual(await s.list(global), ['punkte = 42', 'held.Gegner = ' + bob, 'welt = (3, 2)',
+      'namen$ = (1)', 'gross = (25000)', 'feinde.Gegner = (1)']);
+    assert.deepStrictEqual(await s.list(await s.scope('Constants')), ['ANZAHL = 3', 'PI_HALB# = 1.5', 'TITEL$ = "Konstante"']);
+    // Im Kreis: held -> ziel -> ziel ist wieder held
+    assert.deepStrictEqual(await s.list(await s.open(global, 'held.Gegner', 'ziel.Gegner', 'ziel.Gegner')),
+      ['leben = 5', 'tempo# = 2.5', 'name$ = "Bob"', 'ziel.Gegner = ' + eva, 'beute = [2]']);
+    assert.deepStrictEqual(await s.list(await s.open(global, 'welt')),
+      ['(0, ...) = (2)', '(1, ...) = (2)', '(2, ...) = (2)', '(3, ...) = (2)']);
+    assert.deepStrictEqual(await s.list(await s.open(global, 'welt', '(2, ...)')), ['(2, 0) = 0', '(2, 1) = 21', '(2, 2) = 0']);
+    assert.deepStrictEqual(await s.list(await s.open(global, 'feinde.Gegner')), ['(0) = Null', '(1) = ' + eva]);
+    // Blaettern, und ohne Blaettern eine Obergrenze
+    const gross = await s.open(global, 'gross');
+    assert.deepStrictEqual(await s.list(gross, { filter: 'indexed', start: 19999, count: 2 }), ['(19999) = 0', '(20000) = 9']);
+    assert.deepStrictEqual(await s.list(gross, { filter: 'named' }), []);
+    assert.strictEqual((await s.children(gross)).length, 10000);
+    // Alle Objekte eines Type; das geloeschte fehlt
+    const types = await s.scope('Types');
+    assert.deepStrictEqual(await s.list(types), ['Gegner = 2 objects', 'Leer = 0 objects']);
+    assert.deepStrictEqual(await s.list(await s.open(types, 'Gegner')), ['1 = ' + bob, '2 = ' + eva]);
+    assert.deepStrictEqual(await s.list(await s.open(types, 'Gegner'), { start: 1, count: 1 }), ['2 = ' + eva]);
+    // Ein Global hinter einem gleichnamigen Local hat hier keinen Namen
+    assert.strictEqual((await s.children(global))[0].evaluateName, undefined);
+    s.kill();
+  },
+
+  async 'values: expressions'(s) {
+    await s.start(program('werte'));
+    await s.configure({ [werte]: [37] });
+    await s.stopped();
+    for (const [text, want] of [['n', '3'], ['N%', '3'], [' t$ ', '"par"'], ['punkte', '1'], ['ANZAHL', '3'],
+      ['held\\name$', '"Bob"'], ['held.Gegner\\ziel\\ziel\\leben', '5'], ['held\\beute[1]', '7'], ['feld[n-2]', '0.5'],
+      ['welt(2, 1)', '21'], ['WELT(n - 1, feinde(1)\\leben + 1)', '21'], ['feinde(1)\\name', '"Eva"'], ['feinde(0)', 'Null'],
+      ['welt', '(3, 2)'], ['gross(20000)', '9']]) assert.strictEqual(await s.eval(text), want, text);
+    assert.strictEqual(await s.eval('punkte', 1), '42');   // im Hauptprogramm gilt das Global
+    assert.strictEqual(await s.eval('s', 1), '"Grüße"');
+    for (const [text, want] of [['x', /No variable here: x/], ['held\\mut', /No such field in Gegner: mut/],
+      ['feinde(0)\\leben', /Object does not exist/], ['welt(4, 0)', /out of bounds/], ['feld[-1]', /out of bounds/],
+      ['welt(1)', /Not enough/], ['namen(0, 0)', /Too many/], ['Zeige(1, "a")', /No variable here/], ['n = 5', /Only variables/],
+      ['n\\x', /Not an object/], ['welt(y, 0)', /No variable/], ['feld[t]', /whole number/], ['', /Name expected/],
+      ['n(1)', /Not an array/], ['feld[1', /\] expected/], ['gross('.repeat(60) + '1', /Too deeply/]])
+      await assert.rejects(s.eval(text), want, text);
+    s.kill();
+  },
+
+  async 'values: change'(s) {
+    await s.start(program('werte'));
+    await s.configure({ [werte]: [37] });
+    await s.stopped();
+    const local = await s.scope('Local'), global = await s.scope('Global'), mainVars = await s.scope('Local', 1);
+    assert.strictEqual(await s.set(local, 'n', ' 10 '), '10');
+    assert.strictEqual(await s.set(local, 't$', '"a"b"'), '"a"b"');
+    assert.strictEqual(await s.set(global, 'punkte', '$ff'), '255');
+    assert.strictEqual(await s.set(mainVars, 'x', 'True'), '1');
+    assert.strictEqual(await s.set(mainVars, 'y#', '-.5'), '-0.5');
+    assert.strictEqual(await s.set(mainVars, 's$', 'Öl'), '"Öl"');
+    assert.strictEqual(await s.set(mainVars, 'g.Gegner', 'null'), 'Null');
+    const held = await s.open(global, 'held.Gegner');
+    assert.strictEqual(await s.set(held, 'name$', 'Uwe'), '"Uwe"');
+    assert.strictEqual(await s.set(await s.open(held, 'beute'), '[2]', '%101'), '5');
+    assert.strictEqual(await s.set(await s.open(global, 'welt', '(3, ...)'), '(3, 0)', '-7'), '-7');
+    assert.strictEqual(await s.set(await s.open(global, 'namen$'), '(1)', '"zwei"'), '"zwei"');
+    const eva = await s.open(await s.scope('Types'), 'Gegner', '2');
+    assert.strictEqual(await s.set(eva, 'name$', 'Ina'), '"Ina"');
+    for (const [ref, name, value, want] of [[local, 'n', '12abc', /whole number/], [local, 'n', '2.5', /whole number/],
+      [local, 'n', '99999999999', /whole number/], [mainVars, 'y#', 'viel', /Not a number/], [global, 'held.Gegner', '5', /only be set to Null/],
+      [global, 'welt', '1', /one by one/], [local, 'fehlt', '1', /No such variable/], [await s.scope('Constants'), 'ANZAHL', '4', /constant/],
+      [await s.open(await s.scope('Types'), 'Gegner'), '1', 'Null', /Only a variable/], [9999, 'n', '1', /No longer valid/]])
+      await assert.rejects(s.set(ref, name, value), want, `${name} = ${value}`);
+    assert.strictEqual(await s.eval('n'), '10');   // ein abgelehnter Wert aendert nichts
+    assert.strictEqual(await s.go('next'), 'step main program werte.bb:28');
+    await assert.rejects(s.children(local), /No longer valid/);   // die Nummern galten fuer den letzten Halt
+    await s.request('continue', { threadId: 1 });
+    await assert.rejects(s.request('evaluate', { expression: 'x' }), /running|closed/);
+    assert.strictEqual(await s.exit(), 0);
+    assert.strictEqual(s.out, 'a"b10\n1 -0.5 \xd6l\n255 Uwe 5 -7 zwei\ng ist Null\nIna\n');
+  },
+
   async 'runtime error: stops first, then ends'(s) {
     await s.start(program('fehler'));
     await s.configure();
     assert.strictEqual(await s.stopped(), 'exception Setze fehler.bb:7');
     assert.strictEqual(s.last.text, 'Array index out of bounds');
     assert.deepStrictEqual(await s.stack(), ['Setze fehler.bb:7', 'main program fehler.bb:4']);
+    // Ansehen geht noch, aendern nicht mehr
+    assert.strictEqual(await s.eval('i'), '4');
+    assert.strictEqual(await s.eval('feld'), '(3)');
+    await assert.rejects(s.set(await s.scope('Local'), 'i', '1'), /ends with this error/);
     await s.request('next', { threadId: 1 });   // weiter geht es nicht
     assert.strictEqual(await s.exit(), 1);
     assert.strictEqual(s.out, 'vorher\n');
