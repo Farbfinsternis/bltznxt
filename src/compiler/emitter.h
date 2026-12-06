@@ -1013,22 +1013,26 @@ public:
     }
   }
 
-  void visit(ArrayAccess *node) override {
-    output << "var_" << toLower(node->name);
-    for (auto &idx : node->indices) {
-      output << ".at(";
+  // a(i,j) als lvalue: bb_at_(bb_at_(var_a, i), j) prueft jede Grenze und
+  // meldet wie das Original (bb_array.h, BUG-243)
+  void emitArrayElement(const std::string &name,
+                        const std::vector<std::unique_ptr<ExprNode>> &indices) {
+    for (size_t k = 0; k < indices.size(); ++k) output << "bb_at_(";
+    output << "var_" << toLower(name);
+    for (auto &idx : indices) {
+      output << ", ";
       emitIntegerContext(idx.get());
       output << ")";
     }
   }
 
+  void visit(ArrayAccess *node) override {
+    emitArrayElement(node->name, node->indices);
+  }
+
   void visit(ArrayAssignStmt *node) override {
-    output << ind() << "var_" << toLower(node->name);
-    for (auto &idx : node->indices) {
-      output << ".at(";
-      emitIntegerContext(idx.get());
-      output << ")";
-    }
+    output << ind();
+    emitArrayElement(node->name, node->indices);
     output << " = ";
     // Wie jede Zuweisung auf den Elementtyp wandeln: "a(0) = 2.5" legt im
     // Original 2 ab (BUG-95). Ohne Dim in Sicht bleibt der Wert, wie er ist.
@@ -1329,13 +1333,15 @@ public:
   // a[i] - ein Element eines festen Arrays. Die Groesse steckt im C++-Typ
   // (std::array), der Index ist derselbe wie im Quelltext: die Referenz
   // rechnet "basis + index*4" ohne jede Verschiebung, "a[n]" hat also die
-  // Indizes 0..n und n+1 Elemente (BUG-59).
+  // Indizes 0..n und n+1 Elemente (BUG-59). bb_vat_ prueft die Grenze
+  // (bb_array.h, BUG-244).
   void visit(VectorAccess *node) override {
     bool prev = inExprCtx; inExprCtx = true;
+    output << "bb_vat_(";
     node->base->accept(this);
-    output << "[";
+    output << ", ";
     emitIntegerContext(node->index.get());
-    output << "]";
+    output << ")";
     inExprCtx = prev;
   }
 
@@ -1345,10 +1351,11 @@ public:
   void visit(VectorAssignStmt *node) override {
     output << ind();
     bool prev = inExprCtx; inExprCtx = true;
+    output << "bb_vat_(";
     node->base->accept(this);
-    output << "[";
+    output << ", ";
     emitIntegerContext(node->index.get());
-    output << "] = ";
+    output << ") = ";
     emitConverted(node->value.get(), vectorElemHintOf(node->base.get()));
     inExprCtx = prev;
     output << ";\n";

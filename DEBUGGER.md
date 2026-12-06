@@ -1,0 +1,293 @@
+# BLTZNXT — Debugger (Konzept)
+
+Stand: 2026-12-06 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle Empfehlungen
+vom Nutzer übernommen 2026-12-06). Teil des „Debugger
+Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED.md)) und dem Debugger
+in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
+(Nutzer 2026-12-06).
+
+## Stand DB0 (2026-12-06) — Feldgrenzen
+
+- **`bb_array.h`** (neu, über `bb_api.h` ganz im Programm): `bb_at_` für `Dim`-Felder, `bb_vat_` für
+  feste Felder `a[n]`. Beide prüfen immer und enden über `bb_RuntimeError` mit den Meldungen des
+  Originals, `Array index out of bounds` und `Blitz array index out of bounds`. Der Emitter schreibt
+  alle Feldzugriffe darüber (vorher `.at()` und ein ungeprüftes `[]`).
+- **Kosten:** `Dim` unverändert (`arrays` 378 ms vorher und nachher). Bei festen Feldern verschwindet
+  die Prüfung, wo g++ den Index kennt. Im ungünstigsten Fall, einer Schleife nur aus Zugriffen mit
+  unbekanntem Index, 140 → 167 ms (lokal) und 126 → 185 ms (Type-Feld) für 256 Millionen Durchläufe.
+- **Folge:** Ein altes Programm, das im Release-Original still über ein festes Feld hinausschrieb,
+  endet jetzt mit einer Meldung. Steht in KNOWN_ISSUES.md.
+- **Tests:** `test_bug243_*`, `test_bug244_*` (vier); volle Windows-Suite 517/517; Linux: 36 Tests mit
+  Feldern, 35 bestanden, `test_3d_klang` ist dort eine bekannte Auslassung.
+
+## Ziel
+
+F5 startet das Programm wie bisher. Es lässt sich an jeder Stelle anhalten, Zeile für Zeile
+weiterführen und ansehen: wo es steht, wer es aufgerufen hat, was in den Variablen steht. Ein
+Laufzeitfehler hält an der Stelle an, an der er passiert, und nennt Datei und Zeile.
+
+Maßstab ist, was der Blitz3D-Debugger **leistet**, nicht wie er aussieht (Nutzer 2026-10-29). Er
+läuft unter Windows und Linux gleich.
+
+**Nicht Ziel:** Code im laufenden Programm ändern, rückwärts laufen, in Plugins oder eingebaute
+Befehle hineinsteigen, Debuggen auf einem anderen Rechner.
+
+## Was das Original kann
+
+Gelesen im offiziellen Repository (`debugger/`, `gxruntime/gxruntime.cpp`, `compiler/stmtnode.cpp`,
+`varnode.cpp`, `bbruntime/`).
+
+| | Blitz3D | BLTZNXT, Ziel |
+|---|---|---|
+| Anhalten, Weiter, Beenden | ja | ja |
+| Einzelschritt: über, hinein, hinaus | ja, je Anweisung | ja |
+| `Stop` im Quelltext | ja | ja |
+| Haltepunkte im Editor | **nein**, nur `Stop` | ja |
+| Aufrufliste mit lokalen Variablen | ja | ja |
+| Globale Variablen, Konstanten | ja | ja |
+| Felder von Type-Objekten | ja, höchstens drei Ebenen tief | ja, beliebig tief auf Klick |
+| `Dim`-Felder | **nein** | ja |
+| Feste Felder `a[3]` | nur die Größe | ja, mit Inhalt |
+| Alle Objekte eines Type | **nein** | ja |
+| Werte ändern | **nein** | ja (Frage 7) |
+| `DebugLog` | ja | ja |
+| Laufzeitfehler | Meldung, steht auf der Anweisung | ebenso, Variablen bleiben ansehbar |
+
+So arbeitet es: Im Debug-Bau ruft jede Anweisung `_bbDebugStmt(pos, datei)` auf, jede Funktion
+`_bbDebugEnter`/`_bbDebugLeave`. Beim Anhalten pausiert die Laufzeit den Ton, setzt Tasten und Maus
+zurück und bearbeitet weiter Fensternachrichten. Schleifen haben eine eigene Marke an `Wend`,
+`Next` und `Until`. Feld- und Objektzugriffe werden nur im Debug-Bau geprüft.
+
+## Was bei uns da ist
+
+- **Günstig:** Der Emitter legt alle lokalen Variablen an den Anfang der C++-Funktion, jede mit
+  festem Typ. Jede Blitz-Anweisung läuft durch `emitStmt`. `SourceMap` führt jede Zeile auf Datei
+  und Zeile zurück, auch hinter `Include`.
+- **Anhalten gibt es schon:** `bb_suspend_` (Fokusverlust im Vollbild) pausiert den Ton und setzt
+  die Eingaben zurück. Alle Wartebefehle und `Flip` laufen durch `bb_PollEvents` oder
+  `bb_plugin_tick_`.
+- **Debug-Schalter:** Die IDE gibt `-d` schon mit (Vorgabe an). Er bewirkt dort heute nur, dass
+  Grafikmodus 0 ein Fenster öffnet; der Bau bleibt `-O2`. Auf der Kommandozeile baut `-d` dagegen
+  `-O0 -g` für die Fehlersuche im erzeugten C++.
+- **Leer:** `Stop` und `RuntimeStats` tun nichts, `DebugLog` schreibt auf stderr.
+- **Fehler ohne Ort:** `bb_RuntimeError` meldet den Text ohne Datei und Zeile und endet.
+
+Zwei Fehler, die dabei auffielen (gemessen 2026-12-06, behoben in DB0):
+
+1. **`Dim`-Feld über die Grenze** (`Dim a(3)`, `a(9)=1`): Das Programm endet mit
+   `terminate called after throwing an instance of 'std::out_of_range'` statt mit
+   `Array index out of bounds` (BUG-243).
+2. **Festes Feld über die Grenze** (`Local a[3]`, `a[9]=1`): Das Programm schreibt still in fremden
+   Speicher und läuft weiter. Das Original meldet im Debug-Bau `Blitz array index out of bounds`
+   (BUG-244).
+
+## Messung: was kostet ein Debug-Bau?
+
+Prototyp im Scratchpad: erzeugtes C++ per Skript mit einer Marke je Anweisung und einem
+Aufrufrahmen je Funktion versehen, der auf alle lokalen Variablen zeigt. `speed_bench`, Windows,
+g++ 14.2, Median aus 3:
+
+| Bau | strings | math | types | banks | arrays | gesamt |
+|---|---|---|---|---|---|---|
+| Release `-O2` | 390 | 558 | 305 | 328 | 377 | **1.958 ms** |
+| nur Zeile merken, `-O2` | 385 | 562 | 309 | 322 | 401 | 1.982 ms |
+| Marken + Rahmen, `-O2` | 377 | 558 | 319 | 399 | 823 | **2.480 ms** |
+| Marken + Rahmen, `-O1` | 397 | 597 | 320 | 466 | 749 | **2.526 ms** |
+| heutiges `-d` (`-O0 -g`) | 1.078 | 822 | 1.028 | 9.345 | 12.164 | 24.442 ms |
+
+Bauzeit BLTZCRFT (4.676 Marken, 235 Funktionen, je ein Lauf): Release 7,8 s, mit Marken `-O2`
+13,7 s, mit Marken `-O1` **8,9 s**. Die EXE wächst um rund 0,4 MB.
+
+Gegenprobe: An jeder Marke eines kleinen `-O2`-Programms Ganzzahl, Kommazahl und Zeichenkette über
+die Rahmen gelesen, alle Werte stimmten; ein von außen geänderter Wert wirkte sofort auf die
+laufende Schleife.
+
+**Folgerung:** Der Debug-Bau bleibt optimiert (`-O1`). Er kostet in der Messung knapp 30 % statt
+den Faktor 12; am stärksten trifft es enge Schleifen über Felder. Nicht gemessen: Bildraten echter
+Spiele und Linux.
+
+## Entwurf
+
+### Überblick
+
+```
+ IDE (Renderer)          IDE (Main-Prozess)            Programm (Debug-Bau)
+ Haltepunkte, Werte  <-> Dienst "debug"           <->  bb_debug.cpp
+ aktuelle Zeile          lauscht auf 127.0.0.1,        verbindet sich, wenn
+                         DAP-Client                    BLTZNXT_DEBUG gesetzt ist
+```
+
+### Weg: eigene Marken statt gdb
+
+Verworfen ist gdb mit Zeilenangaben im erzeugten C++ (`#line`). Es müsste mitgeliefert oder unter
+Linux installiert werden, zeigte C++-Typen statt Blitz-Werten, bräuchte einen unoptimierten Bau
+(Faktor 12) und wüsste nichts von Ton, Fenster und Eingaben. Eigene Marken sind der Weg des
+Originals, verhalten sich auf beiden Systemen gleich und kosten wenig.
+
+### Compiler
+
+Nur im Debug-Bau, das C++ eines Release-Baus bleibt Byte für Byte wie heute:
+
+- **Marke je Anweisung:** `BB_ST(n)` merkt die Nummer im Rahmen und prüft **ein** Byte
+  `bb_dbg_bp_[n]`. Ein Haltepunkt setzt sein Byte. Anhalten und Einzelschritt setzen alle; was
+  davon wirklich hält, entscheidet die Laufzeit. Im Normalfall kostet eine Marke so einen
+  Speicherzugriff und einen Vergleich.
+- **Wo Marken stehen:** vor jeder Anweisung, an `Wend`, `Next`, `Until`/`Forever`, an jeder
+  `ElseIf`-Bedingung und jedem `Case`. `A : B : C` sind drei Marken auf einer Zeile.
+- **Rahmen je Funktion** (und einer für das Hauptprogramm): Funktionsnummer, aktuelle Marke, Zeiger
+  auf Parameter und lokale Variablen, Zeiger auf den Aufrufer. Ein Objekt auf dem Stapel, das sich
+  selbst an- und abmeldet.
+- **Tabellen:** Marken (Datei, Zeile, Spalte), Funktionen, Variablen mit Namen wie im Quelltext,
+  Types mit Feldern, Konstanten. Die Form eines Werts (Zahl, Text, Objekt, Feld von …) liefert ein
+  Template aus dem C++-Typ; der Emitter muss nur Namen kennen.
+- **Offen im Parser:** Nicht jede Anweisung trägt eine Spalte. Ohne Spalte wird die ganze Zeile
+  hervorgehoben; DB1 trägt die fehlenden nach.
+
+### Laufzeit
+
+- **Eigene Quelle `bb_debug.cpp`** als drittes Mitglied von `libbltzrt.a`. Nur ein Debug-Bau
+  spricht sie an, also landet sie auch nur dort in der EXE. Eine zweite Laufzeit-Bibliothek
+  (in SPEED.md offengelassen) ist nicht nötig.
+- **Wer arbeitet:** Das Hauptprogramm hält an einer Marke an und tut dort nichts, außer das Fenster
+  lebendig zu halten. Ein eigener Thread bedient die Verbindung und liest die Werte, solange das
+  Programm steht. So lässt sich auch nach einem Stapelüberlauf noch nachsehen.
+- **Anhalten** wirkt an der nächsten Marke und, über `bb_PollEvents` und `bb_plugin_tick_`, auch
+  während `WaitKey`, `Delay` oder `Flip`. Ausnahme: `Input$` in der Konsole wartet auf die
+  Eingabezeile, dort greift Anhalten erst danach.
+- **Während des Halts:** Ton aus, Tasten und Maus zurückgesetzt (wie `bb_suspend_`), ein
+  versteckter Mauszeiger wird sichtbar, das Fenster bleibt verschiebbar und zeigt das letzte Bild.
+  Ein Mehrspieler-Programm ist für die anderen so lange eingefroren und fliegt irgendwann heraus.
+- **Schritte** wie im Original über die Aufruftiefe. Ein Haltepunkt in einer übersprungenen
+  Funktion hält trotzdem. `Gosub` hat keinen eigenen Rahmen.
+- **Laufzeitfehler:** `bb_RuntimeError`, Plugin-Fehler, Division durch 0 und Zugriffsfehler melden
+  erst an den Debugger und warten; danach endet das Programm. Ohne Debugger nennt die Meldung im
+  Debug-Bau Datei und Zeile: `Runtime Error: Object does not exist (gegner.bb, line 42)`. Das
+  kommt auch Nutzern der Blitz3D-IDE zugute.
+- **`DebugLog`** geht an den Debugger, sonst wie heute auf stderr. **`Stop`** hält an, ohne
+  Debugger läuft das Programm weiter (Entscheidung 2026-10-04). **`RuntimeStats`** schreibt wie im
+  Original die Zahl lebender Objekte ins Debug-Log.
+
+### Verbindung
+
+- Die **IDE lauscht** auf `127.0.0.1`, freier Port, und setzt `BLTZNXT_DEBUG=<port>:<token>` für
+  das Programm. Das **Programm verbindet sich** und weist sich mit dem Token aus. Es öffnet also
+  nie selbst einen Port; eine Firewall-Frage ist nicht zu erwarten, zu prüfen in DB2.
+- Ohne die Variable verbindet sich ein Debug-Bau mit nichts. Andere Adressen als der eigene Rechner
+  sind nicht einstellbar. Das Programm löscht die Variable nach dem Lesen, damit ein mit `ExecFile`
+  gestartetes Programm sie nicht erbt.
+- Bricht die Verbindung ab (IDE geschlossen), läuft das Programm ohne Debugger weiter.
+- NETWORKING.md verspricht eine vollständige Liste aller Verbindungen und bekommt diese dazu.
+
+### Sprache der Verbindung: Debug Adapter Protocol
+
+DAP ist das offene Protokoll, das VS Code und andere Editoren sprechen. Die Laufzeit beantwortet
+eine feste Auswahl direkt: `initialize`, `setBreakpoints`, `configurationDone`, `threads`,
+`stackTrace`, `scopes`, `variables`, `setVariable`, `evaluate`, `continue`, `next`, `stepIn`,
+`stepOut`, `pause`, `disconnect`, `terminate`; Ereignisse `initialized`, `stopped`, `continued`,
+`output`, `terminated`.
+
+- **Dafür:** Bedeutung und Ablauf sind fertig beschrieben. Der Wunsch nach einer dokumentierten
+  Schnittstelle zwischen Laufzeit und IDE (Nutzer 2026-10-29) ist damit erfüllt, und andere
+  Editoren bekämen später mit einer kleinen Erweiterung denselben Debugger.
+- **Preis:** JSON in der Laufzeit. Ein kleiner Leser steckt schon im glTF-Lader (`bb_Json_`), ein
+  Schreiber fehlt.
+- Texte gehen als UTF-8 hinaus (Blitz-Zeichenketten sind Windows-1252), Pfade ebenso.
+
+### Werte
+
+- **Bereiche:** Lokal je Aufruf, Global, Konstanten, dazu **Types**: je Type die Zahl lebender
+  Objekte, aufklappbar in Listenreihenfolge.
+- **Geladen wird auf Klick**, große Felder in Blöcken zu 100. Ein `Dim welt(255,255)` kostet
+  nichts, solange es niemand aufklappt; im Kreis verweisende Objekte sind kein Problem.
+- **Schreibweise wie im Quelltext:** `held.Gegner`, `x# = 2.5`, `name$ = "Bob"`, `ziel.Gegner = Null`.
+- **Ausdrücke** (Überwachen, Mauszeiger über einer Variable): Namen, `\feld`, `feld(i,j)`, `a[i]`.
+  Keine Funktionsaufrufe, denn ein Blick auf einen Wert darf das Programm nicht verändern.
+- Später denkbar: Entity-Handles auflösen („Mesh, Position 1/2/3“).
+
+### IDE
+
+Eine Erweiterung `debugger` auf den vorhandenen Erweiterungspunkten, im Main-Prozess ein Dienst
+`debug` (lauschen, DAP-Client). Der Kern bleibt unberührt.
+
+- **Haltepunkte:** Klick an den Rand neben der Zeilennummer oder F9. Sie wandern beim Bearbeiten
+  mit, werden je Datei gemerkt und nie in die `.bb` geschrieben. Steht auf der Zeile keine
+  Anweisung, rückt der Haltepunkt beim Start auf die nächste.
+- **Beim Halt:** Datei öffnen, aktuelle Anweisung hervorheben, IDE nach vorn. Beim Weiterlaufen
+  kommt das Spielfenster nach vorn.
+- **Ansichten:** rechts Variablen, Überwachen und Aufrufliste, unten ein Reiter „Debug-Log“ neben
+  „Output“. Sie erscheinen mit der Debug-Sitzung und verschwinden danach.
+- **Fehler:** Meldung über der Zeile im Editor statt eines Dialogs, Variablen bleiben ansehbar,
+  dann „Beenden“.
+- **Tasten** (Original: keine Tastenkürzel in der Ressource `debugger.rc` gefunden): F5 im Halt =
+  Weiter, F9 Haltepunkt, F10 Schritt über, F11 hinein, Umschalt+F11 hinaus, Umschalt+F5 Beenden.
+  Keins davon ist in der IDE anders belegt; F5 bekommt nur im Halt die zweite Bedeutung.
+- **Quelltext inzwischen geändert:** Die IDE sagt, dass das laufende Programm älter ist.
+- **Gehe zur Definition** (F12, Strg+Klick) für Funktionen, Types, Konstanten, Globale und Labels,
+  auch über `Include`. Es braucht den Debugger nicht, steht aber in der Roadmap für dieses Update.
+
+### Was ein Debug-Bau ist
+
+| Aufruf | Ergebnis |
+|---|---|
+| IDE, F5, „Debug-Modus?“ an (Vorgabe) | Marken, `-O1`, Debugger |
+| IDE, F5, Debug aus | Release, wie heute |
+| IDE, „Create Executable“ | **immer ohne Marken**, auch mit Debug an |
+| Blitz3D-IDE, F5 mit Debug | Marken, kein Debugger, Fehler mit Datei und Zeile |
+| `blitzcc -d x.bb` | Marken, `-O1` (heute `-O0 -g`, Frage 3) |
+
+## Arbeitspakete
+
+| Paket | Inhalt | fertig, wenn |
+|---|---|---|
+| **DB0** | Feldgrenzen melden (BUG-243, BUG-244), auch ohne Debug | Meldungen wie im Original, Suite grün |
+| **DB1** | Compiler: Marken, Rahmen, Tabellen; Fehler mit Datei, Zeile und Aufrufliste auf stderr | Release-C++ aller Tests unverändert, Suite auch mit `-d` grün |
+| **DB2** | `bb_debug.cpp`: Verbindung, DAP, Haltepunkte, Schritte, Anhalten; Prüf-Client in `tests/debug/` | Prüf-Client steuert Programme unter Windows und Linux |
+| **DB3** | Werte: Variablen, Types, Felder, Listen, Ausdrücke, Ändern | Prüf-Client liest und setzt jede Art von Wert |
+| **DB4** | Halten im echten Programm: Fenster, Ton, Uhr, Maus, Vollbild, Fehler, Stapelüberlauf | BLTZCRFT und Blox'n'Balls halten an und laufen sauber weiter (Fenstertests nach OK des Nutzers) |
+| **DB5** | IDE: Dienst, Befehle, Haltepunkte, aktuelle Zeile, Aufrufliste, Variablen, Debug-Log | UI-Szenario mit echtem Programm grün, Windows und Linux |
+| **DB6** | IDE: Überwachen, Werte unter dem Mauszeiger, Gehe zur Definition | UI-Szenarien grün |
+| **DB7** | Anleitung `DEBUGGING.md` (englisch), README, KNOWN_ISSUES, NETWORKING, Pakete, Release 0.10.0 | veröffentlicht |
+
+DB0 und DB1 bringen schon allein etwas: Fehler mit Datei und Zeile. Nach DB5 ist der Debugger in
+der IDE benutzbar und ein guter Zeitpunkt für das nächste Testpaket.
+
+## Risiken
+
+- **Marken und `Goto`:** Im C++ darf ein Sprung keine Initialisierung überspringen. Der Rahmen
+  steht deshalb ganz oben in der Funktion, Marken sind reine Anweisungen. DB1 prüft das mit allen
+  `Goto`/`Gosub`-Tests im Debug-Bau.
+- **Zeitverhalten:** Enge Schleifen laufen im Debug-Bau bis zu doppelt so lange (Messung `arrays`).
+  Ein Spiel, das ohnehin knapp läuft, ruckelt dann. Abhilfe ist wie in Blitz3D: Debug ausschalten.
+- **Endlose Rekursion:** `-O2` machte im Test aus einer solchen Funktion eine Endlosschleife ohne
+  Fehlermeldung. Mit Rahmen sollte sie als Stapelüberlauf enden; DB4 prüft es.
+- **Suite:** Ein zweiter Lauf mit `-d` verdoppelt die Zeit. Er ist für DB1 nötig, danach reicht
+  eine Auswahl.
+
+## Fragenkatalog
+
+**Alle Empfehlungen vom Nutzer übernommen (2026-12-06).**
+
+1. **Weg:** eigene Marken im Debug-Bau statt gdb? *Empfehlung: ja.*
+2. **Protokoll:** Laufzeit spricht direkt DAP, die IDE lauscht auf `127.0.0.1`, das Programm
+   verbindet sich mit Token? *Empfehlung: ja.* Alternative wäre ein eigenes, kleineres Protokoll;
+   dann müssten wir es selbst beschreiben, und andere Editoren blieben außen vor.
+3. **`blitzcc -d`** bekommt die neue Bedeutung (Marken, `-O1`); das alte `-O0 -g` zieht auf einen
+   Schalter `-cppdebug` um? *Empfehlung: ja.* `-d` heißt dann in IDE und Konsole dasselbe. Das alte
+   Verhalten braucht nur, wer BLTZNXT selbst entwickelt.
+4. **Feldgrenzen immer prüfen**, auch im Release? Das Original prüft nur im Debug-Bau. *Empfehlung:
+   ja*, nach der Linie vom 2026-09-23 (Handles immer prüfen). `Dim` wird heute schon geprüft, nur
+   die Meldung ist falsch; bei `a[i]` kommt ein Vergleich dazu, DB0 misst die Kosten.
+5. **Datei und Zeile auch im Release-Bau?** Kostet im Benchmark gut 1 % (Felder rund 6 %) und
+   schreibt Dateinamen in die EXE. *Empfehlung: nein*, wie in Blitz3D. F5 läuft ab Werk mit Debug,
+   beim Entwickeln ist der Ort also immer da.
+6. **Uhr beim Halt:** `MilliSecs` und Timer stehen still, solange das Programm angehalten ist? Im
+   Original laufen sie weiter, und Spiele mit Zeitdifferenz machen danach einen Satz. *Empfehlung:
+   anhalten.* Ohne Debugger ändert sich nichts.
+7. **Werte ändern** (Zahlen und Texte, Objekte nur auf `Null`) schon im ersten Release? Das Original
+   konnte es nicht. *Empfehlung: ja*, der Prototyp zeigt, dass es einfach ist.
+8. **Vollbild:** Eine Debug-Sitzung läuft immer im Fenster, auch bei `Graphics 800,600,32,1`?
+   *Empfehlung: ja*, mit einer Einstellung zum Abschalten. Sonst verdeckt das angehaltene Spiel
+   die IDE.
+9. **Haltepunkte mit Bedingung** (`leben < 1`) und Zählern: jetzt oder später? *Empfehlung:
+   später.* `If leben < 1 Then Stop` leistet dasselbe und geht ab DB2.
+10. **Tasten** F9, F10, F11, Umschalt+F11 und F12 wie in Visual Studio? *Empfehlung: ja.*

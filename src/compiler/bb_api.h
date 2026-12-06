@@ -28,6 +28,7 @@
 #include "bb_object.h"   // Typobjekte: bb_ref, bb_obj_*
 #include "bb_data.h"     // Data, Read, Restore
 #include "bb_peek.h"     // Peek, Poke
+#include "bb_array.h"    // Feldzugriffe mit Grenzpruefung
 
 // ---- Werte statt Schalter ----
 

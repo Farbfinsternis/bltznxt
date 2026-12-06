@@ -143,6 +143,10 @@ counted as bugs and are not planned to be fixed:
   empty. (BUG-147)
 - **`CallDLL`** does nothing and returns 0 — part of the decision not to support userlibs
   (see above). (BUG-123)
+- **Array bounds are always checked.** An index outside an array ends the program with
+  "Array index out of bounds" (`Dim`) or "Blitz array index out of bounds" (`Local a[3]`).
+  Blitz3D does this only with debugging enabled; without it, such a program read or wrote
+  foreign memory and often went on.
 - **Invalid programs that Blitz3D rejects may be accepted.** A program that ran in Blitz3D
   never hits these: division by a constant zero (BUG-75), a constant index outside a fixed
   array (BUG-78), `Global x`

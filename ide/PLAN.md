@@ -374,6 +374,7 @@ es lokal, `F:\dev\Blitz3D`, und die Testinstallation mit BLTZNXT). Beispiele der
 oder eine dokumentierte Entscheidung.
 
 ### P7 — Debugger (braucht den Compiler)
+**Konzept: [DEBUGGER.md](../DEBUGGER.md)** (entschieden 2026-12-06, Laufzeit und IDE zusammen).
 Erst **Protokoll entwerfen**, dann bauen; beides gehört in `KNOWN_ISSUES.md` erst dann weg.
 - Compiler/Laufzeit: `-d` erzeugt Anweisungs- und Funktionsmarken, ein Kanal (stdio oder Pipe)
   meldet `stmt`, `enter`, `leave`, `log`, `error` und nimmt `run`, `stop`, `step*`, `end` an.
