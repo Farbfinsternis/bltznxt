@@ -19,6 +19,7 @@
 inline void (*bb_plugin_frame_hook_)() = nullptr;
 inline void bb_plugin_tick_() {
   if (bb_plugin_frame_hook_) bb_plugin_frame_hook_();
+  if (bb_debugger_ && bb_debugger_->tick) bb_debugger_->tick();   // "Anhalten" in der IDE
 }
 
 // ---- Command-line storage (filled by bbInit) ----
@@ -138,7 +139,8 @@ inline void (*bb_idle_hook_)() = nullptr;
 // davor jeweils Nachrichten abholen. Erst dabei erscheint, was in den
 // Frontpuffer gezeichnet wurde (BUG-219).
 void bb_Delay(int ms) {
-  if (!bb_idle_hook_ && !bb_plugin_frame_hook_) { if (ms > 0) bb_sleep_ms_(ms); return; }
+  const bool debugged = bb_debugger_ && bb_debugger_->tick;
+  if (!bb_idle_hook_ && !bb_plugin_frame_hook_ && !debugged) { if (ms > 0) bb_sleep_ms_(ms); return; }
   const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
   for (;;) {
     if (bb_idle_hook_) bb_idle_hook_();
@@ -262,10 +264,11 @@ void bb_ExecFile(const bbString &command) {
 
 // DebugLog schreibt im Original ins Protokoll des IDE-Debuggers
 // (gx_runtime->debugLog); ohne angehaengten Debugger geschieht nichts
-// Sichtbares und das Programm laeuft weiter. Einen Debugger gibt es hier
-// nicht, die Zeile geht deshalb auf stderr - wie RuntimeError - und die
-// Programmausgabe auf stdout bleibt unberuehrt.
+// Sichtbares und das Programm laeuft weiter. Ohne Debugger geht die Zeile hier
+// auf stderr - wie RuntimeError - und die Programmausgabe auf stdout bleibt
+// unberuehrt.
 void bb_DebugLog(const bbString &text) {
+  if (bb_debugger_ && bb_debugger_->log(text)) return;
   std::cerr << text << "\n";
 }
 
@@ -273,16 +276,15 @@ void bb_DebugLog(const bbString &text) {
 // Debugger setzt das Original das Programm aus, bis das Fenster neu
 // aktiviert wird (forceSuspend, gemessen 2026-10-04); das nuetzt ohne
 // Debugger niemandem, darum laeuft es hier weiter (Nutzerentscheidung
-// 2026-10-04, spaeter Haltepunkt fuer die IDE). RuntimeStats oeffnet
-// im Debug-Build die Laufzeitstatistik des Debuggers. Einen Debugger gibt es
-// hier nicht, beide sind darum leer (BUG-195).
-void bb_Stop() {}
-void bb_RuntimeStats() {}
+// 2026-10-04). RuntimeStats schreibt im Original Zahlen ins Protokoll des
+// Debuggers. Ein Release-Bau hat keinen, beide tun dort nichts (BUG-195).
+void bb_Stop()         { if (bb_debugger_) bb_debugger_->stop(); }
+void bb_RuntimeStats() { if (bb_debugger_) bb_debugger_->stats(); }
 
 // Prints an error message to stderr and terminates the program.
 void bb_RuntimeError(const bbString &msg) {
-  if (bb_error_text_) std::cerr << bb_error_text_(msg);
-  else                std::cerr << "Runtime Error: " << msg << "\n";
+  if (bb_debugger_) std::cerr << bb_debugger_->error(msg);
+  else              std::cerr << "Runtime Error: " << msg << "\n";
   std::exit(1);
 }
 

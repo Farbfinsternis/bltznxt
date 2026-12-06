@@ -162,9 +162,10 @@ were the DirectPlay commands, rebuilt on BlitzNext's own protocol (see [NETWORKI
 `blitzcc -k` lists everything that is available; the comparison is between `blitzcc +k` of
 Blitz3D 1.108 and `blitzcc -k`.
 
-`Stop` is available but does not pause the program: in Blitz3D it is a debugger breakpoint,
-and without a debugger Blitz3D suspends the program until its window is activated again.
-`RuntimeStats` likewise does nothing without a debugger.
+`Stop` pauses the program only when a debugger is connected to a debug build (`blitzcc -d`); the
+BLTZNXT IDE does not connect to it yet. Otherwise the program goes on, where Blitz3D suspends it
+until its window is activated again. `RuntimeStats` reports the number of living objects in a debug
+build and does nothing in a release build.
 
 ---
 

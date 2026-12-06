@@ -6,6 +6,37 @@ Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED
 in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
 (Nutzer 2026-12-06).
 
+## Stand DB2 (2026-12-06) — Verbindung, Haltepunkte, Schritte
+
+- **`bb_debug.cpp`** (neu, drittes Mitglied von `libbltzrt.a`, nur in einem Debug-Bau gelinkt): der
+  Debugger in der Laufzeit. `bb_json.h` ist der JSON-Leser aus dem glTF-Lader, jetzt für beide.
+- **Verbindung:** Die IDE lauscht auf 127.0.0.1 und startet das Programm mit
+  `BLTZNXT_DEBUG=<port>:<token>`. Das Programm verbindet sich, löscht die Variable, schreibt
+  `BLTZNXT-DEBUG 1 <token>\r\n` und spricht danach DAP. Es wartet mit der ersten Anweisung auf
+  `configurationDone`. Ohne die Variable oder ohne Gegenstelle läuft es einfach los.
+- **Anfragen:** `initialize`, `launch`/`attach` (`stopOnEntry`), `setBreakpoints`,
+  `setExceptionBreakpoints`, `configurationDone`, `threads`, `stackTrace`, `continue`, `next`,
+  `stepIn`, `stepOut`, `pause`, `terminate`, `disconnect`. `scopes` ist leer bis DB3.
+- **Haltepunkte** rücken auf die nächste Anweisung, die Antwort nennt die echte Stelle. Sie lassen
+  sich setzen und löschen, während das Programm läuft.
+- **Anhalten** wirkt auch in `Delay`, `WaitKey` und `Flip`. **Beenden** räumt an der nächsten Marke
+  auf wie `End`. Kommt das Programm an keiner vorbei (etwa in `Input`), endet es nach drei Sekunden.
+- **Laufzeitfehler** halten erst an und beenden das Programm dann wie bisher.
+- **Verbindung weg:** Das Programm läuft ohne Debugger weiter.
+- **`Stop`** hält an, wenn ein Debugger verbunden ist. **`DebugLog`** geht dann an ihn, mit Datei und
+  Zeile, sonst auf stderr. **`RuntimeStats`** meldet im Debug-Bau die Zahl der lebenden Type-Objekte.
+- **Kosten:** „Schritt über“ setzt alle Marken scharf. Eine Funktion mit 20 Millionen
+  Schleifendurchläufen dauert dabei 0,27 statt 0,03 s.
+- **Firewall:** Das Programm lauscht nie. Windows hat für die Testprogramme keine Regel angelegt, bei
+  eingeschalteter Nachfrage.
+- **Im Stresstest gefunden und behoben:** „Beenden“ direkt nach „Anhalten“ konnte den Halt verpassen,
+  das Programm endete dann erst nach drei Sekunden. Danach 400 von 400 Läufen gut.
+- **Tests:** `tests/debug/run_dap_tests.js` (17 Fälle, eigener kleiner DAP-Client, braucht Node), aus
+  `run_debug_tests.sh` und damit in der Suite. Windows und Linux 28/28 in `tests/debug/`.
+  Volle Windows-Suite 545/545, dazu Netzwerk 40/40 und Plugins 72/72 im Debug-Bau.
+- **Offen für DB4:** Ein angehaltenes Programm bedient sein Fenster nicht, und Ton und Uhr laufen
+  weiter.
+
 ## Stand DB1 (2026-12-06) — Marken, Rahmen, Tabellen
 
 - **`blitzcc -d`** baut jetzt mit Marken und Rahmen und mit `-O1`. Ein Laufzeitfehler nennt den Ort,
@@ -206,7 +237,7 @@ Nur im Debug-Bau, das C++ eines Release-Baus bleibt Byte für Byte wie heute:
 
 - Die **IDE lauscht** auf `127.0.0.1`, freier Port, und setzt `BLTZNXT_DEBUG=<port>:<token>` für
   das Programm. Das **Programm verbindet sich** und weist sich mit dem Token aus. Es öffnet also
-  nie selbst einen Port; eine Firewall-Frage ist nicht zu erwarten, zu prüfen in DB2.
+  nie selbst einen Port; eine Firewall-Frage kommt nicht (geprüft in DB2).
 - Ohne die Variable verbindet sich ein Debug-Bau mit nichts. Andere Adressen als der eigene Rechner
   sind nicht einstellbar. Das Programm löscht die Variable nach dem Lesen, damit ein mit `ExecFile`
   gestartetes Programm sie nicht erbt.

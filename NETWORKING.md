@@ -242,6 +242,9 @@ connection the network code makes, so that game authors can answer that and pass
   telemetry, no update check and no central BlitzNext server. Only the net commands
   (`StartNetGame`, `HostNetGame`, `JoinNetGame`, `FindNetGames`, `NetGameReport`) open
   connections, and only the ones below.
+- The one exception never leaves your computer and is not in a release build: a debug build
+  (`blitzcc -d`) connects to a debugger on `127.0.0.1` when the debugger started it and said so in
+  the environment variable `BLTZNXT_DEBUG`.
 - The game itself runs **directly between the programs**, with the host as the centre. There is
   no relay: no server in between sees or forwards game messages.
 - Outside services only come into play when the program sets a list server. Without one, a game

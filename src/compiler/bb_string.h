@@ -23,9 +23,18 @@ typedef std::string bbString;
 
 // Steht in bb_system.h, das erst nach diesem Header kommt.
 [[noreturn]] void bb_RuntimeError(const bbString &msg);   // bb_system.h; endet mit exit(1)
-// Die ganze Ausgabe eines Laufzeitfehlers. Ein Debug-Bau setzt sie auf seine
-// Fassung mit Datei, Zeile und Aufrufliste (bb_debug.h); sonst nullptr.
-inline std::string (*bb_error_text_)(const std::string &msg) = nullptr;
+
+// Was die Laufzeit dem Debugger meldet (bb_debug.cpp). Nur ein Debug-Bau setzt
+// bb_debugger_; ein Release-Bau kostet es einen Vergleich.
+struct bb_debugger_hooks_ {
+  std::string (*error)(const std::string &msg);   // die ganze Ausgabe, mit Datei und Zeile;
+                                                  // haelt vorher an, wenn die IDE verbunden ist
+  bool (*log)(const std::string &text);           // DebugLog; false: niemand hoert zu
+  void (*stop)();                                 // Stop
+  void (*stats)();                                // RuntimeStats
+  void (*tick)();                                 // solange das Programm wartet; nullptr ohne IDE
+};
+inline bb_debugger_hooks_ *bb_debugger_ = nullptr;
 
 // Pruefungen aus bbruntime/bbstring.cpp (CHKPOS, CHKOFF). Das Original
 // wirft sie auch ohne Debug; das Programm endet dort mit dieser Meldung

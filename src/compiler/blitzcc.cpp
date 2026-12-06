@@ -1014,15 +1014,16 @@ static bool findToolchain(Toolchain &tc) {
 //
 // Was nicht vom Programm abhaengt, uebersetzt blitzcc einmal und linkt es als
 // Archiv libbltzrt.a zu jedem Programm: die Fremdbibliotheken stb_image,
-// dr_mp3, stb_vorbis (bb_thirdparty.cpp) und alle Befehle (bb_runtime.cpp);
-// das Programm sieht davon nur bb_api.h. Ein Stempel - SHA-256 ueber die
+// dr_mp3, stb_vorbis (bb_thirdparty.cpp), alle Befehle (bb_runtime.cpp) und der
+// Debugger (bb_debug.cpp, nur in einem Debug-Bau gelinkt); das Programm sieht
+// davon nur bb_api.h. Ein Stempel - SHA-256 ueber die
 // Quellen der Laufzeit, die Schalter und den Compiler - sagt, ob das Archiv
 // noch passt; sonst baut blitzcc es vor dem Programm neu. Abgelegt wird es in
 // libs/runtime/ von BLTZNXT (das Paket bringt es dort fertig mit), ist das
 // nicht beschreibbar, im Zwischenspeicher des Nutzers. BLTZNXT_RUNTIME_DIR
 // ersetzt den Ort (Tests). -monolithic baut alles wie bisher in einer Einheit.
 
-static const char *const kRuntimeSources[] = {"bb_thirdparty.cpp", "bb_runtime.cpp"};
+static const char *const kRuntimeSources[] = {"bb_thirdparty.cpp", "bb_runtime.cpp", "bb_debug.cpp"};
 static const char *const kRuntimeArchive   = "libbltzrt.a";
 static const char *const kRuntimeStampFile = "libbltzrt.stamp";
 
@@ -1544,7 +1545,7 @@ public:
         fs::path rel = full.lexically_relative(dir);
         if (rel.empty() || *rel.begin() == "..") rel = full.filename();
         // mit "/" auf jedem System
-        return std::make_pair(ansiString(fs::path(rel.generic_string<fs::path::value_type>())), ansiString(full));
+        return std::make_pair(ansiGeneric(rel), ansiString(full));
       });
     }
     emitter.emit(ast.get(), output);

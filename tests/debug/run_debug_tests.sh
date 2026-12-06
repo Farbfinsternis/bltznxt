@@ -1,6 +1,7 @@
 #!/bin/bash
 # Debug-Bau (blitzcc -d, DEBUGGER.md): Laufzeitfehler mit Datei, Zeile und
-# Aufrufliste. Aufruf aus dem Projektordner: bash tests/debug/run_debug_tests.sh
+# Aufrufliste; am Ende der Debugger selbst (run_dap_tests.js).
+# Aufruf aus dem Projektordner: bash tests/debug/run_debug_tests.sh
 #
 # <name>.expected haelt stdout, stderr und Exit-Code fest, Zeilenenden zaehlen
 # nicht. Jedes Programm wird zusaetzlich ohne -d gebaut: dort darf kein Ort
@@ -12,7 +13,7 @@ case "$OSTYPE" in
 esac
 BLITZCC="bin/blitzcc$EXE"
 OUT=bin/debug; mkdir -p "$OUT"
-PASS=0; FAIL=0
+PASS=0; FAIL=0; SKIP=0
 ok()  { echo "PASS: debug/$1"; ((PASS++)); }
 bad() { echo "FAIL: debug/$1"; ((FAIL++)); }
 
@@ -49,5 +50,15 @@ if [ -z "$1" ]; then
     else bad "IDE-Lauf mit Ort"; fi
 fi
 
-echo "Result: $PASS passed, $FAIL failed, 0 skipped"
+# Der Debugger selbst: Haltepunkte, Schritte, Anhalten (braucht Node)
+if [ -z "$1" ]; then
+    if command -v node >/dev/null; then
+        dap=$(node tests/debug/run_dap_tests.js); sed '$d' <<< "$dap"
+        if [[ "$(tail -1 <<< "$dap")" =~ ^Result:\ ([0-9]+)\ passed,\ ([0-9]+)\ failed ]]; then
+            ((PASS += BASH_REMATCH[1])); ((FAIL += BASH_REMATCH[2]))
+        else bad "dap (runner)"; fi
+    else echo "SKIP: debug/dap (node not found)"; ((SKIP++)); fi
+fi
+
+echo "Result: $PASS passed, $FAIL failed, $SKIP skipped"
 [ $FAIL -eq 0 ]

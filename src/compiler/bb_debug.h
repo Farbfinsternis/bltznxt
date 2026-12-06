@@ -10,7 +10,8 @@
 //   - in jede Funktion (und in main) einen Rahmen mit Zeigern auf Parameter
 //     und lokale Variablen,
 //   - ans Dateiende die Tabellen: Marken, Dateien, Globals, Konstanten, Types.
-// Ein Laufzeitfehler nennt damit Datei, Zeile und Aufrufliste.
+// Was daraus wird - Fehler mit Ort, Haltepunkte, die Verbindung zur IDE -, steht
+// in bb_debug.cpp (Teil der fertigen Laufzeit).
 
 #include <array>
 #include <atomic>
@@ -117,7 +118,7 @@ struct bb_dbg_func_   { const char *name; const bb_dbg_local_ *vars; int nvars; 
 
 struct bb_dbg_program_ {
   const bb_dbg_mark_          *marks;   int nmarks;
-  std::atomic<unsigned char>  *stops;   // je Marke ein Byte, 1 = halten
+  std::atomic<unsigned char>  *stops;   // je Marke ein Byte, 0 = weiter
   const bb_dbg_file_          *files;   int nfiles;
   const bb_dbg_global_        *globals; int nglobals;   // auch die Dim-Felder
   const bb_dbg_global_        *consts;  int nconsts;
@@ -137,11 +138,13 @@ struct bb_dbg_frame_ {
   const bb_dbg_func_ *func;
   void *const        *vars;        // Adressen zu func->vars
   bb_dbg_frame_      *up;          // der Aufrufer
+  int                 depth;       // Zahl der Aufrufer, 0 = Hauptprogramm
   // volatile: sonst faellt die Nummer weg, sobald die naechste Marke sie
   // ueberschreibt, und ein Absturz dazwischen nennt die falsche Zeile
   volatile int        mark = -1;
 
-  bb_dbg_frame_(const bb_dbg_func_ &f, void *const *v) : func(&f), vars(v), up(bb_dbg_top_) {
+  bb_dbg_frame_(const bb_dbg_func_ &f, void *const *v)
+      : func(&f), vars(v), up(bb_dbg_top_), depth(up ? up->depth + 1 : 0) {
     bb_dbg_top_ = this;
   }
   ~bb_dbg_frame_() { bb_dbg_top_ = up; }
@@ -149,11 +152,8 @@ struct bb_dbg_frame_ {
   bb_dbg_frame_ &operator=(const bb_dbg_frame_ &) = delete;
 };
 
-// Eine Marke mit gesetztem Byte. Wer dann was tut, kommt mit DB2
-inline void (*bb_dbg_hook_)() = nullptr;
-[[gnu::noinline, gnu::cold]] inline void bb_dbg_hit_() {
-  if (bb_dbg_hook_) bb_dbg_hook_();
-}
+// Eine Marke, deren Byte gesetzt ist (bb_debug.cpp)
+[[gnu::cold]] void bb_dbg_hit_();
 
 #define BB_ST(n)                                                                     \
   (bb_fr_.mark = (n),                                                                \
@@ -162,34 +162,13 @@ inline void (*bb_dbg_hook_)() = nullptr;
 // Durchlauf wieder zur Zeile von While oder For
 #define BB_AT(n) ((void)(bb_fr_.mark = (n)))
 
-// ---- Laufzeitfehler mit Ort ----
+// Erste Zeile von main(): meldet den Debugger bei der Laufzeit an und verbindet
+// sich mit der IDE, wenn sie das Programm gestartet hat
+void bb_dbg_start_();
 
-inline std::string bb_dbg_place_(const bb_dbg_frame_ &f) {
-  const int n = f.mark;
-  if (n < 0 || n >= bb_dbg_tables_.nmarks) return "";
-  const bb_dbg_mark_ &m = bb_dbg_tables_.marks[n];
-  return std::string(" (") + bb_dbg_tables_.files[m.file].name + ", line " + std::to_string(m.line) + ")";
-}
-
-inline std::string bb_dbg_error_lines_(const std::string &msg) {
-  std::string out = "Runtime Error: " + msg;
-  const bb_dbg_frame_ *top = bb_dbg_top_;
-  if (!top) return out + "\n";
-  out += bb_dbg_place_(*top) + "\n";
-  if (!top->up) return out;   // im Hauptprogramm: der Ort steht schon da
-  // Bei einer endlosen Rekursion sind es Zehntausende: die innersten zwanzig
-  // und das Hauptprogramm genuegen
-  int shown = 0, skipped = 0;
-  for (const bb_dbg_frame_ *f = top; f; f = f->up) {
-    if (shown >= 20 && f->up) { ++skipped; continue; }
-    if (skipped) out += "  ... " + std::to_string(skipped) + " more\n";
-    out += std::string("  in ") + (*f->func->name ? f->func->name : "main program") + bb_dbg_place_(*f) + "\n";
-    ++shown;
-  }
-  return out;
-}
-
-// Erste Zeile von main()
-inline void bb_dbg_start_() { bb_error_text_ = &bb_dbg_error_lines_; }
+// blitzcc -monolithic: ohne fertige Laufzeit gehoert der Debugger zum Programm
+#ifndef BB_PREBUILT_RUNTIME
+#include "bb_debug.cpp"
+#endif
 
 #endif // BLITZNEXT_BB_DEBUG_H
