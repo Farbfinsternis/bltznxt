@@ -1,0 +1,2 @@
+Runtime Error: bank access out of bounds (befehl.bb, line 4)
+exit 1

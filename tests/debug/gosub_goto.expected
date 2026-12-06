@@ -1,0 +1,6 @@
+n 1
+n 2
+ok
+zurueck
+Runtime Error: eigener Fehler: 3 (gosub_goto.bb, line 16)
+exit 1

@@ -281,7 +281,8 @@ void bb_RuntimeStats() {}
 
 // Prints an error message to stderr and terminates the program.
 void bb_RuntimeError(const bbString &msg) {
-  std::cerr << "Runtime Error: " << msg << "\n";
+  if (bb_error_text_) std::cerr << bb_error_text_(msg);
+  else                std::cerr << "Runtime Error: " << msg << "\n";
   std::exit(1);
 }
 

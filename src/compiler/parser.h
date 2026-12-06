@@ -270,7 +270,11 @@ private:
   // ergeben kann (`Read a,b,c`); wer es direkt aufruft, verliert die
   // zusaetzlichen stillschweigend.
   void parseStatementInto(std::vector<std::unique_ptr<ASTNode>> &out) {
+    skipNewlines();
+    const Token first = peek();
     auto s = parseStatement();
+    // Nicht jede Anweisung setzt ihre Spalte selbst; sie beginnt hier
+    if (s && s->col == 0 && s->line == first.line) s->col = first.col;
     if (s) out.push_back(std::move(s));
     for (auto &n : nachschlag_) out.push_back(std::move(n));
     nachschlag_.clear();
@@ -623,6 +627,12 @@ private:
       error(t.line, t.col, "'Function' can only appear in main program");
   }
 
+  // Wo das naechste Token steht
+  SrcPos here() const {
+    const Token t = peek();
+    return {t.line, t.col};
+  }
+
   // Den Abschluss eines Blocks verlangen. Steht dort "Function", ist das
   // schon gemeldet (functionInBlock) - keine zweite Meldung, und das Token
   // bleibt fuer die oberste Ebene liegen.
@@ -663,10 +673,11 @@ private:
   // ------------------------------------------------------------------ IF
 
   std::unique_ptr<IfStmt> parseIf() {
-    int ln = peek().line;
-    advance(); // consume IF
+    const SrcPos at = here();
+    advance(); // consume IF or ELSEIF
     auto s = parseIfTail();
-    s->line = ln;
+    s->line = at.line;
+    s->col  = at.col;
     return s;
   }
 
@@ -728,8 +739,7 @@ private:
       // away, so the nested If decides its own form and no EndIf is expected
       // here. "If a=1 Print "x" ElseIf a=2 Print "y"" is accepted (measured).
       if (peekKw() == "ELSEIF") {
-        advance();
-        stmt->elseBlock.push_back(parseIfTail());
+        stmt->elseBlock.push_back(parseIf()); // liest das ELSEIF mit
         return stmt;
       }
       if (peekKw() == "ELSE") {
@@ -757,10 +767,9 @@ private:
 
     std::string kw = peekKw();
     if (kw == "ELSEIF") {
-      advance(); // consume ELSEIF
-      // Treat as "Else If ..." — recurse; nested parseIfTail will consume ENDIF
-      auto nested = parseIfTail();
-      stmt->elseBlock.push_back(std::move(nested));
+      // Treat as "Else If ..." — recurse; the nested parseIfTail will consume
+      // the ENDIF. parseIf() eats the ELSEIF token and notes where it stands.
+      stmt->elseBlock.push_back(parseIf());
     } else if (kw == "ELSE") {
       advance(); // consume ELSE
       stmt->elseBlock = parseBlock({"ENDIF"});
@@ -781,6 +790,7 @@ private:
     auto stmt = std::make_unique<WhileStmt>(std::move(cond));
     stmt->line  = ln;
     stmt->block = parseBlock({"WEND"});
+    stmt->endPos = here();
     closeBlock("WEND", "Expected WEND");
     return stmt;
   }
@@ -793,6 +803,7 @@ private:
     auto stmt  = std::make_unique<RepeatStmt>();
     stmt->line = ln;
     stmt->block = parseBlock({"UNTIL", "FOREVER"});
+    stmt->endPos = here();
 
     std::string kw = peekKw();
     if (kw == "UNTIL") {
@@ -984,6 +995,7 @@ private:
       each->line = ln;
       each->col  = nameTok.col;
       each->block = parseBlock({"NEXT"});
+      each->endPos = here();
       closeBlock("NEXT", "Expected NEXT");
       return each;
     }
@@ -1009,6 +1021,7 @@ private:
     stmt->target   = std::move(target);
     stmt->line  = ln;
     stmt->block = parseBlock({"NEXT"});
+    stmt->endPos = here();
     closeBlock("NEXT", "Expected NEXT");
     return stmt;
   }
@@ -1035,8 +1048,9 @@ private:
       std::string kw = peekKw();
 
       if (kw == "CASE") {
-        advance();
         SelectStmt::Case c;
+        c.pos = here();
+        advance();
         while (true) {
           c.expressions.push_back(parseExpr());
           if (peek().type == TokenType::OPERATOR && peek().value == ",")
@@ -1048,6 +1062,7 @@ private:
         stmt->cases.push_back(std::move(c));
 
       } else if (kw == "DEFAULT") {
+        stmt->defaultPos = here();
         advance();
         stmt->defaultBlock = parseBlock({"ENDSELECT", "CASE", "DEFAULT"});
         // Nach Default verlangt die Referenz End Select; ihr exp() nennt ein

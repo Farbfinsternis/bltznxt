@@ -5,11 +5,13 @@
 #include "commands.h"
 #include "constfold.h" // parseIntLiteral
 #include "plugins.h"
+#include "sourcemap.h"
 #include <cstdio>
 #include <cstring>
 #include "lexer.h" // toLower
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -28,6 +30,7 @@ class Emitter : public ASTVisitor {
     std::string name;   // kleingeschrieben
     std::string hint;
     ExprNode   *vecSize = nullptr;
+    std::string spelled; // wie im Quelltext, fuer den Debugger
   };
 
 public:
@@ -53,6 +56,11 @@ public:
     gosubCount     = 0;
     pluginSlots_.clear();
     pluginSlotList_.clear();
+    dbgMarks_.clear();
+    dbgFiles_.clear();
+    dbgFileIds_.clear();
+    dbgGlobals_.clear();
+    dbgConsts_.clear();
 
     // First pass: collect function and type names for forward reference.
     for (auto &n : prog->nodes) {
@@ -71,6 +79,7 @@ public:
     // blitzcc -monolithic uebersetzt die ganze Laufzeit mit.
     output << "#ifdef BB_PREBUILT_RUNTIME\n#include \"bb_api.h\"\n#else\n"
               "#include \"bb_runtime.h\"\n#endif\n\n";
+    if (dbg_) output << "#include \"bb_debug.h\"\n\n";
     output << kPluginDeclMark;
 
     // Alle Typnamen vorab deklarieren, damit ein Feld auf einen erst
@@ -112,6 +121,7 @@ public:
     for (auto &n : prog->nodes)
       if (auto *td = dynamic_cast<TypeDecl *>(n.get()))
         emitTypeFunctions(td);
+    if (dbg_) emitDebugTypes(prog);
 
     // Emit global variable declarations at file scope (visible to all functions)
     collectGlobals(prog->nodes);
@@ -154,6 +164,7 @@ public:
     // -d steht als Wert in der Laufzeit, nicht als Schalter (SPEED.md, S2):
     // BB_DEBUG gibt blitzcc nur dem Programm mit
     output << "    bb_debug_build_ = BB_DEBUG;\n";
+    if (dbg_) output << "    bb_dbg_start_();\n";
     output << "    bbInit(argc, argv);\n";
     output << kPluginStartMark;
     // Ruecksprungstapel fuer Gosub: im Original ein x86-"call" mit "ret",
@@ -166,7 +177,9 @@ public:
 
     // Declare the locals of main() up front when it contains a label.
     hoistedLocals_.clear();
+    dbgLocals_.clear();
     hoistLocals(prog->nodes);
+    if (dbg_) emitDebugFrame("");
 
     // Emit everything that is not a FunctionDecl or TypeDecl
     for (auto &n : prog->nodes)
@@ -194,6 +207,7 @@ public:
       output << "    }\n";
     }
     output << "}\n";
+    if (dbg_) emitDebugTables(prog);
 
     std::ofstream f(outputPath + ".cpp");
     if (!f.is_open()) {
@@ -552,9 +566,8 @@ public:
       // Check if the else-block is a single nested IfStmt (ElseIf chain)
       if (node->elseBlock.size() == 1 &&
           dynamic_cast<IfStmt *>(node->elseBlock[0].get())) {
-        output << ind() << "} else ";
         // Let the nested IfStmt emit "if (...) {" without leading indent
-        emitElseIf(static_cast<IfStmt *>(node->elseBlock[0].get()));
+        emitElseIfBranch(static_cast<IfStmt *>(node->elseBlock[0].get()));
         return;
       }
       output << ind() << "} else {\n";
@@ -572,7 +585,9 @@ public:
     inExprCtx = prev;
     output << ") {\n";
     indentLevel++;
+    const int head = lastMark();
     for (auto &n : node->block) emitStmt(n.get());
+    emitLoopEnd(node->endPos, head, canFail(node->condition.get()));
     indentLevel--;
     output << ind() << "}\n";
   }
@@ -583,6 +598,7 @@ public:
       output << ind() << "do {\n";
       indentLevel++;
       for (auto &n : node->block) emitStmt(n.get());
+      emitMark(node->endPos);
       indentLevel--;
       output << ind() << "} while (!(";
       bool prev = inExprCtx; inExprCtx = true;
@@ -594,6 +610,7 @@ public:
       output << ind() << "while (true) {\n";
       indentLevel++;
       for (auto &n : node->block) emitStmt(n.get());
+      emitMark(node->endPos);
       indentLevel--;
       output << ind() << "}\n";
     }
@@ -615,6 +632,7 @@ public:
   // redeclaration that g++ rejected against code the user never wrote.
   void visit(ForStmt *node) override {
     const std::string v = toLower(node->varName);
+    const int head = lastMark();
 
     // Writes the loop counter: either the plain variable or, for the array
     // and field forms, the access expression itself (BUG-30). ArrayAccess and
@@ -705,6 +723,7 @@ public:
 
       indentLevel++;
       for (auto &n : node->block) emitStmt(n.get());
+      emitLoopEnd(node->endPos, head, node->target || canFail(node->end.get()));
       indentLevel--;
       output << ind() << "}\n";
       indentLevel--;
@@ -725,6 +744,7 @@ public:
       output << ") {\n";
       indentLevel++;
       for (auto &n : node->block) emitStmt(n.get());
+      emitLoopEnd(node->endPos, head, node->target || canFail(node->end.get()));
       indentLevel--;
       output << ind() << "}\n";
     }
@@ -748,9 +768,17 @@ public:
     output << ";\n";
 
     int num = 0;
+    std::vector<int> caseMarks; // Debug-Bau: eine Marke je Case
     for (auto &c : node->cases) {
       ++num;
       output << ind() << (num == 1 ? "if" : "else if") << " (";
+      if (dbg_) {
+        // Verglichen wird ohne Halt, damit ein Einzelschritt nicht an jedem
+        // Case vorbeikommt; gehalten wird am Case, der passt. Ein Fehler im
+        // Ausdruck eines Case nennt trotzdem dessen Zeile.
+        caseMarks.push_back(newMark(c.pos));
+        output << "BB_AT(" << caseMarks.back() << "), (";
+      }
       bool prev = inExprCtx; inExprCtx = true;
       for (size_t i = 0; i < c.expressions.size(); ++i) {
         // Nicht "_sel_ == ...": ein Case wandelt seinen Wert auf den Typ des
@@ -762,6 +790,7 @@ public:
         if (i + 1 < c.expressions.size()) output << " || ";
       }
       inExprCtx = prev;
+      if (dbg_) output << ")";
       output << ") _selc_ = " << num << ";\n";
     }
     output << ind() << (num == 0 ? "" : "else ") << "_selc_ = 0;\n";
@@ -773,6 +802,7 @@ public:
       ++num;
       output << ind() << (num == 1 ? "if" : "else if") << " (_selc_ == " << num << ") {\n";
       indentLevel++;
+      if (dbg_) output << ind() << "BB_ST(" << caseMarks[num - 1] << ");\n";
       for (auto &n : c.block) emitStmt(n.get());
       indentLevel--;
       output << ind() << "}\n";
@@ -788,6 +818,7 @@ public:
       // away, it simply always runs.
       output << ind() << (first ? "{\n" : "else {\n");
       indentLevel++;
+      emitMark(node->defaultPos);
       for (auto &n : node->defaultBlock) emitStmt(n.get());
       indentLevel--;
       output << ind() << "}\n";
@@ -927,11 +958,14 @@ public:
 
     inFunctionBody = true;
     indentLevel = 1;
+    dbgLocals_.clear();
+    for (auto &p : node->params) dbgLocals_.push_back({p.name, "var_" + toLower(p.name)});
     hoistLocals(node->body);
     std::unordered_set<std::string> paramNames;
     for (auto &p : node->params) paramNames.insert(toLower(p.name));
     auto savedVecVars = vecVars_;
     hoistShadowLocals(node->body, paramNames);
+    if (dbg_) emitDebugFrame(node->name);
     for (auto &n : node->body) emitStmt(n.get());
     inFunctionBody = false;
     hoistedLocals_ = savedHoisted;
@@ -1192,6 +1226,7 @@ public:
   void visit(ForEachStmt *node) override {
     const std::string v = toLower(node->varName);
     const std::string t = toLower(node->typeName);
+    const int head = lastMark();
     // Register the iteration variable in varObjectTypes for nested field access
     if (!node->target) varObjectTypes[v] = t;
 
@@ -1223,6 +1258,7 @@ public:
     output << ").get())) {\n";
     indentLevel++;
     for (auto &n : node->block) emitStmt(n.get());
+    emitLoopEnd(node->endPos, head, node->target != nullptr);
     indentLevel--;
     output << ind() << "}\n";
     if (own) {
@@ -1454,7 +1490,163 @@ private:
 public:
   void setVersion(const std::string &v) { version_ = v; }
 
+  // Debug-Bau (blitzcc -d): Marken, Rahmen und Tabellen (bb_debug.h). map
+  // fuehrt eine Zeile des Datenstroms zu ihrer Datei; fileNames macht aus deren
+  // Namen den zum Anzeigen und den vollen Pfad.
+  using FileNames = std::function<std::pair<std::string, std::string>(const std::string &)>;
+  void setDebug(const SourceMap *map, FileNames fileNames) {
+    dbg_       = map;
+    dbgNaming_ = std::move(fileNames);
+  }
+
 private:
+  // ---- Debug-Bau (DEBUGGER.md, DB1) ----------------------------------------
+  // Ohne setDebug() schreibt nichts hiervon ein Zeichen: das C++ eines
+  // Release-Baus haengt nicht davon ab.
+  struct DbgName { std::string spelled, cpp; };   // Name im Quelltext, im C++
+  struct DbgMark { int file, line, col; };
+  const SourceMap *dbg_ = nullptr;
+  FileNames        dbgNaming_;
+  std::vector<DbgMark> dbgMarks_;
+  std::vector<std::pair<std::string, std::string>> dbgFiles_;
+  std::unordered_map<std::string, int> dbgFileIds_;
+  std::vector<DbgName> dbgLocals_, dbgGlobals_, dbgConsts_;
+
+  // Tut diese Anweisung zur Laufzeit etwas? Ein "Local x" ohne Wert, ein
+  // Label, Data und Const nicht, und ein Program ist nur eine Klammer um die
+  // Anweisungen einer Zeile.
+  static bool isExecutable(ASTNode *n) {
+    if (auto *vd = dynamic_cast<VarDecl *>(n)) return vd->initValue != nullptr;
+    return !dynamic_cast<Program *>(n) && !dynamic_cast<LabelStmt *>(n) &&
+           !dynamic_cast<DataStmt *>(n) && !dynamic_cast<ConstDecl *>(n) &&
+           !dynamic_cast<TypeDecl *>(n) && !dynamic_cast<FunctionDecl *>(n);
+  }
+
+  int newMark(const SrcPos &at) {
+    const SourceLoc loc = dbg_->lookup(at.line);
+    auto [it, fresh] = dbgFileIds_.emplace(loc.file, (int)dbgFiles_.size());
+    if (fresh) dbgFiles_.push_back(dbgNaming_(loc.file));
+    dbgMarks_.push_back({it->second, loc.line, at.col});
+    return (int)dbgMarks_.size() - 1;
+  }
+  int lastMark() const { return (int)dbgMarks_.size() - 1; }
+
+  void emitMark(const SrcPos &at) {
+    if (dbg_) output << ind() << "BB_ST(" << newMark(at) << ");\n";
+  }
+
+  // Wend und Next: eine Marke. Danach wertet C++ die Bedingung im Kopf aus;
+  // kann dabei etwas schiefgehen, gehoert der Fehler zur Zeile des Kopfes.
+  // Nur dann: in einer engen Schleife ist der zweite Schreibzugriff messbar.
+  void emitLoopEnd(const SrcPos &at, int head, bool headCanFail) {
+    if (!dbg_) return;
+    emitMark(at);
+    if (headCanFail) output << ind() << "BB_AT(" << head << ");\n";
+  }
+
+  // Kann dieser Ausdruck einen Laufzeitfehler melden? Variablen, Zahlen und
+  // ihre Vergleiche nicht; Aufrufe, Felder, Objekte und Divisionen schon.
+  bool canFail(ExprNode *e) {
+    if (!e || dynamic_cast<LiteralExpr *>(e) || dynamic_cast<VarExpr *>(e)) return false;
+    if (auto *be = dynamic_cast<BinaryExpr *>(e))
+      return be->op == "/" || be->op == "MOD" || canFail(be->left.get()) || canFail(be->right.get());
+    if (auto *ue = dynamic_cast<UnaryExpr *>(e)) return canFail(ue->expr.get());
+    return true;
+  }
+
+  // Der Rahmen, hinter allen Variablen und vor der ersten Anweisung: kein
+  // Goto kann ihn ueberspringen
+  void emitDebugFrame(const std::string &name) {
+    std::string vars = "nullptr", addrs = "nullptr";
+    if (!dbgLocals_.empty()) {
+      output << ind() << "static constexpr bb_dbg_local_ bb_fl_[] = {";
+      for (auto &v : dbgLocals_)
+        output << "{" << cppLiteral(v.spelled) << ", bb_dbg_type_v_<decltype(" << v.cpp << ")>}, ";
+      output << "};\n" << ind() << "void *const bb_fv_[] = {";
+      for (auto &v : dbgLocals_) output << "&" << v.cpp << ", ";
+      output << "};\n";
+      vars = "bb_fl_";
+      addrs = "bb_fv_";
+    }
+    output << ind() << "static constexpr bb_dbg_func_ bb_ff_ = {" << cppLiteral(name) << ", " << vars
+           << ", " << dbgLocals_.size() << "};\n";
+    output << ind() << "bb_dbg_frame_ bb_fr_(bb_ff_, " << addrs << ");\n";
+  }
+
+  // Types mit ihren Feldern; vor den Funktionen, die ihre Variablen damit
+  // beschreiben. Erst alle erklaeren: ein Feld darf jeden Type halten.
+  void emitDebugTypes(Program *prog) {
+    for (auto &n : prog->nodes)
+      if (auto *td = dynamic_cast<TypeDecl *>(n.get()))
+        output << "template <> struct bb_dbg_struct_of_<struct bb_" << toLower(td->name)
+               << "> { static const bb_dbg_struct_ v; };\n";
+    for (auto &n : prog->nodes) {
+      auto *td = dynamic_cast<TypeDecl *>(n.get());
+      if (!td) continue;
+      const std::string lo = toLower(td->name), s = "struct bb_" + lo;
+      if (!td->fields.empty()) {
+        output << "static const bb_dbg_field_ bb_dbg_fields_" << lo << "_[] = {\n";
+        for (auto &f : td->fields) {
+          const std::string m = "var_" + toLower(f.name);
+          output << "    {" << cppLiteral(f.name) << ", bb_dbg_type_v_<decltype(bb_" << lo << "::" << m
+                 << ")>, [](void *o) -> void * { return &static_cast<" << s << " *>(o)->" << m << "; }},\n";
+        }
+        output << "};\n";
+      }
+      output << "const bb_dbg_struct_ bb_dbg_struct_of_<" << s << ">::v = {" << cppLiteral(td->name) << ", "
+             << (td->fields.empty() ? "nullptr" : "bb_dbg_fields_" + lo + "_") << ", " << td->fields.size()
+             << ",\n    []() -> void * { return bb_obj_first_(bb_" << lo << "_head_); },\n"
+             << "    [](void *o) -> void * { return bb_obj_next_(static_cast<" << s << " *>(o)); }};\n";
+    }
+    output << "\n";
+  }
+
+  void emitDebugTables(Program *prog) {
+    auto count = [this](const char *name, size_t n) {
+      if (n) output << name << ", " << n << ", ";
+      else   output << "nullptr, 0, ";
+    };
+    output << "\n";
+    // Mindestens ein Element: ein leeres Programm hat keine Marke
+    output << "static const bb_dbg_mark_ bb_dbg_marks_[] = {";
+    for (size_t i = 0; i < dbgMarks_.size(); ++i)
+      output << (i % 8 ? " " : "\n    ") << "{" << dbgMarks_[i].line << ", "
+             << std::min(std::max(dbgMarks_[i].col, 0), 65535) << ", " << dbgMarks_[i].file << "},";
+    if (dbgMarks_.empty()) output << "{0, 0, 0}";
+    output << "\n};\nstd::atomic<unsigned char> bb_dbg_stops_[" << std::max<size_t>(dbgMarks_.size(), 1)
+           << "];\n";
+    if (!dbgFiles_.empty()) {
+      output << "static const bb_dbg_file_ bb_dbg_files_[] = {\n";
+      for (auto &[name, path] : dbgFiles_)
+        output << "    {" << cppLiteral(name) << ", " << cppLiteral(path) << "},\n";
+      output << "};\n";
+    }
+    auto names = [this](const char *table, const std::vector<DbgName> &list) {
+      if (list.empty()) return;
+      output << "static const bb_dbg_global_ " << table << "[] = {\n";
+      for (auto &v : list)
+        output << "    {" << cppLiteral(v.spelled) << ", bb_dbg_type_v_<decltype(" << v.cpp << ")>, &" << v.cpp
+               << "},\n";
+      output << "};\n";
+    };
+    names("bb_dbg_globals_", dbgGlobals_);
+    names("bb_dbg_consts_", dbgConsts_);
+    size_t ntypes = 0;
+    for (auto &n : prog->nodes)
+      if (auto *td = dynamic_cast<TypeDecl *>(n.get())) {
+        if (!ntypes++) output << "static const bb_dbg_struct_ *const bb_dbg_types_[] = {\n";
+        output << "    &bb_dbg_struct_of_<struct bb_" << toLower(td->name) << ">::v,\n";
+      }
+    if (ntypes) output << "};\n";
+    output << "const bb_dbg_program_ bb_dbg_tables_ = {bb_dbg_marks_, " << dbgMarks_.size()
+           << ", bb_dbg_stops_, ";
+    count("bb_dbg_files_", dbgFiles_.size());
+    count("bb_dbg_globals_", dbgGlobals_.size());
+    count("bb_dbg_consts_", dbgConsts_.size());
+    if (ntypes) output << "bb_dbg_types_, " << ntypes << "};\n";
+    else        output << "nullptr, 0};\n";
+  }
+
   // Ein C++-Stringliteral; Bytes ausserhalb von ASCII und Steuerzeichen als
   // Oktal-Escape (anders als \x endet \ooo nach drei Ziffern sicher)
   static std::string cppLiteral(const std::string &s) {
@@ -1773,6 +1965,7 @@ private:
 
   // Emit one statement, preceded by the temporaries that fix its order.
   void emitStmt(ASTNode *n) {
+    if (dbg_ && isExecutable(n)) emitMark({n->line, n->col});
     auto savedPins = pinned_;
     pinned_.clear();
     ++indentLevel;
@@ -1945,6 +2138,23 @@ private:
     output << "}\n\n";
   }
 
+  // "} else if (...) { ... }". Im Debug-Bau steht die Marke der Bedingung davor,
+  // dafuer braucht das else einen eigenen Block.
+  void emitElseIfBranch(IfStmt *nested) {
+    if (!dbg_) {
+      output << ind() << "} else ";
+      emitElseIf(nested);
+      return;
+    }
+    output << ind() << "} else {\n";
+    indentLevel++;
+    emitMark({nested->line, nested->col});
+    output << ind();
+    emitElseIf(nested);
+    indentLevel--;
+    output << ind() << "}\n";
+  }
+
   // Helper for ElseIf chains: emit "if (...) { … }" without a leading newline
   void emitElseIf(IfStmt *node) {
     output << "if (";
@@ -1960,8 +2170,7 @@ private:
     if (!node->elseBlock.empty()) {
       if (node->elseBlock.size() == 1 &&
           dynamic_cast<IfStmt *>(node->elseBlock[0].get())) {
-        output << ind() << "} else ";
-        emitElseIf(static_cast<IfStmt *>(node->elseBlock[0].get()));
+        emitElseIfBranch(static_cast<IfStmt *>(node->elseBlock[0].get()));
         return;
       }
       output << ind() << "} else {\n";
@@ -2065,6 +2274,7 @@ private:
                [](unsigned char c){ return (char)std::tolower(c); });
         if (hoistedDims_.count(lo)) continue; // already forward-declared
         hoistedDims_.insert(lo);
+        dbgGlobals_.push_back({ds->name, "var_" + lo});
         noteDimObjectType(lo, ds->typeHint);
         auto [elemType, defVal] = hintToType(ds->typeHint);
         output << ind() << buildVecType(elemType, ds->dims.size())
@@ -2097,7 +2307,7 @@ private:
   void hoistLocals(const std::vector<std::unique_ptr<ASTNode>> &nodes) {
     std::vector<LocalDecl> found;
     collectLocals(nodes, found);
-    for (auto &[lo, hint, vecSize] : found) {
+    for (auto &[lo, hint, vecSize, spelled] : found) {
       if (declaredVars.count(lo)) continue; // global, parameter or seen already
       // A Const and a Dim'd array live at file scope, and visit(FunctionDecl*)
       // reseeds declaredVars from globalVarNames alone - inside a function
@@ -2107,6 +2317,7 @@ private:
       if (hoistedConsts_.count(lo) || hoistedDims_.count(lo)) continue;
       auto [type, defVal] = declType(hint, vecSize);
       output << ind() << type << " var_" << lo << " = " << defVal << ";\n";
+      dbgLocals_.push_back({spelled, "var_" + lo});
       declaredVars.insert(lo);
       hoistedLocals_.insert(lo);
       if (vecSize) vecVars_.insert(lo);
@@ -2142,7 +2353,8 @@ private:
           continue;
         auto [type, defVal] = declType(vd->typeHint, vd->vecSize.get());
         output << ind() << type << " lvar_" << lo << " = " << defVal << ";\n";
-        shadowDecls_[lo] = LocalDecl{lo, vd->typeHint, vd->vecSize.get()};
+        shadowDecls_[lo] = LocalDecl{lo, vd->typeHint, vd->vecSize.get(), vd->name};
+        dbgLocals_.push_back({vd->name, "lvar_" + lo});
       } else if (auto *prog = dynamic_cast<Program *>(n.get())) {
         hoistShadowLocals(prog->nodes, params);
       } else if (auto *if_ = dynamic_cast<IfStmt *>(n.get())) {
@@ -2280,7 +2492,7 @@ private:
     std::string lo = toLower(name);
     for (auto &e : out)
       if (e.name == lo) return;
-    out.push_back(LocalDecl{lo, hint, vecSize});
+    out.push_back(LocalDecl{lo, hint, vecSize, name});
   }
 
   // Every name an expression mentions, in source order. A literal, New, First
@@ -2328,6 +2540,7 @@ private:
         std::string lo = toLower(cd->name);
         if (hoistedConsts_.count(lo)) continue; // skip duplicates
         hoistedConsts_.insert(lo);
+        dbgConsts_.push_back({cd->name, "var_" + lo});
         constNames_.insert(lo);
         declaredVars.insert(lo); // never re-declared as an implicit variable
         // Der semantische Pass hat den Wert schon gefaltet und in den Typ des
@@ -2398,6 +2611,7 @@ private:
                [](unsigned char c){ return (char)std::tolower(c); });
         if (globalVarNames.count(lo)) continue; // skip duplicates
         globalVarNames.insert(lo);
+        dbgGlobals_.push_back({vd->name, "var_" + lo});
         declaredVars.insert(lo); // prevent implicit re-declaration inside functions
         varHints_[lo] = vd->typeHint;
         // Ein Global mit Objekttyp ("Global glist.tGList") muss auch als

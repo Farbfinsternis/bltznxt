@@ -59,6 +59,9 @@ case "$OSTYPE" in
         prog_alive() { pgrep -f -- "$(prog_path "$1")\$" > /dev/null 2>&1; } ;;
 esac
 BLITZCC="bin/blitzcc$EXE"
+# wie in tests/run_tests.sh
+DBG=""; [ -n "$BLTZNXT_TEST_DEBUG" ] && DBG="-d"
+no_place() { if [ -n "$DBG" ]; then sed -E -e '/^  (in |\.\.\. [0-9]+ more)/d' -e 's/^(Runtime Error: .*) \([^()]+, line [0-9]+\)$/\1/'; else cat; fi; }
 
 # Text auf stdin fuer den IPv6-Durchgang umschreiben
 v6text() { sed -e 's/127\.0\.0\.1:\([0-9]\)/[::1]:\1/g' -e 's/127\.0\.0\.1/::1/g'; }
@@ -77,7 +80,7 @@ for c in $CASES; do
     # parallel kompilieren: g++ braucht je Programm etwa 10 s
     for f in "$dir"/*.bb; do
         p=$(basename "$f" .bb)
-        ( "$BLITZCC" "$f" -o "$out/net_${c}_$p" -q 2> "$out/$p.compile" || echo fail > "$out/$p.cfail" ) &
+        ( "$BLITZCC" $DBG "$f" -o "$out/net_${c}_$p" -q 2> "$out/$p.compile" || echo fail > "$out/$p.cfail" ) &
     done
     wait
     for f in "$dir"/*.bb; do
@@ -165,7 +168,7 @@ for c in $CASES; do
                 diff <(echo "$expected") <(echo "$actual") | head -8 | sed 's/^/    /'
             fi
             if [ -f "$dir/$p.expected_stderr" ]; then
-                actual_err=$(grep -v '^\[' "$out/$p.err" 2>/dev/null | tr -d '\r')
+                actual_err=$(grep -v '^\[' "$out/$p.err" 2>/dev/null | tr -d '\r' | no_place)
                 expected_err=$(tr -d '\r' < "$dir/$p.expected_stderr" | $conv)
                 if [ "$actual_err" != "$expected_err" ]; then
                     ok=0

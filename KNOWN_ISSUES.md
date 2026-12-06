@@ -237,9 +237,10 @@ The 3D layer is under active development — see [ROADMAP3D.md](ROADMAP3D.md). B
   fraction of a second. Most of the time goes into the runtime, which is compiled again with
   every program. (WEAK-29)
 - **In the Blitz3D IDE there is no debugger.** BLTZNXT runs from the original IDE (README,
-  "Using the Blitz3D IDE"), but the IDE's debug switch is ignored: programs always run with
-  BLTZNXT's runtime checks and stop with a message, without stepping or a variable view.
+  "Using the Blitz3D IDE"), but without stepping or a variable view. Programs always run with
+  BLTZNXT's runtime checks and stop with a message; with the IDE's debug switch on, the message
+  names the file and the line.
 - **The BLTZNXT IDE (`ide/`) is a work in progress.** You can write, save, build (F5/F6/F7),
   create executables and run programs from it; it has no help browser and no settings page yet
-  (`ide/PLAN.md`, P4 and P5). Its "Debug Enabled?" switch is passed on as `-d`, which our
-  compiler ignores (there is no debugger, see above).
+  (`ide/PLAN.md`, P4 and P5). Its "Debug Enabled?" switch makes runtime errors name the
+  file and the line; there is no debugger yet.

@@ -23,6 +23,13 @@ case "$OSTYPE" in
 esac
 BLITZCC="bin/blitzcc$EXE"
 
+# BLTZNXT_TEST_DEBUG=1: alle Programme im Debug-Bau (blitzcc -d, DEBUGGER.md).
+# Laufzeitfehler nennen dort Datei, Zeile und Aufrufliste; die Erwartungen
+# gelten ohne, den Ort prueft tests/debug/.
+DBG=""; [ -n "$BLTZNXT_TEST_DEBUG" ] && DBG="-d"
+export BLTZNXT_TEST_DEBUG
+no_place() { if [ -n "$DBG" ]; then sed -E -e '/^  (in |\.\.\. [0-9]+ more)/d' -e 's/^(Runtime Error: .*) \([^()]+, line [0-9]+\)$/\1/'; else cat; fi; }
+
 PASS=0; FAIL=0; SKIP=0
 
 # Tests mit bekannten pre-existing Bugs (nicht Refactor-Scope):
@@ -54,7 +61,7 @@ for f in tests/test_*.bb; do
         continue
     fi
 
-    if "$BLITZCC" "$f" -o bin/"$name" -q 2>/dev/null; then
+    if "$BLITZCC" $DBG "$f" -o bin/"$name" -q 2>/dev/null; then
         # Optionaler Output-Vergleich wenn .expected existiert
         if [ -f "tests/${name}.expected" ]; then
             actual=$(bin/"${name}$EXE" </dev/null 2>bin/"${name}".stderr)
@@ -64,7 +71,7 @@ for f in tests/test_*.bb; do
             # (BUG-170). Zeilenenden zaehlen hier nicht.
             stderr_ok=1
             if [ -f "tests/${name}.expected_stderr" ]; then
-                actual_err=$(grep -v '^\[' bin/"${name}".stderr | tr -d '\r')
+                actual_err=$(grep -v '^\[' bin/"${name}".stderr | tr -d '\r' | no_place)
                 [ "$actual_err" = "$(tr -d '\r' < "tests/${name}.expected_stderr")" ] || stderr_ok=0
             fi
             if [ $stderr_ok -eq 0 ]; then
@@ -131,6 +138,15 @@ if [[ "$net_result" =~ $net_re ]]; then
     ((PASS += BASH_REMATCH[1])); ((FAIL += BASH_REMATCH[2])); ((SKIP += BASH_REMATCH[3]))
 else
     echo "FAIL (net runner): $net_result"; ((FAIL++))
+fi
+
+# ---- Debug-Bau: Laufzeitfehler mit Ort (tests/debug/, DEBUGGER.md) ----
+dbg_out=$(bash tests/debug/run_debug_tests.sh); echo "$dbg_out"
+dbg_result=$(tail -1 <<< "$dbg_out")
+if [[ "$dbg_result" =~ $net_re ]]; then
+    ((PASS += BASH_REMATCH[1])); ((FAIL += BASH_REMATCH[2])); ((SKIP += BASH_REMATCH[3]))
+else
+    echo "FAIL (debug runner): $dbg_result"; ((FAIL++))
 fi
 
 # ---- Plugin-System (tests/plugins/, PLUGINS.md) ----

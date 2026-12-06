@@ -1,0 +1,8 @@
+Case
+passt
+ElseIf
+Runtime Error: Array index out of bounds (elseif_case.bb, line 29)
+  in Sicher (elseif_case.bb, line 29)
+  in Pruefe (elseif_case.bb, line 12)
+  in main program (elseif_case.bb, line 5)
+exit 1

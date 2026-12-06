@@ -125,6 +125,10 @@ void bbInit(int argc, char** argv) {
 #ifdef _WIN32
   AddVectoredExceptionHandler(1, bb_seh_vectored_);
   SetUnhandledExceptionFilter(bb_seh_filter_);
+  // Nach einem Stapelueberlauf bleibt der Meldung sonst zu wenig Stapel, und
+  // das Programm endet stumm, samt der noch gepufferten Ausgabe
+  ULONG reserve = 64 * 1024;
+  SetThreadStackGuarantee(&reserve);
   // Ein Programm mit Graphics ist ein Fensterprogramm (blitzcc linkt es mit
   // -mwindows) und hat keine eigene Konsole, wie in Blitz3D. Aus einem
   // Terminal gestartet, schreibt es Print und Meldungen trotzdem dorthin;

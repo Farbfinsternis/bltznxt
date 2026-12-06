@@ -103,6 +103,13 @@ public:
   virtual void visit(Program       *node) = 0;
 };
 
+// Eine Stelle im Quelltext ohne eigenen Knoten: das Wend, Next, Until oder
+// Forever einer Schleife, ein Case, ein Default (0 = unbekannt)
+struct SrcPos {
+  int line = 0;
+  int col  = 0;
+};
+
 // ---- Base nodes ----
 
 class ASTNode {
@@ -210,6 +217,7 @@ public:
 
 class WhileStmt : public StmtNode {
 public:
+  SrcPos endPos; // Wend
   std::unique_ptr<ExprNode> condition;
   std::vector<std::unique_ptr<ASTNode>> block;
   explicit WhileStmt(std::unique_ptr<ExprNode> cond)
@@ -219,6 +227,7 @@ public:
 
 class RepeatStmt : public StmtNode {
 public:
+  SrcPos endPos; // Until oder Forever
   std::unique_ptr<ExprNode> condition; // nullptr = FOREVER
   std::vector<std::unique_ptr<ASTNode>> block;
   void accept(ASTVisitor *v) override { v->visit(this); }
@@ -226,6 +235,7 @@ public:
 
 class ForStmt : public StmtNode {
 public:
+  SrcPos endPos; // Next
   // The loop counter. Blitz3D reads it with parseVar(), so it may be a plain
   // variable, an array element or a type field (BUG-30). `target` holds the
   // latter two as an ArrayAccess / FieldAccess; when it is null the counter is
@@ -246,12 +256,14 @@ public:
 class SelectStmt : public StmtNode {
 public:
   struct Case {
+    SrcPos pos;
     std::vector<std::unique_ptr<ExprNode>> expressions;
     std::vector<std::unique_ptr<ASTNode>> block;
   };
   std::unique_ptr<ExprNode> expr;
   std::vector<Case> cases;
   std::vector<std::unique_ptr<ASTNode>> defaultBlock;
+  SrcPos defaultPos;
   explicit SelectStmt(std::unique_ptr<ExprNode> e) : expr(std::move(e)) {}
   void accept(ASTVisitor *v) override { v->visit(this); }
 };
@@ -546,6 +558,7 @@ public:
 // For Each var.TypeName ... Next
 class ForEachStmt : public StmtNode {
 public:
+  SrcPos endPos; // Next
   std::string varName;
   std::string typeName;
   // Der ".Typ"-Tag am Zaehler, leer wenn keiner dastand. Ohne Tag und ohne

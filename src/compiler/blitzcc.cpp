@@ -60,7 +60,11 @@ struct AppResources {
 struct Config {
   AppResources res;
   bool        compileOnly = false;
+  // -d: Debug-Bau mit Marken und Rahmen (bb_debug.h, DEBUGGER.md)
   bool        debug       = false;
+  // -cppdebug: das erzeugte C++ fuer gdb, -O0 -g, die .cpp bleibt liegen. Fuer
+  // die Arbeit an BLTZNXT selbst
+  bool        cppDebug    = false;
   // Mit -d gebaut: Graphics/Graphics3D Modus 0 oeffnet ein Fenster statt des
   // Vollbilds, wie der Debug-Build des Originals (BUG-208). Aus der IDE gilt
   // das auch, wenn der Build dort optimiert bleibt.
@@ -1220,8 +1224,7 @@ public:
   // runtimeLib: die fertige Laufzeit (ensureRuntime); leer = -monolithic,
   // alles in einer Einheit wie vor dem Speed-Update
   bool compile(const std::string &cppPath, const std::string &outputPath,
-               bool debug, bool debugMode, const AppResources &res,
-               const Toolchain &tc, const fs::path &runtimeLib) const {
+               const Config &cfg, const Toolchain &tc, const fs::path &runtimeLib) const {
     using host::arg;
 
     // Die Befehlszeile ist eine Liste von Argumenten in der Zeichenbreite des
@@ -1261,11 +1264,11 @@ public:
     if (ownTtf) beside.push_back({ttfBase / "lib" / "libSDL3_ttf.so.0", "libSDL3_ttf.so.0"});
 #endif
 
-    if (debug || debugMode) args.push_back(arg("-DBB_DEBUG=1"));
+    if (cfg.debug || cfg.cppDebug || cfg.debugMode) args.push_back(arg("-DBB_DEBUG=1"));
     // Icon und Versionsangaben (-icon, -version, ...); der Ordner bleibt bis
     // nach dem g++-Lauf und verschwindet mit resDir
     ResourceDir resDir;
-    if (!prepareResources(res, outputPath, args, resDir)) return false;
+    if (!prepareResources(cfg.res, outputPath, args, resDir)) return false;
     args.push_back(arg(finalCpp));
     args.push_back(arg("-o"));
     args.push_back(arg(finalOut));
@@ -1321,14 +1324,17 @@ public:
     // -fwrapv: ein Ganzzahlueberlauf laeuft wie in Blitz3D ueber, statt
     // undefiniert zu sein, auf das der Optimierer bauen duerfte.
     // -fno-strict-aliasing: die Header lesen Bytes auch ueber andere Typen.
-    // Der Debug-Build bleibt unoptimiert, damit -g brauchbar ist.
-    if (debug) {
+    // Der Debug-Bau nimmt -O1: mit Marken kaum langsamer als -O2, und g++ ist
+    // deutlich eher fertig (DEBUGGER.md, Messungen). Nur -cppdebug bleibt
+    // unoptimiert, damit gdb etwas zu sehen bekommt.
+    if (cfg.cppDebug) {
       args.push_back(arg("-O0"));
       args.push_back(arg("-g"));
     } else {
-      for (const char *o : {"-O2", "-fwrapv", "-fno-strict-aliasing"})
-        args.push_back(arg(o));
+      args.push_back(arg(cfg.debug ? "-O1" : "-O2"));
     }
+    for (const char *o : {"-fwrapv", "-fno-strict-aliasing"})
+      args.push_back(arg(o));
 #ifdef _WIN32
     // Ein grosses Programm hat mit -g mehr als 32767 Abschnitte in einer
     // Objektdatei; das alte COFF-Format des MinGW-Assemblers bricht dann mit
@@ -1397,9 +1403,9 @@ public:
   // eingesammelt, damit keine andere Zeile die IDE erreicht.
   //
   // Ohne -o entsteht das Programm in einem eigenen Ordner unter %TEMP% und
-  // wird danach geloescht; neben der Quelle bleibt nichts liegen. -d
-  // (Debugger des Originals) gibt es hier nicht; es oeffnet nur Modus 0 im
-  // Fenster wie dort, der Build bleibt optimiert.
+  // wird danach geloescht; neben der Quelle bleibt nichts liegen. -d baut so
+  // einen Lauf mit Marken (Fehler mit Datei und Zeile) und oeffnet Modus 0 im
+  // Fenster; mit -o bleibt es beim Fenster.
   int transpileIde(Config cfg) const {
     std::ostream ide(std::cout.rdbuf());
     std::ostringstream log;
@@ -1428,7 +1434,7 @@ public:
     cfg.ide = false;
     cfg.quiet = true;
     cfg.debugMode = cfg.debug;   // "Debug enabled": Modus 0 im Fenster (BUG-208)
-    cfg.debug = false;
+    cfg.debug = cfg.debug && run;   // ein Programm zum Weitergeben nie mit Marken
     g_noConsole_ = true;
 
     if (!cfg.veryQuiet) {
@@ -1529,6 +1535,18 @@ public:
     step("Generating C++...");
     Emitter emitter;
     emitter.setVersion(kVersion);
+    if (cfg.debug) {
+      // Anzeigen wie ein Include es schreibt, relativ zur Hauptdatei; was
+      // ausserhalb liegt, mit dem blossen Namen
+      const fs::path dir = fs::absolute(ansiPath(cfg.inputPath)).lexically_normal().parent_path();
+      emitter.setDebug(&srcMap, [dir](const std::string &file) {
+        const fs::path full = fs::absolute(ansiPath(file)).lexically_normal();
+        fs::path rel = full.lexically_relative(dir);
+        if (rel.empty() || *rel.begin() == "..") rel = full.filename();
+        // mit "/" auf jedem System
+        return std::make_pair(ansiString(fs::path(rel.generic_string<fs::path::value_type>())), ansiString(full));
+      });
+    }
     emitter.emit(ast.get(), output);
 
     // Die Plugins, die das Programm braucht: ein nicht freigegebenes ist
@@ -1575,10 +1593,10 @@ public:
 
     // Compile with MinGW
     step("Compiling C++...");
-    if (compile(output + ".cpp", output, cfg.debug, cfg.debugMode, cfg.res, tc, runtimeLib)) {
+    if (compile(output + ".cpp", output, cfg, tc, runtimeLib)) {
       if (!cfg.quiet)
         std::cout << "Success: " << output << host::kExeSuffix << " created.\n";
-      if (!cfg.debug) {
+      if (!cfg.cppDebug) {
         try { fs::remove(ansiPath(output + ".cpp")); } catch (...) {}
       }
       return 0;
@@ -1599,8 +1617,11 @@ static void showHelp() {
       << "  -q          Quiet mode\n"
       << "  +q          Very quiet mode\n"
       << "  -c          Transpile only (no compile step)\n"
-      << "  -d          Debug build: debug info (-g), no optimisation\n"
+      << "  -d          Debug build: runtime errors name the file, the line and the\n"
+      << "              calls that led there; somewhat slower\n"
       << "  -release    Release build, optimised (-O2; alias for default)\n"
+      << "  -cppdebug   For work on BLTZNXT itself: debug info for the generated C++\n"
+      << "              (-g), no optimisation, keeps the .cpp\n"
       << "  -monolithic Compile the whole runtime into the program, as before the\n"
       << "              prebuilt runtime library (slower; for comparison)\n"
       << "  -build-runtime  Build the prebuilt runtime library if it is missing or\n"
@@ -1680,7 +1701,8 @@ int main(int argc, char **argv) {
     else if (arg == "+q")                { cfg.quiet = true; cfg.veryQuiet = true; }
     else if (arg == "-c")                  cfg.compileOnly = true;
     else if (arg == "-d")                  cfg.debug       = true;
-    else if (arg == "-release")            cfg.debug       = false;
+    else if (arg == "-cppdebug")           cfg.cppDebug    = true;
+    else if (arg == "-release")            cfg.debug       = cfg.cppDebug = false;
     else if (arg == "-monolithic")         cfg.monolithic  = true;
     else if (arg == "-build-runtime") {
       // Nur die fertige Laufzeit bauen bzw. pruefen (Paketbau, SPEED.md)

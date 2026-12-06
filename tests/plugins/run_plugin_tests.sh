@@ -122,6 +122,9 @@ BLTZNXT_PLUGIN_DIR="$plugdir" run_case plugin_dir "$OUT/elsewhere" basic
 # Plugins liegen wie beim Nutzer in plugins/<name>/ neben der Quelldatei.
 # BLITZCC ersetzt den Compiler (Vorgabe bin/blitzcc).
 BLITZCC="${BLITZCC:-bin/blitzcc$EXE}"
+# wie in tests/run_tests.sh
+DBG=""; [ -n "$BLTZNXT_TEST_DEBUG" ] && DBG="-d"
+no_place() { if [ -n "$DBG" ]; then sed -E -e '/^  (in |\.\.\. [0-9]+ more)/d' -e 's/^(Runtime Error: .*) \([^()]+, line [0-9]+\)$/\1/'; else cat; fi; }
 
 plugin_into() {   # plugin_into <ordner> <plugin> [ohne-zusatzdatei]
     mkdir -p "$1/plugins/$2" && cp "$OUT/$2$LIB" "$1/plugins/$2/$2$LIB"
@@ -142,7 +145,7 @@ write_manifest() {
 compile_case() {
     local name=$1 dir=$2 bb=$3
     cp "$SRC/bb/$bb" "$dir/"
-    "$BLITZCC" -q "$dir/$bb" -o "$dir/$name" 2> "$dir/$name.cstderr" > /dev/null
+    "$BLITZCC" $DBG -q "$dir/$bb" -o "$dir/$name" 2> "$dir/$name.cstderr" > /dev/null
 }
 
 # run_prog <fall> <ordner>: Programm laufen lassen und wie run_case
@@ -157,7 +160,7 @@ run_prog() {
         diff <(norm "$dir/$name.cstderr" "$abs") <(sed 's/\r$//' "$SRC/cases/$name.cerr") >> "$dir/$name.diff"
     fi
     diff <(norm "$dir/$name.stdout" "$abs") <(sed 's/\r$//' "$exp_out") >> "$dir/$name.diff"
-    diff <(norm "$dir/$name.stderr" "$abs") <(sed 's/\r$//' "$exp_err") >> "$dir/$name.diff"
+    diff <(norm "$dir/$name.stderr" "$abs" | no_place) <(sed 's/\r$//' "$exp_err") >> "$dir/$name.diff"
     if [ ! -s "$dir/$name.diff" ]; then
         echo "PASS: plugins/$name"; ((PASS++))
     else

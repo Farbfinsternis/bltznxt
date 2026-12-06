@@ -200,8 +200,11 @@ blitzcc [options] <file.bb>
   -q          Quiet mode (suppress progress output)
   +q          Very quiet mode
   -c          Transpile only — emit .cpp, skip compile step
-  -d          Debug build (passes -g to g++ without optimisation, keeps .cpp);
-              Graphics mode 0 opens a window, as in Blitz3D's debug build
+  -d          Debug build: a runtime error names the file, the line and the calls that
+              led there; somewhat slower. Graphics mode 0 opens a window, as in
+              Blitz3D's debug build
+  -cppdebug   For work on BLTZNXT itself: debug info for the generated C++ (-g), no
+              optimisation, keeps the .cpp
   -release    Release build, optimised with -O2 (default; explicit flag for IDE compatibility)
   -o <name>   Output executable name (without .exe)
   -icon <file>       Program icon, .ico or .png: the window icon; on Windows also
@@ -331,8 +334,9 @@ copying them. To go back, delete the four copied files, remove the junctions wit
 `cmd /c rmdir "$b3d\tools"` (and `src`, `libs` — this removes only the link) and rename
 `blitzcc_blitz3d.exe` back.
 
-Not available: Blitz3D's debugger — programs always run with BLTZNXT's runtime checks. The
-IDE's debug switch only makes `Graphics` mode 0 open a window, as it does in Blitz3D. The quick help shows BLTZNXT's parameter names (`h` instead of
+Not available: Blitz3D's debugger — programs always run with BLTZNXT's runtime checks. With the
+IDE's debug switch on, a runtime error also names the file and the line, and `Graphics` mode 0
+opens a window, as it does in Blitz3D. The quick help shows BLTZNXT's parameter names (`h` instead of
 `entity`).
 
 ---

@@ -1,0 +1,6 @@
+start
+oeffne
+Runtime Error: Object does not exist (teile/tueren.bb, line 4)
+  in Oeffne (teile/tueren.bb, line 4)
+  in main program (include.bb, line 6)
+exit 1

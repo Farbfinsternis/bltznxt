@@ -308,7 +308,7 @@ Das erzeugte C++ aller Tests ändert sich dabei nur um diese Zeilen (prüfbar wi
 
 ### Debug-Bau
 
-`blitzcc -d` (`-O0 -g`) linkt dieselbe optimierte Laufzeit: Fehlersuche gilt dem eigenen Code.
+`blitzcc -d` (seit DB1 Marken und `-O1`, vorher `-O0 -g`) linkt dieselbe optimierte Laufzeit: Fehlersuche gilt dem eigenen Code.
 Braucht der Debugger später eine Laufzeit mit Symbolen oder Haltepunkt-Hooks, kommt eine zweite
 Bibliothek mit eigenem Stempel dazu — das entscheidet das Debugger-Update.
 

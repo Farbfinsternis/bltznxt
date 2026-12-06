@@ -6,6 +6,41 @@ Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED
 in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
 (Nutzer 2026-12-06).
 
+## Stand DB1 (2026-12-06) — Marken, Rahmen, Tabellen
+
+- **`blitzcc -d`** baut jetzt mit Marken und Rahmen und mit `-O1`. Ein Laufzeitfehler nennt den Ort,
+  aus einer Funktion heraus auch die Aufrufliste:
+
+  ```
+  Runtime Error: Object does not exist (teile/tueren.bb, line 4)
+    in Oeffne (teile/tueren.bb, line 4)
+    in main program (include.bb, line 6)
+  ```
+
+  Namen von Includes stehen relativ zur Hauptdatei. Bei tiefer Rekursion kommen die innersten
+  zwanzig Aufrufe und das Hauptprogramm. Das alte `-O0 -g` heißt **`-cppdebug`**.
+- **IDE:** F5 mit Debug baut mit Marken, „Create Executable“ nie. Gilt für unsere IDE und die von
+  Blitz3D, denn beide rufen `blitzcc` gleich auf.
+- **`bb_debug.h`** (neu, nur im Debug-Programm): Marke `BB_ST`, Rahmen, Beschreibung der Werte aus
+  dem C++-Typ, Tabellen, Fehlertext. `bb_debug.cpp` kommt mit DB2; bis dahin hält keine Marke an.
+- **Abweichungen vom Entwurf unten:**
+  - **`Case`:** Die Vergleiche merken sich nur den Ort. Gehalten wird am `Case`, der passt, und am
+    `Default`. Sonst liefe ein Einzelschritt durch jeden `Case` eines langen `Select`.
+  - **Schleifenkopf:** Nach `Wend` und `Next` gehört die Bedingung wieder zur Zeile von `While` oder
+    `For` (`BB_AT`, ohne Halt). Das steht nur da, wo die Bedingung einen Fehler melden kann.
+  - **Keine Marke** bekommen `Local x` und `Global x` ohne Wert, Labels, `Data` und `Const`.
+- **Stapelüberlauf:** Unter Windows endete er stumm, samt der noch gepufferten Ausgabe. Jetzt bleibt
+  Stapel für die Meldung übrig (`SetThreadStackGuarantee`), auch im Release-Bau.
+- **Parser:** Jede Anweisung hat jetzt eine Spalte. Eine Fehlermeldung des Compilers nennt dadurch
+  die richtige Spalte statt 1 (`neg_bug99_assign`).
+- **Messung:** `speed_bench` 2.086 → 2.768 ms (+33 %), am stärksten `arrays` (401 → 915 ms). Bauzeit
+  BLTZCRFT 9,0 → 9,7 s, EXE 5,2 → 5,8 MB (je ein Lauf).
+- **Release-C++ unverändert:** 529 Programme (Tests, Beispiele, Samples) mit altem und neuem Compiler
+  übersetzt, 389 erzeugte `.cpp` gleich, 140 von beiden abgelehnt.
+- **Tests:** `tests/debug/` (11, läuft in der Suite mit; Windows und Linux). Mit
+  `BLTZNXT_TEST_DEBUG=1` baut die ganze Suite mit `-d`. Volle Windows-Suite:
+  Release 528/528, Debug-Bau 528/528.
+
 ## Stand DB0 (2026-12-06) — Feldgrenzen
 
 - **`bb_array.h`** (neu, über `bb_api.h` ganz im Programm): `bb_at_` für `Dim`-Felder, `bb_vat_` für
@@ -233,7 +268,7 @@ Eine Erweiterung `debugger` auf den vorhandenen Erweiterungspunkten, im Main-Pro
 | IDE, F5, Debug aus | Release, wie heute |
 | IDE, „Create Executable“ | **immer ohne Marken**, auch mit Debug an |
 | Blitz3D-IDE, F5 mit Debug | Marken, kein Debugger, Fehler mit Datei und Zeile |
-| `blitzcc -d x.bb` | Marken, `-O1` (heute `-O0 -g`, Frage 3) |
+| `blitzcc -d x.bb` | Marken, `-O1` (bis DB1 `-O0 -g`, jetzt `-cppdebug`) |
 
 ## Arbeitspakete
 

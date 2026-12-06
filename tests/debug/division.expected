@@ -1,0 +1,2 @@
+Runtime Error: Integer divide by zero (division.bb, line 5)
+exit 1
