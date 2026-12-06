@@ -6,6 +6,31 @@ Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED
 in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
 (Nutzer 2026-12-06).
 
+## Stand DB4 (2026-12-06) — Halten im echten Programm
+
+- **Fenster:** Während des Halts holt der Hauptthread alle 15 ms die Fensternachrichten ab
+  (`bb_halt_window_` in `bb_input.h`, über einen Haken aus `bb_debug.cpp`). Das Fenster bleibt
+  verschiebbar; schließt man es, endet das Programm ohne Rückfrage. Was ohne `Flip` gezeichnet wurde,
+  erscheint auch beim Einzelschritt.
+- **Ton** steht, auch MIDI. **Tasten, Maus und Joystick:** Was während des Halts kommt, geht verloren,
+  danach gilt alles als losgelassen. Ein versteckter oder gefangener Zeiger ist so lange frei.
+- **Uhr:** `MilliSecs`, `CreateTimer`/`WaitTimer` und `Delay` stehen still. Weiter laufen
+  `CurrentTime`, die Netzwerkuhr und ein Film (`OpenMovie`).
+- **Vollbild:** Eine Sitzung läuft im Fenster und hält ohne Fokus nicht an; sonst wartete ein
+  Einzelschritt aus der IDE auf den Fokus. `"fullscreen": true` in `launch` erlaubt das Vollbild.
+- **Ausgabe:** Vor jedem Halt wird `Print` hinausgeschrieben, sonst stünde es noch im Puffer.
+- **`WaitMouse`** ließ sich nicht anhalten, es schlief ohne Takt. Behoben.
+- **Zugriffsfehler und Stapelüberlauf:** Der Hauptthread wartet nur, das Fenster reagiert dann nicht.
+- **Linux:** Der Stapel für Fehlermeldungen wurde beim Beenden freigegeben, während das Programm noch
+  darauf lief. Er bleibt jetzt bestehen und ist 256 KB groß.
+- **Tests:** ein DAP-Fall mit `tests/debug/dap/halt.bb` (Uhr, Timer, `Delay`, Ton, Zeichnen), ohne
+  sichtbares Fenster; auf dem Stand DB3 scheitert er. Windows und Linux 32/32 in `tests/debug/`.
+  Fenstertest mit BLTZCRFT und Blox'n'Balls (je im Menü): sechs Sekunden angehalten, verschoben,
+  fünf Einzelschritte, weiter, im Halt geschlossen. Beide Fenster antworteten immer, beide Programme
+  endeten mit 0, Blox'n'Balls lief trotz Vollbild-Einstellung im Fenster. Einen gefangenen Zeiger hat
+  der Test nicht erreicht. Volle Windows-Suite 549/549.
+- **Offen für DB5:** Beim Weiterlaufen kommt das Spielfenster noch nicht nach vorn.
+
 ## Stand DB3 (2026-12-06) — Werte
 
 - **`bb_debug_values.h`** (neu, nur für `bb_debug.cpp`): zeigen, aufklappen, ändern, Ausdrücke.
@@ -56,8 +81,6 @@ in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein geme
 - **Tests:** `tests/debug/run_dap_tests.js` (17 Fälle, eigener kleiner DAP-Client, braucht Node), aus
   `run_debug_tests.sh` und damit in der Suite. Windows und Linux 28/28 in `tests/debug/`.
   Volle Windows-Suite 545/545, dazu Netzwerk 40/40 und Plugins 72/72 im Debug-Bau.
-- **Offen für DB4:** Ein angehaltenes Programm bedient sein Fenster nicht, und Ton und Uhr laufen
-  weiter.
 
 ## Stand DB1 (2026-12-06) — Marken, Rahmen, Tabellen
 

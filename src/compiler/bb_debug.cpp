@@ -28,6 +28,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
 #include <mutex>
 #include <thread>
 
@@ -219,11 +220,21 @@ void run_until(int limit, const char *why, bool pausing = false) {
   std::exit(0);
 }
 
+// Haelt das Programm an, bis die IDE es weiterlaufen laesst. Der Hauptthread
+// bedient dabei das Fenster; nach einem Zugriffsfehler oder Stapelueberlauf
+// wartet er nur noch.
 void halt(const char *reason, const std::string &description = "", const std::string &text = "") {
   Debugger &d = dbg();
   {
-    std::unique_lock<std::mutex> l(d.lock);
+    std::lock_guard<std::mutex> l(d.lock);
     if (!d.connected) return;
+  }
+  const auto since = std::chrono::steady_clock::now();
+  std::cout.flush();   // was das Programm bis hier geschrieben hat, soll man sehen
+  const bool window = bb_halt_hook_ && !bb_crashed_;
+  if (window) bb_halt_hook_(bb_halt_::Begin);
+  {
+    std::unique_lock<std::mutex> l(d.lock);
     d.depth_limit = -1;
     d.pausing = false;
     d.failed = std::strcmp(reason, "exception") == 0;
@@ -240,9 +251,19 @@ void halt(const char *reason, const std::string &description = "", const std::st
       // "halted" schon
       send_event("stopped", body + "}");
     }
-    d.wake.wait(l, [&d] { return d.go || !d.connected; });
+    auto over = [&d] { return d.go || !d.connected; };
+    if (!window) d.wake.wait(l, over);
+    while (!d.wake.wait_for(l, std::chrono::milliseconds(15), over)) {
+      l.unlock();
+      const bool open = bb_halt_hook_(bb_halt_::Wait);
+      l.lock();
+      if (!open) d.quit = d.go = true;   // Fenster geschlossen: beenden
+    }
     d.halted = false;
   }
+  if (window) bb_halt_hook_(bb_halt_::End);
+  bb_halted_ms_ += std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - since).count();
   if (d.quit && !d.failed) leave();
 }
 
@@ -292,7 +313,7 @@ void on_stats() {
   bb_DebugLog("Active objects :" + std::to_string(alive));
 }
 
-bb_debugger_hooks_ hooks = {on_error, on_log, on_stop, on_stats, nullptr};
+bb_debugger_hooks_ hooks = {on_error, on_log, on_stop, on_stats, nullptr, false};
 
 // ---- Anfragen (zweiter Thread) ----
 
@@ -544,7 +565,9 @@ void handle(const Request &r) {
                "\"supportsEvaluateForHovers\":true}");
     send_event("initialized");
   } else if (c == "launch" || c == "attach") {
-    // Das Programm laeuft schon; stopOnEntry haelt vor der ersten Anweisung
+    // Das Programm laeuft schon; stopOnEntry haelt vor der ersten Anweisung.
+    // fullscreen: Graphics darf ins Vollbild, sonst bleibt die Sitzung im Fenster
+    if (!d.configured) hooks.fullscreen = r.args["fullscreen"].t();
     if (r.args["stopOnEntry"].t() && !d.configured) run_until(INT_MAX, "entry");
     respond(r);
   } else if (c == "setBreakpoints") {

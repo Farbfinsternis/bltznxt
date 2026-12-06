@@ -19,7 +19,7 @@
 inline void (*bb_plugin_frame_hook_)() = nullptr;
 inline void bb_plugin_tick_() {
   if (bb_plugin_frame_hook_) bb_plugin_frame_hook_();
-  if (bb_debugger_ && bb_debugger_->tick) bb_debugger_->tick();   // "Anhalten" in der IDE
+  if (bb_debugged_()) bb_debugger_->tick();   // "Anhalten" in der IDE
 }
 
 // ---- Command-line storage (filled by bbInit) ----
@@ -39,15 +39,23 @@ inline char** bb_argv_ = nullptr;
 // jedem Start fast denselben Wert. Wie im Original ein 32-Bit-Wert, der nach
 // 24,8 Tagen Laufzeit negativ wird und nach 49,7 Tagen umlaeuft; Abstaende
 // (MilliSecs() - t0) stimmen trotzdem.
+//
+// Haelt der Debugger das Programm an, steht die Uhr mit (DEBUGGER.md, Frage 6):
+// sonst machte ein Spiel, das mit Zeitabstaenden rechnet, danach einen Satz.
 int bb_MilliSecs() {
 #ifdef _WIN32
-  return static_cast<int>(timeGetTime());
+  return static_cast<int>(timeGetTime() - static_cast<DWORD>(bb_halted_ms_));
 #else
   // steady_clock zaehlt unter Linux seit dem Systemstart
   return static_cast<int>(static_cast<uint32_t>(
     std::chrono::duration_cast<std::chrono::milliseconds>(
-      std::chrono::steady_clock::now().time_since_epoch()).count()));
+      std::chrono::steady_clock::now().time_since_epoch()).count() - bb_halted_ms_));
 #endif
+}
+
+// Die Uhr fuer Timer und Delay, ohne die Zeit im Debugger
+inline std::chrono::steady_clock::time_point bb_now_() {
+  return std::chrono::steady_clock::now() - std::chrono::milliseconds(bb_halted_ms_);
 }
 
 // Returns current date as "DD Mon YYYY" (e.g. "23 Feb 2026")
@@ -85,7 +93,7 @@ int bb_CreateTimer(int hz) {
   int id = bb_timer_next_id_++;
   bb_Timer_ t;
   t.period    = std::chrono::milliseconds(1000 / hz);
-  t.next_tick = std::chrono::steady_clock::now() + t.period;
+  t.next_tick = bb_now_() + t.period;
   bb_timers_[id] = t;
   return id;
 }
@@ -97,9 +105,9 @@ int bb_WaitTimer(int handle) {
   if (it == bb_timers_.end()) return 0;
   auto &t = it->second;
   bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
-  auto now = std::chrono::steady_clock::now();
+  auto now = bb_now_();
   if (now < t.next_tick) {
-    std::this_thread::sleep_until(t.next_tick);
+    std::this_thread::sleep_for(t.next_tick - now);
     t.next_tick += t.period;
     return 1;
   }
@@ -139,14 +147,13 @@ inline void (*bb_idle_hook_)() = nullptr;
 // davor jeweils Nachrichten abholen. Erst dabei erscheint, was in den
 // Frontpuffer gezeichnet wurde (BUG-219).
 void bb_Delay(int ms) {
-  const bool debugged = bb_debugger_ && bb_debugger_->tick;
-  if (!bb_idle_hook_ && !bb_plugin_frame_hook_ && !debugged) { if (ms > 0) bb_sleep_ms_(ms); return; }
-  const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+  if (!bb_idle_hook_ && !bb_plugin_frame_hook_ && !bb_debugged_()) { if (ms > 0) bb_sleep_ms_(ms); return; }
+  const auto end = bb_now_() + std::chrono::milliseconds(ms);
   for (;;) {
     if (bb_idle_hook_) bb_idle_hook_();
     bb_plugin_tick_();
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-        end - std::chrono::steady_clock::now()).count();
+        end - bb_now_()).count();
     if (left <= 0) return;
     bb_sleep_ms_(static_cast<int>(left > 100 ? 100 : left));
   }

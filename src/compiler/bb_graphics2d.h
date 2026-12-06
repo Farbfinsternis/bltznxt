@@ -70,6 +70,11 @@ inline int bb_vsync_mode_ = -1;
 // ohne Anhalten (0 und 1 wie 2, 6 wie 2, 7 wie 3) - fuer die Testsuite und
 // fuer Vergleichslaeufe, die das Programm im Hintergrund laufen lassen.
 //
+// Eine Debug-Sitzung laeuft aus demselben Grund im Fenster und ohne Anhalten
+// (DEBUGGER.md, Frage 8): ein angehaltenes Vollbild verdeckte die IDE, und
+// ein Einzelschritt aus der IDE wartete sonst auf den Fokus. Die IDE kann das
+// Vollbild erlauben.
+//
 // Ob mit -d gebaut wurde, steht als Wert in bb_debug_build_, nicht als
 // Schalter in der Laufzeit: die fertig uebersetzte Laufzeit (SPEED.md) dient
 // beiden Bauarten. Das erzeugte main() setzt ihn aus BB_DEBUG, das blitzcc
@@ -103,6 +108,10 @@ inline bb_GfxKind_ bb_gfx_mode_(int mode, bool three_d) {
   }
   if (m.full) m.suspend = true;
   if (bb_gfx_windowed_env_()) m.full = m.suspend = false;
+  if (bb_debugged_()) {
+    m.suspend = false;
+    if (!bb_debugger_->fullscreen) m.full = false;
+  }
   return m;
 }
 

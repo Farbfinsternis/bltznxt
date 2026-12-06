@@ -379,6 +379,15 @@ inline const bool bb_snd_hook_reg_ = (bb_audio_update_hook_ = bb_snd_update_, tr
 // Angehaltenes Programm (Fenster ohne Fokus, BUG-208): der Ton steht wie bei
 // pauseAudio im Original und laeuft danach an derselben Stelle weiter.
 inline void bb_snd_pause_all_(bool pause) {
+  // MIDI spielt an SDL vorbei; eine Musik, die schon stand, bleibt stehen
+  static bool midi = false;
+  if (pause && bb_midi_on_ && !bb_midi_paused_) {
+    bb_PauseChannel(BB_MIDI_CH_);
+    midi = true;
+  } else if (!pause && midi) {
+    bb_ResumeChannel(BB_MIDI_CH_);
+    midi = false;
+  }
   if (!bb_snd_out_) return;
   if (pause) SDL_PauseAudioStreamDevice(bb_snd_out_);
   else       SDL_ResumeAudioStreamDevice(bb_snd_out_);

@@ -340,8 +340,8 @@ int bb_WaitMouse() {
   bb_PollEvents();
   while (bb_mouse_queue_head_ == bb_mouse_queue_tail_) {
     SDL_Event ev;
-    if (bb_plugin_frame_hook_) {
-      // Mit Plugin-Takt (PLUGINS.md) nicht unbegrenzt schlafen
+    if (bb_plugin_frame_hook_ || bb_debugged_()) {
+      // Mit Plugin-Takt (PLUGINS.md) oder Debugger nicht unbegrenzt schlafen
       bb_plugin_tick_();
       if (SDL_WaitEventTimeout(&ev, 20)) bb_sdl_process_event_(ev);
       continue;
@@ -440,6 +440,27 @@ void bb_MoveMouse(int x, int y) {
   SDL_FlushEvent(SDL_EVENT_MOUSE_MOTION);
 }
 
+// Der sichtbare Zeiger gibt die Lage vor, MouseXSpeed beginnt dort bei 0.
+inline void bb_mouse_adopt_() {
+  // Den sichtbaren Zeiger als Lage uebernehmen und den Versatz von MoveMouse
+  // (BUG-165) verwerfen. Bei verstecktem Zeiger liest SDL die Maus relativ;
+  // schnelle Bewegungen liessen den Versatz auf Hunderte Pixel wachsen, und
+  // nach ShowPointer lag MouseX/Y so weit neben dem Zeiger - im Vollbild war
+  // ein Menue nach dem Spiel nicht mehr zu bedienen (BUG-232).
+  SDL_PumpEvents();
+  SDL_FlushEvent(SDL_EVENT_MOUSE_MOTION);
+  float wx = 0.0f, wy = 0.0f;
+  SDL_GetMouseState(&wx, &wy);
+  bb_mouse_off_x_ = bb_mouse_off_y_ = 0.0f;
+  bb_mouse_seen_x_ = bb_mouse_seen_y_ = true;
+  bb_mouse_x_ = bb_present_to_game_x_(wx);
+  bb_mouse_y_ = bb_present_to_game_y_(wy);
+  bb_mouse_read_x_ = std::floor(bb_mouse_x_);
+  bb_mouse_read_y_ = std::floor(bb_mouse_y_);
+  bb_mouse_speed_x_ = (int)bb_mouse_read_x_;
+  bb_mouse_speed_y_ = (int)bb_mouse_read_y_;
+}
+
 // ---- ShowPointer / HidePointer (BUG-124) ----
 //
 // Blendet den Zeiger ueber dem Fenster aus bzw. ein. Das ist mehr als Kosmetik:
@@ -465,24 +486,53 @@ void bb_ShowPointer() {
   bb_mouse_look_ = false;   // BUG-237: sichtbarer Zeiger laeuft richtig
   if (!bb_window_) return;
   SDL_SetWindowMouseGrab(bb_window_, false);
-  // Den sichtbaren Zeiger als Lage uebernehmen und den Versatz von MoveMouse
-  // (BUG-165) verwerfen. Bei verstecktem Zeiger liest SDL die Maus relativ;
-  // schnelle Bewegungen liessen den Versatz auf Hunderte Pixel wachsen, und
-  // nach ShowPointer lag MouseX/Y so weit neben dem Zeiger - im Vollbild war
-  // ein Menue nach dem Spiel nicht mehr zu bedienen (BUG-232).
-  SDL_PumpEvents();
-  SDL_FlushEvent(SDL_EVENT_MOUSE_MOTION);
-  float wx = 0.0f, wy = 0.0f;
-  SDL_GetMouseState(&wx, &wy);
-  bb_mouse_off_x_ = bb_mouse_off_y_ = 0.0f;
-  bb_mouse_seen_x_ = bb_mouse_seen_y_ = true;
-  bb_mouse_x_ = bb_present_to_game_x_(wx);
-  bb_mouse_y_ = bb_present_to_game_y_(wy);
-  bb_mouse_read_x_ = std::floor(bb_mouse_x_);
-  bb_mouse_read_y_ = std::floor(bb_mouse_y_);
-  bb_mouse_speed_x_ = (int)bb_mouse_read_x_;
-  bb_mouse_speed_y_ = (int)bb_mouse_read_y_;
+  bb_mouse_adopt_();
 }
+
+// ---- Angehalten im Debugger (DEBUGGER.md, DB4) ----
+//
+// Das Programm steht, sein Fenster nicht: es laesst sich verschieben und
+// schliessen, der Ton schweigt, ein versteckter oder gefangener Zeiger ist
+// frei. Tasten und Maus gehen waehrenddessen verloren, und das Programm findet
+// sie danach losgelassen vor, wie beim Anhalten ohne Fokus.
+inline bool bb_halt_window_(bb_halt_ when) {
+  if (!bb_sdl_initialized_) return true;
+  if (when != bb_halt_::Wait) {
+    const bool begin = when == bb_halt_::Begin;
+    if (bb_audio_pause_hook_) bb_audio_pause_hook_(begin);
+    if (bb_pointer_hidden_) {
+      if (begin) SDL_ShowCursor(); else SDL_HideCursor();
+    }
+    // Den Zeiger faengt das naechste MoveMouse wieder ein
+    if (begin && bb_window_) SDL_SetWindowMouseGrab(bb_window_, false);
+    if (!begin) {
+      if (!bb_pointer_hidden_ && bb_window_) bb_mouse_adopt_();
+      bb_FlushJoy();
+      SDL_FlushEvent(SDL_EVENT_MOUSE_MOTION);
+      bb_input_reset_();
+    }
+    return true;
+  }
+  SDL_Event ev;
+  while (SDL_PollEvent(&ev)) {
+    switch (ev.type) {
+      case SDL_EVENT_QUIT: return false;   // ohne Rueckfrage: das Programm kann nicht antworten
+      case SDL_EVENT_WINDOW_FOCUS_GAINED:
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+      case SDL_EVENT_KEY_DOWN:
+      case SDL_EVENT_KEY_UP:
+      case SDL_EVENT_MOUSE_MOTION:
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+      case SDL_EVENT_MOUSE_WHEEL: break;
+      default: bb_sdl_process_event_(ev);
+    }
+  }
+  // Was ohne Flip gezeichnet wurde, erscheint auch beim Einzelschritt
+  if (bb_front_show_hook_) bb_front_show_hook_();
+  return true;
+}
+inline const bool bb_halt_reg_ = (bb_halt_hook_ = bb_halt_window_, true);
 
 // ---- Joystick API ----
 //

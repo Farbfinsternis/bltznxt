@@ -19,13 +19,13 @@ class Session {
   }
 
   // Startet das Programm und wartet, bis es sich verbunden und ausgewiesen hat
-  async start(exe, args = [], { cwd } = {}) {
+  async start(exe, args = [], { cwd, env } = {}) {
     const token = crypto.randomBytes(16).toString('hex');
     const server = net.createServer();
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     this.port = server.address().port;
     const arrived = new Promise((ok) => server.once('connection', ok));
-    this.launch(exe, args, { cwd, env: { ...process.env, BLTZNXT_DEBUG: `${this.port}:${token}` } });
+    this.launch(exe, args, { cwd, env: { ...process.env, ...env, BLTZNXT_DEBUG: `${this.port}:${token}` } });
     const sock = await limit(arrived, 'the program to connect');
     server.close();
     this.sock = sock;

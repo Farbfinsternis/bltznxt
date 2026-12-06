@@ -50,6 +50,7 @@ inline const char *bb_seh_message_(DWORD code) {
   return "Unknown runtime exception";
 }
 inline LONG WINAPI bb_seh_filter_(EXCEPTION_POINTERS *p) {
+  bb_crashed_ = true;
   bb_RuntimeError(bb_seh_message_(p->ExceptionRecord->ExceptionCode));
   return EXCEPTION_EXECUTE_HANDLER;
 }
@@ -97,6 +98,7 @@ inline void handler(int sig, siginfo_t *si, void *) {
   // Ein zweiter Fehler waehrend der Meldung endet wie ohne Handler.
   std::signal(SIGSEGV, SIG_DFL); std::signal(SIGBUS, SIG_DFL);
   std::signal(SIGFPE, SIG_DFL);  std::signal(SIGILL, SIG_DFL);
+  bb_crashed_ = sig != SIGFPE;   // eine Division durch 0 steht im Programm selbst
   bb_RuntimeError(message(sig, si));
 }
 inline void install() {
@@ -105,10 +107,13 @@ inline void install() {
   rlimit rl{};
   if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY)
     stack_limit = static_cast<size_t>(rl.rlim_cur);
-  static std::vector<char> alt(1u << 16);
+  // Nie freigegeben: exit() laeuft nach einem Fehler noch auf diesem Stapel.
+  // Gross genug fuer den Debugger, der hier auch das Fenster bedient.
+  constexpr size_t alt_size = 1u << 18;
+  static char *const alt = new char[alt_size];
   stack_t ss{};
-  ss.ss_sp = alt.data();
-  ss.ss_size = alt.size();
+  ss.ss_sp = alt;
+  ss.ss_size = alt_size;
   sigaltstack(&ss, nullptr);
   struct sigaction sa{};
   sa.sa_sigaction = handler;

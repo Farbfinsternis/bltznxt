@@ -33,8 +33,18 @@ struct bb_debugger_hooks_ {
   void (*stop)();                                 // Stop
   void (*stats)();                                // RuntimeStats
   void (*tick)();                                 // solange das Programm wartet; nullptr ohne IDE
+  bool fullscreen;                                // die Sitzung darf ins Vollbild
 };
 inline bb_debugger_hooks_ *bb_debugger_ = nullptr;
+inline bool bb_debugged_() { return bb_debugger_ && bb_debugger_->tick; }   // eine IDE ist dran
+
+// Solange der Debugger das Programm anhaelt: Begin und End rahmen den Halt,
+// Wait kommt dazwischen alle paar Millisekunden. false: der Nutzer hat das
+// Fenster geschlossen. Gesetzt von bb_input.h.
+enum class bb_halt_ { Begin, Wait, End };
+inline bool (*bb_halt_hook_)(bb_halt_) = nullptr;
+inline long long bb_halted_ms_ = 0;    // so lange stand das Programm: MilliSecs und Timer auch
+inline bool      bb_crashed_ = false;  // Zugriffsfehler, Stapelueberlauf: nichts mehr anfassen
 
 // Pruefungen aus bbruntime/bbstring.cpp (CHKPOS, CHKOFF). Das Original
 // wirft sie auch ohne Debug; das Programm endet dort mit dieser Meldung

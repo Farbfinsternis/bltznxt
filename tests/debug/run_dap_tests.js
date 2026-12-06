@@ -272,6 +272,33 @@ const cases = {
     assert.strictEqual(s.out, 'a"b10\n1 -0.5 \xd6l\n255 Uwe 5 -7 zwei\ng ist Null\nIna\n');
   },
 
+  // Ohne sichtbares Fenster und ohne Lautsprecher: SDL bringt Treiber dafuer mit
+  async 'halt: clock, timer, Delay and sound stand still'() {
+    const env = { SDL_VIDEO_DRIVER: 'dummy', SDL_AUDIO_DRIVER: 'dummy' };
+    const run = async (how, during) => {
+      const t = new Session();
+      try {
+        await t.start(program('halt'), [how], { env });
+        await t.configure();
+        await during(t);
+        await t.request('continue', { threadId: 1 });
+        assert.strictEqual(await t.exit(), 0);
+        return t.out;
+      } finally { t.kill(); }
+    };
+    const stop = async (t) => { assert.match(await t.stopped(), /^breakpoint main program halt\.bb/); await sleep(1000); };
+    assert.strictEqual(await run('uhr', stop), 'Uhr 1\nTakte 1\n');
+    assert.strictEqual(await run('delay', async (t) => {
+      await t.event('output');
+      await sleep(200);
+      assert.strictEqual(await t.go('pause'), 'pause main program halt.bb:15');
+      assert.strictEqual(t.out, 'bereit\n');   // schon zu sehen, obwohl das Programm steht
+      await sleep(1000);
+    }), 'bereit\nDelay 1\n');
+    assert.strictEqual(await run('ton', stop), 'laeuft 1\nlaeuft 1\nlaeuft 0\n');
+    assert.strictEqual(await run('fenster', stop), 'weiter\n');
+  },
+
   async 'runtime error: stops first, then ends'(s) {
     await s.start(program('fehler'));
     await s.configure();
