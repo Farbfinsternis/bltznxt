@@ -40,8 +40,9 @@ inline bool bb_debugged_() { return bb_debugger_ && bb_debugger_->tick; }   // e
 
 // Solange der Debugger das Programm anhaelt: Begin und End rahmen den Halt,
 // Wait kommt dazwischen alle paar Millisekunden. false: der Nutzer hat das
-// Fenster geschlossen. Gesetzt von bb_input.h.
-enum class bb_halt_ { Begin, Wait, End };
+// Fenster geschlossen. Front, kurz vor End: das Fenster gleich hinter das
+// vorderste stellen. Gesetzt von bb_input.h.
+enum class bb_halt_ { Begin, Wait, Front, End };
 inline bool (*bb_halt_hook_)(bb_halt_) = nullptr;
 inline long long bb_halted_ms_ = 0;    // so lange stand das Programm: MilliSecs und Timer auch
 inline bool      bb_crashed_ = false;  // Zugriffsfehler, Stapelueberlauf: nichts mehr anfassen

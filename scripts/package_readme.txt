@@ -23,9 +23,12 @@ It follows the original Blitz3D IDE (same menus and keys) and adds more:
 
   F5  Run program            F6  Run program again      F7  Check for errors
   Shift+F5  Stop program     Ctrl+B  File sidebar       Ctrl+Alt+B  Jump list
+  F9  Breakpoint             F10 / F11  Step over/into  F12  Go to definition
   Ctrl+,  Settings           Ctrl+Shift+O  Go to function, type or label
   File > Open Folder...      Program > Create Executable...
 
+- Debugger: click into the margin next to a line number to set a breakpoint, press F5,
+  then step through the program and look at its variables. DEBUGGING.md is the guide.
 - Completion knows your own functions, types, fields, constants and variables, also
   from Include files, and shows the parameters while you type.
 - A jump list on the right (functions, types, labels, constants, globals), and code
@@ -40,7 +43,7 @@ It follows the original Blitz3D IDE (same menus and keys) and adds more:
 
 Without a project, a program is bound to the folder of its source; new, untitled
 tabs can be run without saving. Programs run in the folder of their source file.
-Not there yet: a help browser (F1) and a debugger. See KNOWN_ISSUES.md in the
+Not there yet: a help browser (F1). See KNOWN_ISSUES.md in the
 repository for everything that does not yet behave like Blitz3D.
 
 Multiplayer
@@ -90,6 +93,7 @@ What is in the package
                     and Netchat, a chat that shows the network commands
   examples\         more small programs
   sdk\              the plugin template; PLUGIN_AUTHORS.md explains how to write plugins
+  DEBUGGING.md      how to use the debugger
   plugins\          plugins for every program (empty at first)
   LICENSES\         license texts of the bundled software
 

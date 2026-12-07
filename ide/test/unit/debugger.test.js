@@ -194,6 +194,7 @@ test('debugger: eine Sitzung von vorn bis hinten', async () => {
 	// Weiter: das Spiel war vorn und kommt wieder nach vorn
 	await w.controller.resume('continue');
 	assert.deepEqual(w.platform.fronted, [true, false]);
+	assert.deepEqual(w.platform.asked('continue')[0].args, { threadId: 1, front: true }, 'es stellt sich vorher hinter die IDE');
 	assert.equal(w.get('debug.halted'), true, 'kein Flackern');
 	await settle(200);
 	assert.equal(w.get('debug.halted'), false);
@@ -289,6 +290,10 @@ test('debugger: Laufzeitfehler steht an seiner Zeile', async () => {
 	await w.stop('t', { reason: 'exception', text: 'Object does not exist' });
 	assert.equal(w.get('debug.failed'), true);
 	assert.equal(w.controller.placeIn(doc).message, 'Object does not exist');
+	// Danach endet das Programm: den Fokus bekäme irgendein Fenster
+	await w.controller.resume('continue');
+	assert.deepEqual(w.platform.fronted, [true]);
+	assert.deepEqual(w.platform.asked('continue')[0].args, { threadId: 1 });
 });
 
 test('debugger: Quelltext während des Laufs geändert: Zeilen stimmen weiter', async () => {

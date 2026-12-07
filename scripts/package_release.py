@@ -20,7 +20,7 @@ Aufbau des Pakets:
 
     bltznxt-v0.6.5-win64/
       BLTZNXT IDE.bat         startet die IDE
-      README.txt  LICENSES/
+      README.txt  DEBUGGING.md  LICENSES/
       bin/                    blitzcc.exe und seine DLLs, SDL3
       ide/                    die IDE (Electron): BLTZNXT IDE.exe, resources/app
       src/compiler/           die Laufzeit-Header, die das erzeugte C++ einbindet
@@ -251,6 +251,7 @@ def add_plugins(out):
 
 
 def add_docs(out, ver):
+    copy_file(ROOT / "DEBUGGING.md", out / "DEBUGGING.md")
     (out / "LICENSES").mkdir(parents=True, exist_ok=True)
     copy_file(ROOT / "libs" / "sd3" / "LICENSE.txt", out / "LICENSES" / "SDL3-LICENSE.txt")
     copy_file(ROOT / "libs" / "sdl3_ttf" / "LICENSE.txt", out / "LICENSES" / "SDL3_ttf-LICENSE.txt")
@@ -309,6 +310,15 @@ def verify(out):
     if exe.exists():
         r = run([str(exe)], work, env, timeout=30)
         check("Textprogramm laeuft", "Hallo aus dem Paket" in r.stdout, r.stdout.strip())
+
+    # Debug-Bau (DEBUGGING.md): die Laufzeit des Pakets nennt Datei und Zeile
+    (work / "fehler.bb").write_text('Dim feld(3)\r\ni = 4\r\nfeld(i) = 1\r\n', encoding="ascii")
+    r = run([str(blitzcc), "-q", "-d", "fehler.bb"], work, env)
+    exe = work / "fehler.exe"
+    if exe.exists():
+        r = run([str(exe)], work, env, timeout=30)
+    check("Debug-Bau nennt Datei und Zeile", "(fehler.bb, line 3)" in r.stderr, (r.stdout + r.stderr).strip()[:400])
+    check("Anleitung zum Debugger liegt dabei", (out / "DEBUGGING.md").exists())
 
     (work / "grafik.bb").write_text(
         'Graphics3D 320, 240, 32, 2\r\nc = CreateCamera()\r\ncube = CreateCube()\r\n'

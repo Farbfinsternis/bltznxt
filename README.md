@@ -239,6 +239,9 @@ reasons are in [ide/PLAN.md](ide/PLAN.md).
 |---|---|
 | **F5** / **F6** / **F7** | Run program / run again / check for errors |
 | **Shift+F5** | Stop the program |
+| **F9** | Set or remove a breakpoint; while the program is stopped there, **F5** continues |
+| **F10** / **F11** / **Shift+F11** | Step over / into / out |
+| **F12** or **Ctrl+click** | Go to the definition, also across `Include` files |
 | **Program > Create Executable…** | Build a standalone `.exe` |
 | **Ctrl+N** / **Ctrl+O** / **Ctrl+S** | New (untitled tabs run without saving) / open / save |
 | **Ctrl+B** | Show/hide the file sidebar; *File > Open Folder…* chooses its folder |
@@ -264,9 +267,12 @@ reasons are in [ide/PLAN.md](ide/PLAN.md).
   the Recycle Bin or trash, show in the file manager, copy the path.
 - **Building**: the Output tab shows what the compiler does phase by phase with the elapsed time;
   an error opens the file at the place, marks it in the editor and adds a clickable line.
+- **Debugger**: breakpoints in the editor, single steps, all variables with the objects of every type
+  and the contents of arrays, values you can change, watch expressions and the call stack. A runtime
+  error stops at its line. The guide is [DEBUGGING.md](DEBUGGING.md).
 - **Files**: byte-exact for old programs — Windows-1252 and CRLF files come out as they went in, and
   a file you did not change is never rewritten; `file.bb_bak1`, `_bak2` backups like the original.
-- **Not there yet**: a help browser (F1) and a debugger.
+- **Not there yet**: a help browser (F1).
 
 From a checkout: `cd ide`, `npm install`, `npm run build`, `npm start` (it finds `../bin/blitzcc.exe`).
 Tests: `npm run test:all` (unit tests, the compiler protocol against the real `blitzcc`, and the UI in
@@ -334,8 +340,8 @@ copying them. To go back, delete the four copied files, remove the junctions wit
 `cmd /c rmdir "$b3d\tools"` (and `src`, `libs` — this removes only the link) and rename
 `blitzcc_blitz3d.exe` back.
 
-Not available: Blitz3D's debugger — programs always run with BLTZNXT's runtime checks. With the
-IDE's debug switch on, a runtime error also names the file and the line, and `Graphics` mode 0
+Not available: a debugger; that is part of the [BLTZNXT IDE](#the-bltznxt-ide). Programs always
+run with BLTZNXT's runtime checks. With the Blitz3D IDE's debug switch on, a runtime error also names the file and the line, and `Graphics` mode 0
 opens a window, as it does in Blitz3D. The quick help shows BLTZNXT's parameter names (`h` instead of
 `entity`).
 

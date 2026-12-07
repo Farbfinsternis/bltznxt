@@ -162,10 +162,10 @@ were the DirectPlay commands, rebuilt on BlitzNext's own protocol (see [NETWORKI
 `blitzcc -k` lists everything that is available; the comparison is between `blitzcc +k` of
 Blitz3D 1.108 and `blitzcc -k`.
 
-`Stop` pauses the program only when a debugger is connected to a debug build (`blitzcc -d`); the
-BLTZNXT IDE does not connect to it yet. Otherwise the program goes on, where Blitz3D suspends it
-until its window is activated again. `RuntimeStats` reports the number of living objects in a debug
-build and does nothing in a release build.
+`Stop` pauses the program only when it runs in the debugger ([DEBUGGING.md](DEBUGGING.md)).
+Otherwise the program goes on, where Blitz3D suspends it until its window is activated again.
+`RuntimeStats` reports the number of living objects in a debug build and does nothing in a release
+build.
 
 ---
 
@@ -234,14 +234,14 @@ The 3D layer is under active development — see [ROADMAP3D.md](ROADMAP3D.md). B
   Node.js 18 or newer); under Wine it does not start. A text program that reads with `Input$`
   waits forever when started from the IDE on Linux: it gets no terminal there, while on
   Windows it opens its own console. (WEAK-24)
-- **Compiling takes 10 to 15 seconds per program**, even for a few lines, where Blitz3D took a
-  fraction of a second. Most of the time goes into the runtime, which is compiled again with
-  every program. (WEAK-29)
+- **Compiling takes longer than in Blitz3D**, which needed a fraction of a second: about one second
+  for a few lines, two to eight seconds for a game. In a checkout, the first build also compiles the
+  runtime once. (WEAK-29)
 - **In the Blitz3D IDE there is no debugger.** BLTZNXT runs from the original IDE (README,
   "Using the Blitz3D IDE"), but without stepping or a variable view. Programs always run with
   BLTZNXT's runtime checks and stop with a message; with the IDE's debug switch on, the message
   names the file and the line.
 - **The BLTZNXT IDE (`ide/`) is a work in progress.** You can write, save, build (F5/F6/F7),
-  create executables and run programs from it; it has no help browser and no settings page yet
-  (`ide/PLAN.md`, P4 and P5). With "Debug Enabled?" on, programs started with F5
-  run in its debugger.
+  create executables and debug programs in it; it has no help browser yet (`ide/PLAN.md`, P4).
+- **On Linux, the debugger does not always bring the game back to the front.** After *Continue*, the
+  desktop decides which window gets the focus.

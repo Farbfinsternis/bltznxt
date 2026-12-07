@@ -6,6 +6,29 @@ Update“ 0.10.0, zusammen mit der vorab übersetzten Laufzeit ([SPEED.md](SPEED
 in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein gemeinsames Konzept
 (Nutzer 2026-12-06).
 
+## Stand DB7 (2026-12-07) — Anleitung und Pakete, Release offen
+
+- **Anleitung** [DEBUGGING.md](DEBUGGING.md) (englisch), auch für Autoren anderer Editoren. README und
+  KNOWN_ISSUES sind nachgezogen, NETWORKING stand schon seit DB2.
+- **Pakete** bringen die Anleitung mit, und ihre Prüfung baut ein Programm mit `-d` und erwartet Datei
+  und Zeile. Windows-Testpaket `test2` gebaut und geprüft; das Linux-Paket steht noch aus.
+- **Offen für 0.10.0:** Version, Statuszeile und Roadmap-Tabelle in der README, DEVLOG, Release-Notes,
+  Themen-Logo, Testpaket beim externen Tester.
+
+## Fenstertest (2026-12-07) — IDE und Spiel im Wechsel
+
+- **Geprüft** mit der echten IDE, einem Spiel mit Mausblick und echten Eingaben, auch mit der
+  Windows-Vorgabe gegen Fokusklau (`ForegroundLockTimeout` 200000; auf dem Testrechner steht sie auf
+  0): Beim Halt kommt die IDE nach vorn, die Tastatur ist im Editor, bei F10 bleibt sie vorn, bei
+  „Weiter“ kommt das Spiel. Der gefangene Zeiger ist im Halt frei und sichtbar, danach wieder
+  gefangen, ohne Sprung der Maus. 40 von 40 Prüfungen, Werkzeug in `build/fenster20261207/`.
+- **Behoben:** Wer im Halt ein anderes Fenster anklickte, bekam bei „Weiter“ dieses statt des Spiels,
+  denn die IDE gibt den Fokus an das nächste Fenster im Stapel. Das Spiel stellt sich jetzt vorher
+  hinter die IDE (`"front": true` in `continue`, eine eigene Erweiterung).
+- **Behoben:** Nach einem Laufzeitfehler gab die IDE den Fokus ab, obwohl das Programm endete. Sie
+  bleibt jetzt vorn.
+- **Nicht geprüft:** der Wechsel unter Linux. Dort stellt sich das Spiel nicht hinter die IDE.
+
 ## Stand DB6 (2026-12-06) — Überwachen, Mauszeiger, Gehe zur Definition
 
 - **Überwachen:** dritte Ansicht rechts, zwischen Variablen und Aufrufliste. Ein Ausdruck kommt über
@@ -50,7 +73,7 @@ in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein geme
   Fenstern, darunter eine ganze Debug-Sitzung; `tests/debug/` 32/32. Drei ältere Stellen im Test
   gingen von Windows aus (Pfadtrenner, `.exe`, „Recycle Bin“) und laufen jetzt auch unter Linux. Die
   volle Suite lief mit DB4; seitdem kam in der Laufzeit nur `AllowSetForegroundWindow` dazu.
-  **Nicht geprüft:** der Wechsel zwischen der IDE und einem echten Spielfenster.
+  Der Wechsel zwischen der IDE und einem echten Spielfenster ist seit dem 07.12. geprüft (oben).
 
 ## Stand DB4 (2026-12-06) — Halten im echten Programm
 
@@ -74,7 +97,7 @@ in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein geme
   Fenstertest mit BLTZCRFT und Blox'n'Balls (je im Menü): sechs Sekunden angehalten, verschoben,
   fünf Einzelschritte, weiter, im Halt geschlossen. Beide Fenster antworteten immer, beide Programme
   endeten mit 0, Blox'n'Balls lief trotz Vollbild-Einstellung im Fenster. Einen gefangenen Zeiger hat
-  der Test nicht erreicht. Volle Windows-Suite 549/549.
+  erst der Test vom 07.12. erreicht. Volle Windows-Suite 549/549.
 
 ## Stand DB3 (2026-12-06) — Werte
 

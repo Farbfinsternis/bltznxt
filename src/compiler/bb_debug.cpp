@@ -144,6 +144,7 @@ struct Debugger {
   bool configured = false;   // configurationDone: das Programm darf loslaufen
   bool halted     = false;
   bool go         = false;   // der Hauptthread soll weiterlaufen
+  bool front      = false;   // vorher soll er sein Fenster hinter die IDE stellen
   bool failed     = false;   // angehalten wegen eines Laufzeitfehlers
   int  line_base = 1, col_base = 1;
 
@@ -246,6 +247,7 @@ void halt(const char *reason, const std::string &description = "", const std::st
     // "Beenden" kann gekommen sein, seit die Marke nachgesehen hat: dann nicht
     // mehr warten, es weckt niemand mehr
     d.go = d.quit;
+    d.front = false;
     if (!d.go) {
       std::string body = std::string("{\"reason\":\"") + reason + "\",\"threadId\":1,\"allThreadsStopped\":true";
       if (!description.empty()) body += ",\"description\":" + json_text(description);
@@ -257,9 +259,15 @@ void halt(const char *reason, const std::string &description = "", const std::st
     auto over = [&d] { return d.go || !d.connected; };
     if (!window) d.wake.wait(l, over);
     while (!d.wake.wait_for(l, std::chrono::milliseconds(15), over)) {
+      const bool front = d.front;
       l.unlock();
       const bool open = bb_halt_hook_(bb_halt_::Wait);
+      if (front) bb_halt_hook_(bb_halt_::Front);
       l.lock();
+      if (front) {
+        d.front = false;
+        d.wake.notify_all();
+      }
       if (!open) d.quit = d.go = true;   // Fenster geschlossen: beenden
     }
     d.halted = false;
@@ -553,6 +561,13 @@ void handle(const Request &r) {
 
   // Antwort zuerst, dann laeuft das Programm: "stopped" kommt so nie vor ihr
   auto resume = [&](int limit) {
+    // front (nicht im DAP): gleich nach der Antwort gibt die IDE den Fokus ab, dann
+    // muss das Fenster schon hinter ihr stehen. Ohne Fenster antwortet niemand
+    if (d.halted && !d.go && r.args["front"].t()) {
+      d.front = true;
+      d.wake.wait_for(l, std::chrono::milliseconds(200), [&d] { return !d.front || d.go; });
+      d.front = false;
+    }
     if (!d.halted || d.go) { refuse(r, "The program is running"); return; }
     run_until(d.failed ? -1 : limit, "step");
     respond(r, c == "continue" ? "{\"allThreadsContinued\":true}" : "");

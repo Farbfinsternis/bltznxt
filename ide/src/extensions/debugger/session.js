@@ -204,12 +204,16 @@ export function createController(ctx) {
 		const session = s;
 		if (!session || !session.halted) return; // der letzte Schritt läuft noch
 		running(session);
+		// Das Spiel soll nach vorn: es stellt sich vor der Antwort hinter die IDE,
+		// sonst bekäme ein Fenster den Fokus, das im Halt dazwischenkam. Nach einem
+		// Laufzeitfehler endet es gleich, dann bleibt die IDE vorn
+		const front = command === 'continue' && session.gameWasFront && !(session.shown && session.shown.failed);
 		try {
-			await ask(session, command, { threadId: 1 });
+			await ask(session, command, { threadId: 1, ...(front && { front }) });
 		} catch {
 			return; // zu Ende gegangen; das meldet die Verbindung
 		}
-		if (command === 'continue' && session.gameWasFront) {
+		if (front && s === session) {
 			session.gameWasFront = false;
 			await platform.invoke('debug', 'front', false);
 		}

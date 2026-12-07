@@ -497,6 +497,17 @@ void bb_ShowPointer() {
 // sie danach losgelassen vor, wie beim Anhalten ohne Fokus.
 inline bool bb_halt_window_(bb_halt_ when) {
   if (!bb_sdl_initialized_) return true;
+  if (when == bb_halt_::Front) {
+    // Selbst nach vorn darf das Programm hier nicht, das erlaubt Windows nur dem
+    // vordersten. Die IDE gibt den Fokus ab, und den bekommt das naechste Fenster
+    // im Stapel: ohne das hier eines, das man im Halt angeklickt hat
+#ifdef _WIN32
+    const HWND own = static_cast<HWND>(bb_window_hwnd_()), ide = GetForegroundWindow();
+    if (own && ide && ide != own && IsWindowVisible(own) && !IsIconic(own))
+      SetWindowPos(own, ide, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
+    return true;
+  }
   if (when != bb_halt_::Wait) {
     const bool begin = when == bb_halt_::Begin;
     if (bb_audio_pause_hook_) bb_audio_pause_hook_(begin);

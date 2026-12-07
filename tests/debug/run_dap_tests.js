@@ -281,7 +281,7 @@ const cases = {
         await t.start(program('halt'), [how], { env });
         await t.configure();
         await during(t);
-        await t.request('continue', { threadId: 1 });
+        await t.request('continue', { threadId: 1, front: true });
         assert.strictEqual(await t.exit(), 0);
         return t.out;
       } finally { t.kill(); }
@@ -325,7 +325,7 @@ const cases = {
     const part = await s.request('stackTrace', { threadId: 1, startFrame: 5, levels: 3 });
     assert.strictEqual(part.stackFrames.length, 3);
     assert.ok(part.totalFrames > 1000);
-    await s.request('continue', { threadId: 1 });
+    await s.request('continue', { threadId: 1, front: true });
     assert.strictEqual(await s.exit(), 1);
   },
 

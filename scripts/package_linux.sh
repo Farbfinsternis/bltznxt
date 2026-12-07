@@ -19,7 +19,7 @@
 #   bltznxt-v0.9.0-linux-x64/
 #     bltznxt-ide            starts the IDE
 #     install-desktop.sh     menu entry and desktop icon for the IDE
-#     README.txt  LICENSES/
+#     README.txt  DEBUGGING.md  LICENSES/
 #     bin/blitzcc
 #     ide/                   Electron with the IDE in resources/app
 #     src/compiler/          runtime headers the generated C++ includes
@@ -146,7 +146,7 @@ log "... plugin sdk"
 mkdir -p "$OUT/sdk" "$OUT/plugins"
 rsync -a --exclude 'plugins' --exclude '*.exe' --exclude '*.dll' --exclude '*.so' --exclude 'test' \
       --exclude 'SDL3*' --exclude 'libSDL3*' "$ROOT/sdk/plugin_template" "$OUT/sdk/"
-cp "$ROOT/PLUGIN_AUTHORS.md" "$OUT/"
+cp "$ROOT/PLUGIN_AUTHORS.md" "$ROOT/DEBUGGING.md" "$OUT/"
 cat > "$OUT/plugins/README.txt" <<'EOF'
 Plugins for every program
 =========================
@@ -222,6 +222,12 @@ if [ "$VERIFY" = 1 ]; then
         r="$(run ./text </dev/null 2>&1 || true)"
         check "text program runs" "$([[ "$r" == *"Hallo aus dem Paket"* ]] && echo 1 || echo 0)" "$r"
     fi
+    # Debug build (DEBUGGING.md): the package's runtime names file and line
+    printf 'Dim feld(3)\r\ni = 4\r\nfeld(i) = 1\r\n' > "$work/fehler.bb"
+    r="$(run "$P/bin/blitzcc" -q -d fehler.bb 2>&1 || true)"
+    if [ -x "$work/fehler" ]; then r="$(run ./fehler </dev/null 2>&1 || true)"; fi
+    check "debug build names file and line" "$([[ "$r" == *"(fehler.bb, line 3)"* ]] && echo 1 || echo 0)" "${r:0:300}"
+    check "debugger guide is in the package" "$([ -f "$P/DEBUGGING.md" ] && echo 1 || echo 0)"
     printf 'Graphics3D 320,240,32,2\r\nc = CreateCamera()\r\ncube = CreateCube()\r\nMoveEntity cube,0,0,5\r\nRenderWorld\r\nFlip\r\nEnd\r\n' > "$work/grafik.bb"
     r="$(run "$P/bin/blitzcc" -q grafik.bb 2>&1 || true)"
     check "3D program compiles and links SDL3" "$([ -x "$work/grafik" ] && echo 1 || echo 0)" "${r:0:300}"
