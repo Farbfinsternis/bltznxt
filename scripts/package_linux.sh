@@ -27,8 +27,10 @@
 #     libs/linux/            SDL3, SDL3_ttf (headers and shared libraries)
 #     samples/friendlyfire/  the sample game
 #     samples/netchat/       chat sample for the net commands
+#     samples/steam/         samples for the Steam plugin (only .bb)
 #     examples/              more examples
 #     sdk/plugin_template/   template for plugins, PLUGIN_AUTHORS.md next to sdk/
+#     sdk/steam/             source of the Steam plugin; the user builds it (STEAM.md)
 #     plugins/               plugins for every program (empty, with README.txt)
 #
 # Unlike the Windows package there is no C++ compiler inside: blitzcc uses the
@@ -136,6 +138,9 @@ rsync -a --exclude '*.exe' --exclude '*.dll' --exclude 'kenney' --exclude 'roh' 
       --exclude '__pycache__' --exclude '*.pyc' "$ROOT/samples/friendlyfire" "$OUT/samples/"
 rsync -a --exclude '*.exe' --exclude '*.dll' --exclude '*.cpp' --exclude '*.log' --exclude '*.txt' \
       --exclude '*.net' "$ROOT/samples/netchat" "$OUT/samples/"
+# Only the sources: Valve's library and built programs may lie next to them
+mkdir -p "$OUT/samples/steam"
+cp "$ROOT"/samples/steam/*.bb "$OUT/samples/steam/"
 if [ -d "$ROOT/examples" ]; then
     rsync -a --exclude '*.exe' --exclude '*.dll' --exclude '*.cpp' --exclude '__pycache__' "$ROOT/examples" "$OUT/"
 fi
@@ -146,6 +151,10 @@ log "... plugin sdk"
 mkdir -p "$OUT/sdk" "$OUT/plugins"
 rsync -a --exclude 'plugins' --exclude '*.exe' --exclude '*.dll' --exclude '*.so' --exclude 'test' \
       --exclude 'SDL3*' --exclude 'libSDL3*' "$ROOT/sdk/plugin_template" "$OUT/sdk/"
+# The Steam plugin as source, file by file: nothing of the SDK may go into the package
+mkdir -p "$OUT/sdk/steam"
+cp "$ROOT/sdk/steam/bltzsteam.cpp" "$ROOT/sdk/steam/build.sh" "$OUT/sdk/steam/"
+chmod +x "$OUT/sdk/steam/build.sh"
 cp "$ROOT/PLUGIN_AUTHORS.md" "$ROOT/DEBUGGING.md" "$OUT/"
 cat > "$OUT/plugins/README.txt" <<'EOF'
 Plugins for every program
@@ -257,6 +266,22 @@ if [ "$VERIFY" = 1 ]; then
               "$(echo "$r" | tr '\n' '|' | head -c 300)"
     else
         check "template test.bb compiles" 0 "${r:0:300}"
+    fi
+    # Steam plugin (STEAM.md): nothing of Valve's in the package; with an SDK
+    # (STEAMWORKS_SDK) build it and compile a sample, both outside the package.
+    # The sample does not run here: it would talk to the user's Steam account.
+    r="$(find "$P" -iname 'steam_api*' -o -iname 'libsteam_api*' -o -iname 'steamcmd*')"
+    check "no file of Valve's in the package" "$([ -z "$r" ] && echo 1 || echo 0)" "$r"
+    if [ -n "${STEAMWORKS_SDK:-}" ]; then
+        st="$work/steam"
+        cp -r "$P/samples/steam" "$st"
+        r="$(run bash "$P/sdk/steam/build.sh" "$STEAMWORKS_SDK" "$st/plugins/bltzsteam" 2>&1 || true)"
+        check "Steam plugin builds with the system's gcc" "$([[ "$r" == *OK* ]] && echo 1 || echo 0)" "$(echo "$r" | tr '\n' '|' | tail -c 300)"
+        run "$P/bin/blitzcc" -trust-plugin "$st/plugins/bltzsteam" >/dev/null 2>&1 || true
+        r="$(run "$P/bin/blitzcc" -q "$st/steam480.bb" 2>&1 || true)"
+        check "Steam sample becomes a program" "$([ -x "$st/steam480" ] && [ -f "$st/libsteam_api.so" ] && echo 1 || echo 0)" "${r:0:300}"
+    else
+        echo "SKIP  building the Steam plugin (STEAMWORKS_SDK not set)"
     fi
     # Menu entry in a throw-away home: points to the package, icon installed
     fakehome="$work/home"; mkdir -p "$fakehome"

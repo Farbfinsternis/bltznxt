@@ -20,12 +20,18 @@ const MEDIA = new Set([
 	'.x', '.3ds', '.md2', '.b3d', '.glb', '.gltf'
 ]);
 
+// Webseiten, die die IDE im Browser öffnet: nur diese, der Renderer nennt den Namen
+const PAGES = {
+	steamworksSdk: 'https://partner.steamgames.com/downloads/list'
+};
+
 /** Austauschbar für die UI-Tests: sonst gingen echte Explorer-Fenster auf. */
 const realImpl = () => {
 	const { shell, clipboard } = require('electron');
 	return {
 		openPath: (p) => shell.openPath(p),
 		showItemInFolder: (p) => shell.showItemInFolder(p),
+		openUrl: (url) => shell.openExternal(url),
 		writeText: (text) => clipboard.writeText(text)
 	};
 };
@@ -50,9 +56,15 @@ async function showInFolder(p) {
 	sys().showItemInFolder(path.resolve(p));
 }
 
+/** Eine der bekannten Webseiten im Browser des Systems öffnen. */
+async function openPage(name) {
+	if (!Object.prototype.hasOwnProperty.call(PAGES, name)) throw new Error(`shell: unbekannte Seite "${name}"`);
+	await sys().openUrl(PAGES[name]);
+}
+
 /** Text in die Zwischenablage des Systems. */
 async function copyText(text) {
 	sys().writeText(String(text ?? ''));
 }
 
-module.exports = { api: { openExternal, showInFolder, copyText }, MEDIA, setImpl };
+module.exports = { api: { openExternal, showInFolder, openPage, copyText }, MEDIA, setImpl };

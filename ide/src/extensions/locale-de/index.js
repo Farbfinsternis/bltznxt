@@ -159,6 +159,31 @@ export const de = {
 	'setting.program.commandLine': 'Kommandozeile, die das Programm bekommt.',
 	'setting.build.errorDialog': 'Meldungsfenster zeigen, wenn der Compiler einen Fehler meldet (wie die Original-IDE).',
 
+	// ---- steam ---------------------------------------------------------------
+	'steam.setup': 'Steam einrichten...',
+	'steam.setup.title': 'Steam einrichten',
+	'steam.setup.text':
+		'Die Steam-Befehle kommen aus einem Plugin. BLTZNXT baut es auf diesem Rechner mit deinem Steamworks-SDK, ' +
+		'Version 1.65 oder neuer. Das SDK ist kein Teil von BLTZNXT, denn Valve erlaubt nicht, es weiterzugeben.\n\n' +
+		'Lade es bei Valve herunter (dort musst du dich anmelden), entpacke es und wähle seinen Ordner.',
+	'steam.setup.installed': 'Das Steam-Plugin {version} ist eingerichtet.',
+	'steam.setup.lastSdk': 'Zuletzt benutztes SDK: {path}',
+	'steam.setup.page': 'Download-Seite',
+	'steam.setup.choose': 'Ordner wählen...',
+	'steam.setup.build': 'Plugin bauen',
+	'steam.setup.folder': 'Ordner des Steamworks-SDK',
+	'steam.setup.building': 'Das Steam-Plugin wird gebaut...',
+	'steam.setup.done':
+		'Das Steam-Plugin {version} ist bereit. Jedes Programm kann die Steam-Befehle jetzt benutzen.\n\n' +
+		'Zum Ausprobieren muss Steam laufen. Beispiele liegen in samples/steam.',
+	'steam.setup.failed': 'Das Steam-Plugin ließ sich nicht bauen.\n\n{output}',
+	'steam.setup.noSdk': 'Das ist nicht der Ordner des Steamworks-SDK:\n{path}\n\nIm Ordner des SDK liegt ein Ordner public/steam.',
+	'steam.setup.noSource': 'Dieser Installation von BLTZNXT fehlt das Steam-Plugin (Ordner sdk/steam).',
+	'steam.setup.busy': 'Das Steam-Plugin wird schon gebaut.',
+	'steam.missing': '{name} ist ein Befehl des Steam-Plugins, und das ist noch nicht eingerichtet.',
+	'steam.outdated': '{name} ist ein Befehl des Steam-Plugins {version}. Hier ist Version {installed} eingerichtet; baue es neu.',
+	'setting.steam.sdkPath': 'Ordner des Steamworks-SDK, um das Steam-Plugin zu bauen.',
+
 	// ---- language-blitz ------------------------------------------------------
 	'edit.gotoDefinition': 'Gehe zur Definition',
 	'edit.gotoDefinition.none': 'Keine Deklaration von {name} gefunden.',
@@ -336,6 +361,7 @@ export const de = {
 	'settings.group.explorer': 'Seitenleiste',
 	'settings.group.toolchain': 'Compiler',
 	'settings.group.program': 'Programm',
+	'settings.group.steam': 'Steam',
 	'settings.resetValue': 'Auf Standard zurücksetzen ({value})',
 
 	// ---- packages (Community-Pakete) -------------------------------------------

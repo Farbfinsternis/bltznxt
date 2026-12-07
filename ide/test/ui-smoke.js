@@ -742,8 +742,8 @@ async function scenarioBuild() {
 	await js(win, `document.querySelector('.menu-title[data-menu="program"]').click()`);
 	const menu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : '') + (el.querySelector('.menu-check').textContent ? ' ✓' : ''))`);
-	check('Programm-Menü wie im Original (dazu Stop), Debug ist an',
-		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓',
+	check('Programm-Menü wie im Original (dazu Stop und Steam), Debug ist an',
+		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓|-|Set Up Steam...',
 		menu.join('|'));
 	await js(win, `document.body.click()`);
 	check('Symbolleiste hat Ausschneiden, Kopieren, Einfügen, Suchen, Starten',
@@ -1892,6 +1892,95 @@ async function scenarioFileContextMenu() {
 	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// Steam einrichten (STEAM.md, ST3), der ganze Weg: ein Paket von BLTZNXT, das
+// Steamworks-SDK des Nutzers, ein Programm mit Steam-Befehlen. Nur geprüft (F7),
+// nicht gestartet: es spräche mit dem Steam-Konto. Baut in plugins/ des Pakets,
+// deshalb nie gegen das Repository.
+//
+//   STEAMWORKS_SDK=... UI_PACKAGE=dist/bltznxt-v...  UI_ONLY=Steam
+async function scenarioSteam() {
+	const sdk = process.env.STEAMWORKS_SDK;
+	const pkg = process.env.UI_PACKAGE && path.resolve(process.env.UI_PACKAGE);
+	if (!sdk || !pkg) {
+		console.log('SKIP  Steam einrichten (STEAMWORKS_SDK und UI_PACKAGE nicht gesetzt)');
+		return;
+	}
+	const plugin = path.join(pkg, 'plugins', 'bltzsteam');
+	fs.rmSync(plugin, { recursive: true, force: true });
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
+	const source = path.join(dir, 'spiel.bb');
+	fs.copyFileSync(path.join(pkg, 'samples', 'steam', 'steam480.bb'), source);
+	const exe = path.join(pkg, 'bin', process.platform === 'win32' ? 'blitzcc.exe' : 'blitzcc');
+	fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 1, settings: { 'toolchain.compilerPath': exe } }));
+	const pages = [];
+	shellService.setImpl({ openPath: async () => '', showItemInFolder: () => {}, writeText: () => {}, openUrl: async (url) => pages.push(url) });
+	hostService.setLaunchArgs(['electron', 'app', source], false, dir);
+	const { win, errors, started } = await openWindow(dir, { offscreen: Boolean(process.env.UI_SHOT) });
+	check('Steam: IDE gestartet', started);
+	if (!started) return win.destroy();
+	const shot = async (name) => {
+		if (!process.env.UI_SHOT) return;
+		await sleep(400);
+		fs.writeFileSync(path.join(process.env.UI_SHOT, name + '.png'), (await win.webContents.capturePage()).toPNG());
+	};
+	const dialog = () => js(win, `(() => { const d = document.querySelector('.dialog'); return d ? { title: d.querySelector('.dialog-title').textContent, text: d.querySelector('.dialog-text').textContent, buttons: [...d.querySelectorAll('.dialog-button')].map((b) => b.dataset.id).join() } : null; })()`);
+	const output = () => js(win, `window.__ide.app.services.get('build').lines.map((l) => l.text).join('\\n')`);
+	await waitFor(win, `window.__ide.app.context.get('toolchain.available') && window.__ide.app.documents.active !== null`);
+
+	// Das Menü
+	await js(win, `document.querySelector('.menu-title[data-menu="program"]').click()`);
+	check('Steam: Eintrag im Menü Programm', await js(win, `document.querySelector('.menu-item[data-command="steam.setup"] .menu-label')?.textContent === 'Set Up Steam...'`));
+	await js(win, `document.body.click()`);
+
+	// F7 ohne Plugin: der Hinweis statt der Fehlermeldung
+	await key(win, { key: 'F7' });
+	await waitFor(win, `document.querySelector('.dialog') !== null`);
+	let d = await dialog();
+	check('Steam: Befehl unbekannt, Einrichten angeboten', Boolean(d) && d.title === 'Set up Steam' && d.text.startsWith('SteamInit is a command of the Steam plugin') && d.buttons === 'choose,page,cancel', JSON.stringify(d));
+	await shot('steam-hint');
+	await clickDialog(win, 'page');
+	await sleep(200);
+	check('Steam: Download-Seite von Valve, Dialog bleibt', pages.join() === 'https://partner.steamgames.com/downloads/list' && (await dialogOpen(win)), pages.join());
+
+	// Falscher Ordner, dann der richtige
+	dialogStub.folderAnswers.push(dir);
+	await clickDialog(win, 'choose');
+	await waitFor(win, `/not the folder/.test(document.querySelector('.dialog-text')?.textContent || '')`, 5000);
+	d = await dialog();
+	check('Steam: falscher Ordner wird erklärt', Boolean(d) && d.text.includes(dir), JSON.stringify(d));
+	await clickDialog(win, 'ok');
+	await sleep(200);
+	await key(win, { key: 'F7' });
+	await waitFor(win, `document.querySelector('.dialog') !== null`);
+	dialogStub.folderAnswers.push(sdk);
+	await clickDialog(win, 'choose');
+	const built = await waitFor(win, `window.__ide.app.services.get('build').lines.some((l) => l.text === 'No errors found.')`, 120000);
+	check('Steam: Plugin gebaut, danach von selbst neu geprüft, ohne Fehler', built && !(await dialogOpen(win)), (await output()).replace(/\n/g, ' | '));
+	check('Steam: Plugin liegt in plugins/ von BLTZNXT', fs.existsSync(path.join(plugin, 'bltzsteam.bltzplug')), fs.existsSync(plugin) ? fs.readdirSync(plugin).join() : 'fehlt');
+	check('Steam: SDK gemerkt', (await js(win, `window.__ide.app.settings.get('steam.sdkPath')`)) === sdk);
+	check('Steam: Befehle in der Vervollständigung', await js(win, `window.__ide.app.services.get('toolchain').symbols().then((s) => s.commands.some((c) => c.name === 'SteamSetAchievement' && c.plugin === 'bltzsteam'))`));
+
+	// Noch einmal über das Menü: ein Knopf genügt
+	await js(win, `void window.__ide.app.run('steam.setup'); 0`);
+	await waitFor(win, `document.querySelector('.dialog') !== null`, 5000);
+	d = await dialog();
+	check('Steam: eingerichtet, erneut bauen mit demselben SDK', Boolean(d) && /^The Steam plugin \d+\.\d+\.\d+ is set up\./.test(d.text) && d.text.includes(sdk) && d.buttons === 'build,choose,page,cancel', JSON.stringify(d));
+	await shot('steam-again');
+	await clickDialog(win, 'build');
+	await waitFor(win, `/is ready/.test(document.querySelector('.dialog-text')?.textContent || '')`, 120000);
+	d = await dialog();
+	check('Steam: Erfolgsmeldung', Boolean(d) && d.buttons === 'ok' && d.text.includes('samples/steam'), JSON.stringify(d));
+	await shot('steam-ready');
+	await clickDialog(win, 'ok');
+
+	check('Steam: keine Fehler auf der Konsole', errors.length === 0, errors.slice(0, 3).join(' || '));
+	win.destroy();
+	shellService.setImpl(null);
+	hostService.setLaunchArgs(['electron', 'app'], false, dir);
+	fs.rmSync(plugin, { recursive: true, force: true });
+	fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
 async function scenarioCorruptSettings() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	fs.writeFileSync(path.join(dir, 'settings.json'), '{ das ist kein json', 'utf8');
@@ -1937,6 +2026,7 @@ app.whenReady().then(async () => {
 		JumpList: scenarioJumpList,
 		Definition: scenarioDefinition,
 		FileContextMenu: scenarioFileContextMenu,
+		Steam: scenarioSteam,
 		CorruptSettings: scenarioCorruptSettings
 	};
 	try {

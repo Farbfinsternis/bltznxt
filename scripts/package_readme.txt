@@ -70,6 +70,16 @@ allow it: the IDE asks when you run the program, or use
   bin\blitzcc -trust-plugin <plugin folder>
 Plugins in plugins\ of this package need no approval.
 
+Steam
+-----
+Commands for Steam (achievements, stats, cloud saves, leaderboards, the overlay) come
+from a plugin that is built on your computer with your copy of Valve's Steamworks SDK,
+1.65 or newer; Valve does not allow passing the SDK on. In the IDE: Program > Set Up
+Steam... Without the IDE:
+  sdk\steam\build.bat <sdk folder>
+samples\steam has small programs that use Valve's test app 480. They need a running
+Steam client. BLTZNXT is not affiliated with Valve.
+
 The compiler on its own
 -----------------------
     bin\blitzcc.exe hello.bb
@@ -90,9 +100,11 @@ What is in the package
   src\, libs\       the runtime (compiled ahead in libs\runtime) and the SDL3 libraries
                     the programs are built with
   samples\          Friendly Fire, a small Quake III style arena shooter written in Blitz3D,
-                    and Netchat, a chat that shows the network commands
+                    and Netchat, a chat that shows the network commands;
+                    steam\ needs the Steam plugin (see above)
   examples\         more small programs
-  sdk\              the plugin template; PLUGIN_AUTHORS.md explains how to write plugins
+  sdk\              the plugin template; PLUGIN_AUTHORS.md explains how to write plugins;
+                    the source of the Steam plugin
   DEBUGGING.md      how to use the debugger
   plugins\          plugins for every program (empty at first)
   LICENSES\         license texts of the bundled software

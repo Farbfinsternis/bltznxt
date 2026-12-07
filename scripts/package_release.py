@@ -29,8 +29,10 @@ Aufbau des Pakets:
       tools/mingw64/          g++ - auf das Noetige verkleinert
       samples/friendlyfire/     das Beispielspiel (Quelltexte und Daten)
       samples/netchat/          Chat-Beispiel fuer die Net-Befehle
+      samples/steam/            Beispiele fuer das Steam-Plugin (nur .bb)
       examples/               weitere Beispiele
       sdk/plugin_template/    Vorlage fuer Plugins (PL7), PLUGIN_AUTHORS.md daneben
+      sdk/steam/              Quelltext des Steam-Plugins; gebaut wird es beim Nutzer (STEAM.md)
       plugins/                Plugins fuer alle Programme (leer, mit README.txt)
 
 blitzcc findet Toolchain, Header und Bibliotheken relativ zu seinem eigenen Ort
@@ -218,6 +220,9 @@ def add_samples(out):
               ignore=ignore_patterns("*.exe", "*.dll", "kenney", "roh", "astra", "__pycache__", "*.pyc"))
     copy_tree(ROOT / "samples" / "netchat", out / "samples" / "netchat",
               ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "*.log", "*.txt", "*.net", "*.md"))
+    # Nur die Quelltexte: daneben liegen Valves DLL und gebaute Programme
+    for bb in sorted((ROOT / "samples" / "steam").glob("*.bb")):
+        copy_file(bb, out / "samples" / "steam" / bb.name)
     if (ROOT / "examples").exists():
         copy_tree(ROOT / "examples", out / "examples",
                   ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "__pycache__"))
@@ -245,6 +250,9 @@ def add_plugins(out):
     Vorlage findet ihn dort ueber ihren Ort (sdk/plugin_template/../..)."""
     copy_tree(ROOT / "sdk" / "plugin_template", out / "sdk" / "plugin_template",
               ignore=ignore_patterns("plugins", "*.exe", "*.dll", "*.so", "test", "SDL3*"))
+    # Steam-Plugin als Quelltext, einzeln genannt: aus dem SDK darf nichts ins Paket
+    for name in ("bltzsteam.cpp", "build.bat", "build.sh"):
+        copy_file(ROOT / "sdk" / "steam" / name, out / "sdk" / "steam" / name)
     copy_file(ROOT / "PLUGIN_AUTHORS.md", out / "PLUGIN_AUTHORS.md")
     (out / "plugins").mkdir(parents=True, exist_ok=True)
     (out / "plugins" / "README.txt").write_text(PLUGINS_README, encoding="utf-8", newline="\r\n")
@@ -356,6 +364,26 @@ def verify(out):
               (r.stdout + r.stderr).replace("\r\n", " | ").strip()[:300])
     else:
         check("test.bb der Vorlage uebersetzt", False, (r.stdout + r.stderr).strip()[:300])
+
+    # Steam-Plugin (STEAM.md): nichts von Valve im Paket; mit SDK (STEAMWORKS_SDK)
+    # bauen und ein Beispiel uebersetzen, beides ausserhalb des Pakets. Das
+    # Beispiel laeuft hier nicht: es spraeche mit dem Steam-Konto des Nutzers.
+    valve = [p.name for p in out.rglob("*") if p.name.lower().startswith(("steam_api", "libsteam_api", "steamcmd"))]
+    check("keine Datei von Valve im Paket", not valve, ", ".join(valve))
+    sdk = os.environ.get("STEAMWORKS_SDK")
+    if sdk:
+        st = work / "steam"
+        copy_tree(out / "samples" / "steam", st)
+        r = run(["cmd", "/c", str(out / "sdk" / "steam" / "build.bat"), sdk, str(st / "plugins" / "bltzsteam")], st, env)
+        check("Steam-Plugin baut mit dem gcc des Pakets", r.returncode == 0 and "OK" in r.stdout,
+              (r.stdout + r.stderr).replace("\r\n", " | ").strip()[-300:])
+        run([str(blitzcc), "-trust-plugin", str(st / "plugins" / "bltzsteam")], st, env)
+        r = run([str(blitzcc), "-q", "steam480.bb"], st, env)
+        check("Steam-Beispiel wird zu einem Programm",
+              r.returncode == 0 and (st / "steam480.exe").exists() and (st / "steam_api64.dll").exists(),
+              (r.stdout + r.stderr).strip()[:300])
+    else:
+        log("SKIP  Steam-Plugin bauen (STEAMWORKS_SDK nicht gesetzt)")
 
     shutil.rmtree(work, ignore_errors=True)
     return failures

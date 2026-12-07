@@ -35,16 +35,16 @@ flags=(-std=c++17 -O2 -shared -Wall -I "$root/src/compiler" -I "$sdk/public")
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     if [ -d "$root/tools/mingw64/bin" ]; then export PATH="$root/tools/mingw64/bin:$PATH"; fi
-    cp "$sdk/redistributable_bin/win64/steam_api64.dll" "$out/"
     # -static: no libstdc++/libwinpthread DLL next to the plugin
     g++ "${flags[@]}" -static "$here/bltzsteam.cpp" -o "$out/bltzsteam.dll" \
         "$sdk/redistributable_bin/win64/steam_api64.lib"
+    cp "$sdk/redistributable_bin/win64/steam_api64.dll" "$out/"
     blitzcc="$root/bin/blitzcc.exe"
     ;;
   Linux)
-    cp "$sdk/redistributable_bin/linux64/libsteam_api.so" "$out/"
     g++ "${flags[@]}" -fPIC -fvisibility=hidden "$here/bltzsteam.cpp" -o "$out/bltzsteam.so" \
-        -L "$out" -lsteam_api -Wl,-rpath,'$ORIGIN'
+        -L "$sdk/redistributable_bin/linux64" -lsteam_api -Wl,-rpath,'$ORIGIN'
+    cp "$sdk/redistributable_bin/linux64/libsteam_api.so" "$out/"
     blitzcc="$root/bin/blitzcc"
     ;;
   *)

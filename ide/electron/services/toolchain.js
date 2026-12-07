@@ -417,17 +417,18 @@ async function compile(file, opts = {}) {
 }
 
 /**
- * Die Plugins, die blitzcc für eine Quelldatei findet (`-plugin-list <source>`),
+ * Die Plugins, die blitzcc für eine Quelldatei findet (`-plugin-list <source>`,
+ * ohne `source` nur die von BLTZNXT),
  * mit `local` (kam mit dem Projekt) und `trusted` (PLUGINS.md, PL9).
  * Liest nur die Beschreibungsdateien, führt keinen Plugin-Code aus.
  *
- * @param {{ compilerPath?: string, source: string }} opts
+ * @param {{ compilerPath?: string, source?: string }} opts
  * @returns {Promise<Array<{ name: string, version: string, dir: string, local: boolean, trusted: boolean, fingerprint: string }>>}
  */
 async function listPlugins({ compilerPath, source } = {}) {
 	const found = resolveCompiler(compilerPath);
-	if (!found.available || !source) return [];
-	const res = await runCompiler(found.path, ['-plugin-list', source], path.dirname(found.path));
+	if (!found.available) return [];
+	const res = await runCompiler(found.path, source ? ['-plugin-list', source] : ['-plugin-list'], path.dirname(found.path));
 	if (res.exitCode !== 0) return [];
 	try {
 		const data = JSON.parse(res.stdout);

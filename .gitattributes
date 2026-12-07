@@ -1,2 +1,4 @@
 # Shell scripts must keep LF line endings, or bash fails on Linux
 *.sh text eol=lf
+# Batch files with goto need CRLF, also in the packages
+*.bat text eol=crlf

@@ -5,6 +5,30 @@ vom Nutzer übernommen 2026-12-07). Grundlage des „Steam
 Update“, Vorschlag 0.11.0. Baut auf dem Plugin-System ([PLUGINS.md](PLUGINS.md), Steam-Versuch PL5)
 und den Projekten der IDE auf ([ide/PLAN.md](ide/PLAN.md), P9 und P10).
 
+## Stand ST3 (2026-12-07) — Einrichten in der IDE
+
+- **Menü „Programm“ > „Steam einrichten...“:** erklärt, was gebraucht wird, öffnet auf Wunsch Valves Download-Seite, fragt
+  nach dem SDK-Ordner (der Ordner selbst oder der, in dem `sdk` liegt) und baut das Plugin in `plugins/bltzsteam` von
+  BLTZNXT. Der Ordner steht danach in der Einstellung `steam.sdkPath`; beim nächsten Mal genügt ein Knopf.
+- **Unbekannter Befehl:** Kennt blitzcc einen Befehl nicht, der im Quelltext des Plugins steht, markiert die IDE die Stelle
+  und bietet statt der Fehlermeldung das Einrichten an. Danach baut sie das Programm von selbst neu. Das gilt auch, wenn
+  ein älteres Plugin eingerichtet ist. Tippfehler und eigene Funktionen mit „Steam“ im Namen bleiben gewöhnliche Fehler.
+  Sind die Meldungsfenster für Fehler abgeschaltet, steht der Hinweis nur in der Ausgabe.
+- **Aufbau:** Erweiterung `ide/src/extensions/steam`, Dienst `ide/electron/services/steam.js`. Der Dienst startet nur
+  `sdk/steam/build.bat` bzw. `build.sh`, dasselbe Skript wie ohne IDE. Die Pfade gehen über die Umgebung, damit
+  Leerzeichen und `&` darin nichts anrichten. Scheitert das Übersetzen, bleibt ein vorhandenes Plugin unberührt.
+- **Pakete:** `sdk/steam` (Quelltext und Skripte, einzeln aufgezählt) und die `.bb` aus `samples/steam` sind dabei, dazu ein
+  Abschnitt in der README. `--verify` prüft, dass keine Datei von Valve im Paket liegt, und baut mit
+  `STEAMWORKS_SDK` das Plugin und ein Beispiel außerhalb des Pakets.
+
+**Geprüft:** Testpakete für Windows und Linux (WSL) mit `--verify`, alles bestanden. Unter Windows der ganze Weg in der
+IDE-Oberfläche gegen das frische Paket (`UI_ONLY=Steam`, siehe `ide/test/ui-smoke.js`), dazu das Skript ohne IDE und ein
+Programm mit allen Befehlen, gebaut vom Paket und gelaufen ohne Verbindung zu Steam. Unter Linux der Dienst ohne
+Oberfläche.
+
+**Nicht geprüft:** ein Beispiel aus dem Paket gegen den echten Steam-Client (das Plugin selbst lief so in ST1 und ST2), der
+Dialog unter Linux. Ohne IDE meldet blitzcc weiter nur „unknown function or command“.
+
 ## Stand ST2 (2026-12-07) — Plugin 0.5.0: Ranglisten, Statustext, Steam-Hardware
 
 63 Befehle (16 neue). Gebaut und ohne Steam getestet: Windows 20/20, Linux (WSL) 18/18.

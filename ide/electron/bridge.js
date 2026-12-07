@@ -28,7 +28,8 @@ const services = {
 	debug: require('./services/debug'),
 	shell: require('./services/shell'),
 	themes: require('./services/themes'),
-	packages: require('./services/packages')
+	packages: require('./services/packages'),
+	steam: require('./services/steam')
 };
 
 /** Dienste, die nach dem Start weitere aufnehmen wollen (Erweiterungen im Main-Prozess, später). */

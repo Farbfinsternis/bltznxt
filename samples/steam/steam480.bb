@@ -1,6 +1,6 @@
 ; steam480.bb - Steam test against Valve's test app 480 ("Spacewar")
 ;
-; Needs the Steam plugin: build it with build_plugin.sh, and a running
+; Needs the Steam plugin (IDE: Program > Set Up Steam..., or sdk/steam) and a running
 ; Steam client. Without Steam the program says why and ends normally.
 ;
 ;   steam480            reads app, user, language and achievements

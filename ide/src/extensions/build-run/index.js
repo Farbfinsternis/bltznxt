@@ -218,7 +218,7 @@ function createController(ctx) {
 		if (editor) editor.reveal(target.line, target.column);
 	}
 
-	async function reportError(session, ev) {
+	async function reportError(session, ev, { dialog = settings.get('build.errorDialog') } = {}) {
 		const message = ev.message;
 		let target = null;
 		if (ev.file) {
@@ -255,7 +255,7 @@ function createController(ctx) {
 			}
 		}
 
-		if (settings.get('build.errorDialog')) {
+		if (dialog) {
 			await dialogs().message({
 				title: t('build.error.title'),
 				text: message,
@@ -286,7 +286,16 @@ function createController(ctx) {
 					addLine({ kind: 'error', text: ev.message });
 					break;
 				}
-				await reportError(session, ev);
+				// Ein Befehl des Steam-Plugins, das fehlt oder zu alt ist: die Stelle
+				// zeigen wie jeden Fehler, aber statt der Meldung das Einrichten anbieten
+				const steam = (await ctx.services.tryGet('steam')?.missing(ev.message, session.file)) || null;
+				if (!steam) {
+					await reportError(session, ev);
+					break;
+				}
+				await reportError(session, ev, { dialog: false });
+				addLine({ kind: 'info', text: steam });
+				if (settings.get('build.errorDialog')) session.steam = steam;
 				break;
 			}
 
@@ -329,6 +338,7 @@ function createController(ctx) {
 				if (programs === 0) status('');
 				finished(session, ok);
 				if (session.untrusted) await askTrust(session);
+				else if (session.steam && (await ctx.services.get('steam').setup({ reason: session.steam, quiet: true }))) await startBuild(session.request);
 				break;
 			}
 		}
@@ -453,6 +463,7 @@ function createController(ctx) {
 			token, mode, doc, file, scratchFile,
 			request, // für einen neuen Lauf nach der Freigabe eines Plugins
 			untrusted: null,
+			steam: null, // Grund, nach dem Ende das Einrichten von Steam anzubieten
 			compiling: true, running: false, failed: false, stopped: false,
 			startedAt: Date.now(), phase: '', timer: null
 		};

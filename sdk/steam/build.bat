@@ -28,12 +28,12 @@ if 1%MINOR% LSS 165 goto oldsdk
 
 :build
 if not exist "%OUT%" mkdir "%OUT%"
-copy /y "%SDK%\redistributable_bin\win64\steam_api64.dll" "%OUT%\" >nul
-if errorlevel 1 exit /b 1
 rem g++ needs its own folder in PATH; -static: no MinGW runtime DLL next to the plugin
 set "PATH=%ROOT%\tools\mingw64\bin;%PATH%"
 g++.exe -std=c++17 -O2 -Wall -shared -static -I "%ROOT%\src\compiler" -I "%SDK%\public" ^
   "%HERE%bltzsteam.cpp" -o "%OUT%\bltzsteam.dll" "%SDK%\redistributable_bin\win64\steam_api64.lib"
+if errorlevel 1 exit /b 1
+copy /y "%SDK%\redistributable_bin\win64\steam_api64.dll" "%OUT%\" >nul
 if errorlevel 1 exit /b 1
 
 rem --write: the description the compiler and the IDE read. This loads the

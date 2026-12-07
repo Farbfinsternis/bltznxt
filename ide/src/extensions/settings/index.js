@@ -98,6 +98,7 @@ export default {
 			'settings.group.explorer': 'Sidebar',
 			'settings.group.toolchain': 'Compiler',
 			'settings.group.program': 'Program',
+			'settings.group.steam': 'Steam',
 			'settings.resetValue': 'Reset to default ({value})',
 			'button.ok': 'OK',
 			'button.yes': 'Yes',
