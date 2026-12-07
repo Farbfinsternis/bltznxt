@@ -1,0 +1,19 @@
+restart 0
+error: SteamInit was not called
+start 000000
+texts []
+overlay 0
+achievements 0000
+unknown -1
+texts []
+stats 000000
+float 0.0
+cloud 0000000
+name []
+files 0000
+kept
+part file 0
+banks 00
+event 00[]
+constants 123456
+done

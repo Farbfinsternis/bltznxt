@@ -1,0 +1,251 @@
+# BLTZNXT — Steam (Konzept)
+
+Stand: 2026-12-07 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle Empfehlungen
+vom Nutzer übernommen 2026-12-07). Grundlage des „Steam
+Update“, Vorschlag 0.11.0. Baut auf dem Plugin-System ([PLUGINS.md](PLUGINS.md), Steam-Versuch PL5)
+und den Projekten der IDE auf ([ide/PLAN.md](ide/PLAN.md), P9 und P10).
+
+## Stand ST1 (2026-12-07) — Plugin 0.4.0, Pflichtteil
+
+- **Quelltext in `sdk/steam/`** (vorher `samples/steam/plugin/`), neu geschrieben auf der C-Schnittstelle des
+  SDK. 47 Befehle und 6 Ereignisarten; die 18 alten Befehle heißen und arbeiten wie bisher.
+- **Bauen:** `build.sh <sdk> [ziel]` und `build.bat`. Ohne Ziel landet das Plugin in `plugins/bltzsteam` von
+  BLTZNXT. Beide prüfen vorher, ob das SDK da und mindestens 1.65 ist (erste `v…`-Zeile in `Readme.txt`).
+- **Start:** `SteamRestart` (muss vor `SteamInit` stehen, sonst Laufzeitfehler), `SteamUserID$`, `SteamOwned`,
+  `SteamDLCInstalled`, `SteamBranch$`, `SteamBuildID`.
+- **Statistiken:** Lesen wandelt um (`SteamStat`, `SteamStatFloat#`), `SteamStatType` nennt den Typ. Eine ganze Zahl
+  passt auch in eine Kommazahl-Statistik; umgekehrt liefert `SteamSetStatFloat` 0, statt still zu runden.
+- **Cloud:** als Datei (`SteamCloudSave`, `SteamCloudLoad`) und als Bank. Laden schreibt erst daneben und tauscht dann
+  aus, ein Fehler beschädigt also keinen vorhandenen Spielstand.
+- **Neue Ereignisse:** Steam wird beendet, DLC installiert.
+- **Beispiele:** `steam480_stats.bb` und `steam480_cloud.bb` dazu; beide räumen hinter sich auf.
+- **Tests** `tests/steam/run_steam_tests.sh` (brauchen das SDK, sonst übersprungen): Bauskripte, jeder Befehl ohne
+  Steam, Beispiele übersetzen. Windows 16/16, Linux (WSL) 14/14, dort auch `SteamInit` ohne Steam-Client.
+
+**Gegen App 480 gelaufen** (Windows, echter Client, alle vier Beispiele):
+
+| Bereich | Ergebnis |
+|---|---|
+| Statistiken | beide Typen richtig erkannt, setzen und speichern, Ablehnung eines kleineren Werts und des falschen Typs, `SteamResetStats` |
+| Cloud | Datei und Bank hin und zurück, fehlende Datei liefert 0, danach wieder leer |
+| Errungenschaften | Titel und Beschreibung, freischalten (Ereignisse 4 und 3), zurücknehmen |
+| Overlay | im BLTZNXT-Fenster aktiv, per Befehl geöffnet, Ereignis kommt an |
+| Start | Sprache, Besitz, Zweig und Build-Nummer (leer und 0, weil nicht über Steam gestartet) |
+
+**Nicht gegen Steam geprüft:** `SteamRestart`, `SteamAchievementProgress`, `SteamOverlayWeb`, `SteamOverlayStore`,
+`SteamDLCInstalled` sowie die Ereignisse „Steam wird beendet“ und „DLC installiert“.
+
+**Offen:** Neustart über Steam (siehe unten). Beim Entwickeln stört
+`SteamRestart`, weil es das installierte Spiel startet: Die IDE muss das bei F5 verhindern (ST4).
+
+## Stand ST0 (2026-12-07) — Probelauf gegen App 480
+
+Werkzeuge in `build/steam_probe/` (nicht versioniert): `probe.cpp` über die C++-Schnittstelle des SDK,
+`flat.cpp` über die C-Schnittstelle. Windows, SDK 1.65, echter Steam-Client.
+
+| Bereich | Ergebnis |
+|---|---|
+| Statistiken | gehen: drei ganze Zahlen (`NumGames`, `NumWins`, `NumLosses`), drei Kommazahlen (`FeetTraveled`, `MaxFeetTraveled`, `AverageSpeed`). Setzen und Speichern bestätigt, der Wert steht auch im nächsten Prozess |
+| Cloud | geht: schreiben, lesen, löschen. Die Test-App erlaubt nur **4096 Byte**, größere Speicherstände lassen sich mit ihr nicht prüfen |
+| Ranglisten | finden und lesen geht (`Quickest Win`, `Feet Traveled`), ein unbekannter Name wird gemeldet. Eintragen nicht geprüft: öffentlich und nicht zu löschen |
+| Rich Presence | Setzen wird angenommen; was Freunde sehen, ist nicht geprüft |
+| Steam-Hardware | Abfrage liefert 0 auf dem PC; auf einem Deck nicht geprüft |
+
+**Das Plugin muss die C-Schnittstelle benutzen (`steam_api_flat.h`).** Mit MinGW treffen manche Aufrufe
+der C++-Schnittstelle die falsche Funktion: `GetStat` und `SetStat` für ganze Zahlen und Kommazahlen sind
+vertauscht (GCC und der Microsoft-Compiler ordnen überladene virtuelle Funktionen verschieden an). Dazu
+lieferte `RequestUserStats` mit der eigenen Steam-ID „ungültiger Parameter“, und `GetUserStat` stürzte ab.
+Es gibt dabei keinen Compilerfehler. Über die C-Schnittstelle stimmt alles. `bltzsteam` 0.3.0 benutzt die
+C++-Schnittstelle, bisher nur mit Funktionen, die nicht betroffen sind; ST1 stellt es ganz um.
+
+**Statistiken lassen sich nicht immer zurücksetzen.** `NumGames` ließ sich von 0 auf 1 setzen, aber nicht
+zurück (`SetStat` lehnt ab, vermutlich als „nur steigend“ angelegt). Für die Befehle heißt das: Das
+Setzen liefert 1 oder 0, und die Anleitung erklärt die Ablehnung. Zurück auf 0 geht für Tests nur alles
+zusammen mit `ResetAllStats`.
+
+**Offen:** ob die App-ID als Umgebungsvariable den Neustart über Steam abschaltet (ST1).
+
+## Ziele (Nutzer 2026-12-02)
+
+1. Nutzer verwenden Steamworks in **ihren eigenen Spielen**.
+2. BLTZNXT **hilft beim Veröffentlichen** auf Steam, vom Release-Bau bis zum Upload.
+
+Im README versprochen: Errungenschaften, Statistiken, Cloud-Speicherstände, Overlay, Hilfe vom
+Release-Bau bis zum Upload. Alles Weitere ist Zugabe.
+
+## Was schon da ist
+
+- Plugin `bltzsteam` 0.3.0 (`samples/steam/`): 18 Befehle für Start, Nutzer, Sprache, Overlay,
+  Errungenschaften und Ereignisse. Unter Windows gegen Valves Test-App 480 geprüft.
+- ABI 1 ist eingefroren. Was Steam braucht (Rückrufe je Bild, Konstanten, `ship_files`, Bänke,
+  Handles), ist vorhanden. **Nach heutigem Stand braucht Steam keine ABI-Änderung.**
+- Die Projektdatei hat einen leeren Schlüssel `steam`, die Projektseite einen Platzhalter.
+
+## Was Valve erlaubt
+
+Aus dem [SDK Access Agreement](https://partner.steamgames.com/documentation/sdk_access_agreement)
+(gelesen 2026-12-07; unsere Lesart, keine Rechtsberatung):
+
+| Punkt | Folge für BLTZNXT |
+|---|---|
+| 1.1 (a): Das SDK darf man lokal benutzen, um die eigene Software zu entwickeln | Header, `.lib` und `steamcmd` kommen weder ins Repo noch ins Paket |
+| 1.1 (b): `redistributable_bin` darf **zusammen mit der eigenen Software** weitergegeben werden | Ein Spiel darf `steam_api64.dll` mitbringen. Ob ein Entwicklungswerkzeug das auch darf, sagt der Text nicht klar |
+| 2.3: keine Marken, kein Anschein einer Partnerschaft | kein Steam-Logo in Themenbild, Website oder IDE; der Name nur beschreibend |
+| 2.4: Steam nur über die API des SDK ansprechen, nichts nachbauen | kein eigener Ersatz für `steam_api`, Upload nur über Valves `steamcmd` |
+
+Zu offenem Quelltext sagt
+[Valve](https://partner.steamgames.com/doc/sdk/uploading/distributing_opensource): Freie Lizenzen wie
+MIT und BSD vertragen sich mit dem SDK, Copyleft wie die GPL ist problematisch.
+
+### Befund: BLTZNXT hat keine Lizenz (behoben 2026-12-07)
+
+Im Repo liegt keine Lizenzdatei, und GitHub zeigt keine an. Unter zlib stehen nur
+`bltznxt_plugin.h` und die Vorlage. Das Readme im Paket verweist für BLTZNXT selbst auf das Repo, wo
+nichts steht. Jedes gebaute Programm enthält aber die Laufzeit von BLTZNXT. Wer
+auf Steam veröffentlicht, versichert Valve, dass er **alle nötigen Rechte** hat. Ohne Lizenz für die
+Laufzeit kann er das streng genommen nicht. Das muss vor dem Steam-Update geklärt sein (Frage 1).
+
+**Erledigt:** `LICENSE` (zlib, „Farbfinsternis“) gilt für Compiler, Laufzeit, IDE, Plugin-Schnittstelle
+und Dokumentation. Ausgenommen sind die Fremdbibliotheken, die Medien der Beispielspiele (der Soundtrack
+von Blox'n'Balls gehört nicht unter eine freie Lizenz, nur weil er mitgeliefert wird) und die Logos. Steht
+im README und in beiden Paket-Readmes. Gebaute Spiele müssen BLTZNXT nicht nennen. Dabei gefunden:
+nlohmann/json (MIT, nur im Compiler) fehlte in README und Paketen, jetzt dabei. Veröffentlicht ist die
+Lizenz, sobald sie auf GitHub liegt.
+
+Dazu gehört, was ein Spiel an fremden Lizenztexten mitgeben muss (SDL3, SDL3_ttf, MinGW-Laufzeit).
+Der Spielordner aus ST5 soll sie selbst mitbringen.
+
+## Entwurf 1: Steam im eigenen Spiel
+
+### Einrichten: BLTZNXT baut das Plugin mit dem SDK des Nutzers
+
+Das Paket bringt nur **unseren Quelltext** von `bltzsteam` mit. Der Nutzer lädt das SDK selbst bei
+Valve und stimmt dabei Valves Bedingungen zu. In der IDE wählt er einmal den SDK-Ordner. Die IDE baut
+das Plugin dann mit der mitgelieferten Toolchain, kopiert `steam_api` dazu und ruft
+`blitzcc -plugin-check --write`.
+
+- **Geprüft 2026-12-07** mit dem veröffentlichten Windows-Paket 0.10.0: Bau in 3,9 s, `-plugin-check`
+  OK, das Beispielprogramm übersetzt. Dafür war keine Änderung an blitzcc oder der Toolchain nötig.
+- Header und DLL stammen immer aus **demselben SDK**. Steam versieht seine Schnittstellen mit
+  Versionsnummern, ein fertig gebautes Plugin passt deshalb nur zu SDKs, die diese Versionen kennen.
+- Das SDK braucht man zum Veröffentlichen ohnehin, denn `steamcmd` steckt darin.
+- **Mindestversion des SDK:** Valve ändert die Schnittstelle. Im SDK 1.65 heißt die Abfrage für das Deck
+  `IsRunningOnSteamHardware` / `GetSteamHardwareDefaultConfig` (auch für Steam Machine), die alte
+  `IsSteamRunningOnSteamDeck` gibt es nicht mehr. Entwickelt wird gegen 1.65. Das Einrichten prüft die
+  Version vorher und nennt die nötige, statt Compilerfehler zu zeigen.
+- **Nachteil:** Vor dem Einrichten kennt der Compiler die `Steam…`-Befehle nicht und meldet „unknown
+  function or command“. Die Meldung soll auf das Einrichten hinweisen.
+
+**Verworfen (Rückfallweg):** das fertige Plugin ausliefern und nur die DLL nachreichen. Auch das geht
+heute schon. Ohne DLL sind die Befehle bekannt, erst der Bau scheitert. Eine andere DLL-Version
+braucht ein neues `--write`. Es hängt aber an einer Lizenzfrage mehr und an einer festen SDK-Version.
+
+### Befehle
+
+Grundsätze aus PL5: Ohne Steam liefert jeder Befehl 0 oder "", und das Programm läuft weiter. Rückrufe
+werden Ereignisse (`SteamNextEvent`). Was dauert, liefert sofort 1 oder 0, das Ergebnis kommt als
+Ereignis. **Steam-IDs haben 64 Bit**, eine Blitz-Zahl hat 32. IDs von Nutzern und Lobbys gehen deshalb
+als String durch das Programm.
+
+| Gruppe | Inhalt | Umfang |
+|---|---|---|
+| Start | `SteamInit`, Fehlertext; neu: Neustart über Steam (`SteamAPI_RestartAppIfNecessary`), Besitz, DLC, Beta-Zweig | Pflicht |
+| Errungenschaften | vorhanden; neu: Anzeigename, Beschreibung, Fortschritt | Pflicht |
+| Statistiken | Zahl und Kommazahl lesen und setzen, speichern, alles zurücksetzen (nur Test) | Pflicht |
+| Cloud | Datei schreiben, lesen, löschen, auflisten, freier Platz; als Datei und als Bank | Pflicht |
+| Overlay | vorhanden; neu: Webseite und Store-Seite öffnen | Pflicht |
+| Ranglisten | finden, Punkte senden, Einträge abholen (oben, um den Spieler, Freunde) | Vorschlag: dabei |
+| Anzeige bei Freunden | Rich Presence | Vorschlag: dabei |
+| Steam Deck | Abfrage nach Steam-Hardware (Deck, Machine), Bildschirmtastatur | Vorschlag: dabei |
+| Lobbys und Netzwerk | Lobbys, Einladungen, Nachrichten über Valves Relais | Vorschlag: später |
+| Steam Input, Workshop, Inventar, Käufe | | nicht in diesem Update |
+
+Speicherstände gehen auch **ganz ohne Befehle**: Mit Auto-Cloud trägt man die Pfade bei Valve ein. Die
+Anleitung nennt diesen Weg zuerst.
+
+**Reihenfolge beim Start:** Der Neustart über Steam muss *vor* dem Setzen der App-ID kommen. PL5 setzt
+die ID als Umgebungsvariable, und Valve beschreibt, dass eine vorgegebene App-ID (`steam_appid.txt`) die Prüfung abschaltet. Für
+die Variable ist das noch zu messen (ST1).
+
+## Entwurf 2: Veröffentlichen
+
+### Der Spielordner
+
+„Programm erstellen“ legt heute EXE und DLLs in den Projektordner, neben Quelltexte und Rohdaten.
+Hochladen will man einen sauberen Ordner. Neu in der IDE, **auch ohne Steam nützlich** (itch.io, ZIP an
+Freunde): *Programm › Spielordner erstellen*.
+
+- Er enthält EXE, SDL, benutzte Plugins samt Zusatzdateien, Medien und Lizenztexte.
+- Die Medien stehen als Liste in der Projektdatei (Ordner und Muster), mit Vorschau. Aus dem Quelltext
+  raten geht nicht zuverlässig, weil Dateinamen oft zusammengesetzt werden.
+- Nie hinein kommen `.bb`, `.bltzprj`, `.cpp`, Debug-Bauten und `steam_appid.txt`.
+- Die IDE leert nur einen Ordner, den sie selbst angelegt hat (Markierungsdatei daneben).
+
+### Hochladen
+
+- Neuer Abschnitt `steam` im Projekt: App-ID, Depot je System, Beschreibung, optional Beta-Zweig.
+- Die IDE schreibt daraus das Skript für Valves SteamPipe und startet `steamcmd` **in einem sichtbaren
+  Konsolenfenster**. Passwort und Steam-Guard-Code gibt der Nutzer dort ein. **BLTZNXT sieht, speichert
+  und übergibt nie ein Passwort**, es merkt sich höchstens den Kontonamen.
+- Zuerst wird ein Probelauf angeboten (`"Preview" "1"`, lädt nichts hoch).
+- Freischalten für alle (Zweig `default`) geht laut Valve nur auf der Webseite. Ein Klick in der IDE kann
+  also kein Spiel versehentlich veröffentlichen.
+
+### Prüfung und Anleitung
+
+- **Prüfung vor dem Upload**, jede Zeile mit Grund: kein Debug-Bau, keine `steam_appid.txt`, App-ID ist
+  nicht 480, App-ID in Projekt und Programm gleich (soweit als Zahl lesbar), `steam_api` dabei, Icon und
+  Version gesetzt.
+- **Anleitung `STEAM_GUIDE.md`** (englisch): Konto, Gebühr (100 USD je Spiel), SDK einrichten, erste
+  Errungenschaft, Cloud, Spielordner, Upload, Fristen. Die Store-Seite muss mindestens zwei Wochen als
+  „Coming Soon“ stehen, und Valve prüft Seite und Build vorher. Zahlen mit Datum und Link, weil Valve
+  sie ändern kann.
+
+## Was wir prüfen können und was nicht
+
+| Prüfung | Möglich |
+|---|---|
+| Befehle gegen App 480 unter Windows | ja, mit dem Steam-Client des Nutzers. Errungenschaften danach zurücknehmen, Statistiken nur alle zusammen; Läufe ankündigen, denn sie ändern sein Konto in Spacewar und zeigen Fenster |
+| Programm ohne Steam, ohne DLL | ja, automatisch in der Suite |
+| Cloud und Ranglisten gegen App 480 | Cloud ja, bis 4096 Byte; Ranglisten nur lesen (siehe „Stand ST0“) |
+| Spielordner, Skript, Prüfung | ja, mit Unit-Tests und UI-Test |
+| Echter Upload, Neustart über Steam, Auto-Cloud | nur mit **eigener App-ID** (Frage 5) |
+| Linux mit echtem Steam-Client, Steam Deck | derzeit nicht (WSL hat keinen Client), auf Rückmeldungen angewiesen |
+
+## Arbeitspakete
+
+| Paket | Inhalt | Fertig, wenn |
+|---|---|---|
+| ST0 | Vorklärung: Lizenz von BLTZNXT; Cloud, Statistiken und Ranglisten gegen App 480 ausprobieren | Entscheidungen stehen, Tabelle oben ohne „zu klären“ |
+| ST1 | Plugin, Pflichtteil: Start mit Neustart, Statistiken, Cloud, Errungenschaften vollständig; Quelltext aus `samples/` an einen festen Platz | Beispielprogramm je Gruppe, Lauf mit und ohne Steam |
+| ST2 | Ranglisten, Rich Presence, Deck-Abfrage | wie ST1 |
+| ST3 | Einrichten in der IDE: SDK-Ordner wählen, Plugin bauen, Hinweis bei unbekannten `Steam…`-Befehlen; Skript für Nutzer ohne IDE | frisches Paket plus SDK ergibt ein laufendes Beispiel |
+| ST4 | Abschnitt `steam` in Projektdatei und Projektseite | Test: alte Projektdateien bleiben gleich |
+| ST5 | Spielordner mit Medienliste und Lizenztexten | Ordner läuft auf einem Rechner ohne BLTZNXT |
+| ST6 | Prüfung, SteamPipe-Skript, Start von `steamcmd` | Probelauf mit echter App-ID, sonst Skript gegen Valves Beispiel verglichen |
+| ST7 | Anleitung, KNOWN_ISSUES, Pakete, Release | wie bei 0.10.0 |
+
+ST1/ST2 und ST4/ST5 hängen nicht voneinander ab. Der Spielordner (ST5) ist auch ohne Steam ein Gewinn.
+
+## Fragenkatalog
+
+**Alle Empfehlungen übernommen (Nutzer 2026-12-07).**
+
+1. **Unter welcher Lizenz steht BLTZNXT?** Nutzer müssen ihre Spiele verkaufen dürfen.
+   *Empfehlung: zlib für das ganze Projekt*, wie Blitz3D, SDL3 und die Plugin-Vorlage. Rechteinhaber
+   „Farbfinsternis“, kein Klarname. Wer den Compiler nicht freigeben will, gibt nur die Laufzeit frei
+   (zlib für alles, was in Programmen landet). Nicht empfohlen: GPL oder LGPL.
+2. **Wie kommt das Plugin zum Nutzer?** *Empfehlung: als unser Quelltext, gebaut beim Einrichten mit
+   seinem SDK* (oben). Alternative: fertig gebaut, er reicht nur die DLL nach.
+3. **Umfang der Befehle?** *Empfehlung: Pflichtteil plus Ranglisten, Rich Presence und
+   Deck-Abfrage.* Lobbys und Relais als eigenes, späteres Paket: Sie brauchen Tests mit zwei Konten,
+   und das Network-Update hat gezeigt, wie schwer solche Tests zu planen sind.
+4. **Wie weit geht die Hilfe beim Upload?** *Empfehlung: Spielordner, Prüfung, Skript und Start von
+   `steamcmd` in einem sichtbaren Fenster.* BLTZNXT fasst nie ein Passwort an. Alternative: nur Ordner
+   und Skript, der Nutzer startet selbst.
+5. **Gibt es eine eigene App-ID für den echten Test?** Sie kostet 100 USD je Spiel und verlangt eine
+   Anmeldung bei Valve mit echten Personendaten. *Empfehlung: nein, nicht für dieses Update.* Wir testen
+   mit App 480 und sagen offen, dass der Upload nicht mit einem echten Spiel geprüft ist. Besser wäre
+   ein Tester, der schon eine App-ID hat.
+6. **Gibt es den Spielordner auch ohne Steam?** *Empfehlung: ja*, als normaler Menüpunkt für jedes
+   Projekt.

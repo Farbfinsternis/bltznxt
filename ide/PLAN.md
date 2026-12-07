@@ -690,6 +690,8 @@ Befund vom 30.11. jeweils dabei.
   die Liste der zuletzt geöffneten Dateien auch nicht.
 
 ### P10 — Steam (eigenes Update, nur mit Projekt)
+**Konzept seit 2026-12-07 in [STEAM.md](../STEAM.md)** (Entscheidungen getroffen); was dort steht, geht vor.
+
 Kein Teil des IDE-Updates. Laut `VISION.md` gehören Plattform-Dienste ins **Plugin-System**
 (Ersatz für Userlibs), nicht in den Kern — Steam wäre dessen erster Fall, also kommt zuerst das
 Plugin-System. Vorher ein Konzept wie `NETWORK.md`: Befehlsumfang (Errungenschaften, Statistiken,

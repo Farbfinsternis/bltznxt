@@ -195,6 +195,9 @@ ungeprüft.
 
 ## Stand PL5 (2026-12-02) — Steam-Versuch
 
+*(Seit dem Steam-Update liegt der Quelltext in `sdk/steam/` und benutzt nur noch die C-Schnittstelle des
+SDK, siehe [STEAM.md](STEAM.md). Dieser Abschnitt beschreibt den Versuch.)*
+
 Ein echtes Plugin gegen einen echten Dienst: `samples/steam/` mit dem Plugin `bltzsteam`
 (C++, Steamworks SDK 1.65, Valves Test-App 480 „Spacewar“), gebaut mit `build_plugin.sh`. Das
 SDK liegt nicht im Repo, Valve erlaubt das Weitergeben nicht; das Skript sucht es über

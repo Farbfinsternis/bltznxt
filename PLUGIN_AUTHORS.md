@@ -82,7 +82,7 @@ BLTZ_PLUGIN_ENTRY {
 prefix (at least two characters), and BLTZNXT promises not to add built-in commands that
 start with a prefix in use. Choose one that is your own: `-plugin-check` warns when built-in
 commands already start with it (`Entity…`, `Sound…`). Known prefixes so far: `Steam` (the
-Steam test plugin), `TestPlug` and `MyPlug` (tests and template).
+Steam plugin in `sdk/steam`), `TestPlug` and `MyPlug` (tests and template).
 
 ## Commands
 

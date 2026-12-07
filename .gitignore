@@ -29,7 +29,9 @@ tests/content.txt
 # Beispielprogramme: kompiliertes Programm und die DLLs, die blitzcc daneben legt
 samples/**/*.exe
 samples/**/*.dll
-# Steam-Versuch: gebautes Plugin und Valves Bibliotheken (nicht weitergeben)
+# Steam: gebautes Plugin und Valves Bibliotheken (nicht weitergeben); sdk/steam/build.*
+# legt sie ohne Zielordner nach /plugins/
+/plugins/
 samples/steam/plugins/
 samples/steam/*.so
 

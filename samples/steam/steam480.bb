@@ -1,6 +1,6 @@
 ; steam480.bb - Steam test against Valve's test app 480 ("Spacewar")
 ;
-; Needs the bltzsteam plugin in plugins\ (build_plugin.sh) and a running
+; Needs the Steam plugin: build it with build_plugin.sh, and a running
 ; Steam client. Without Steam the program says why and ends normally.
 ;
 ;   steam480            reads app, user, language and achievements
@@ -18,6 +18,7 @@ EndIf
 Print "app " + SteamAppID()
 Print "user " + SteamUserName()
 Print "language " + SteamLanguage()
+Print "owned " + SteamOwned() + ", branch [" + SteamBranch() + "], build " + SteamBuildID()
 
 ; Since Steamworks 1.61 the Steam client syncs the stats before the game
 ; starts: achievements can be read right after SteamInit.
@@ -25,7 +26,7 @@ n = SteamAchievementCount()
 Print "achievements " + n
 For i = 0 To n - 1
 	name$ = SteamAchievementName(i)
-	Print "  " + name$ + " = " + SteamAchievement(name$)
+	Print "  " + name$ + " = " + SteamAchievement(name$) + "  " + SteamAchievementTitle(name$) + ": " + SteamAchievementText(name$)
 Next
 Print "unknown name = " + SteamAchievement("NO_SUCH_ACHIEVEMENT")
 
