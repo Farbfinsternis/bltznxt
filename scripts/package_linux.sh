@@ -165,6 +165,8 @@ EOF
 
 log "... docs"
 mkdir -p "$OUT/LICENSES"
+cp "$ROOT/LICENSE" "$OUT/LICENSES/BLTZNXT-LICENSE.txt"
+cp "$ROOT/src/thirdparty/nlohmann/LICENSE.MIT" "$OUT/LICENSES/nlohmann-json-LICENSE.txt"
 cp "$ROOT/libs/linux/sdl3/share/licenses/SDL3/LICENSE.txt" "$OUT/LICENSES/SDL3-LICENSE.txt" 2>/dev/null ||
     cp "$ROOT/build/linux-deps/SDL3-"*/LICENSE.txt "$OUT/LICENSES/SDL3-LICENSE.txt"
 cp "$ROOT/libs/linux/sdl3_ttf/share/licenses/SDL3_ttf/LICENSE.txt" "$OUT/LICENSES/SDL3_ttf-LICENSE.txt" 2>/dev/null ||

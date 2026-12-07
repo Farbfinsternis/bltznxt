@@ -630,6 +630,23 @@ a language design that is still worth reading twenty-five years later, and a com
 makes whole classes of mistake impossible — which is a lesson this project keeps relearning.
 
 ---
+## License
+
+BLTZNXT is under the [zlib license](LICENSE): the compiler, the runtime, the IDE, the plugin
+interface and the documentation. **Programs you build with BLTZNXT are yours.** You may sell them,
+keep their source closed and publish them anywhere, without naming BLTZNXT.
+
+Not covered by it:
+
+- the third-party libraries [listed below](#third-party-libraries), which have their own licenses.
+  A program you pass on brings SDL3 and SDL3_ttf along;
+- the music, sounds, graphics, models and fonts of the example games in `samples/` and `examples/`.
+  They are there to run the examples; please do not reuse them in other projects unless the notes
+  next to them allow it;
+- the BLTZNXT logos and theme pictures.
+
+---
+
 ## Third-Party Libraries
 
 BlitzNext bundles the following open-source libraries. Their source files are included in `src/thirdparty/` and `libs/`.
@@ -642,13 +659,14 @@ BlitzNext bundles the following open-source libraries. Their source files are in
 | [stb_image_write](https://github.com/nothings/stb) | Sean Barrett | Public Domain | Image saving (PNG, BMP, TGA) |
 | [stb_vorbis](https://github.com/nothings/stb) | Sean Barrett | Public Domain / MIT | OGG Vorbis audio decoding |
 | [dr_mp3](https://github.com/mackron/dr_libs) | David Reid | Public Domain / MIT-0 | MP3 audio decoding |
+| [JSON for Modern C++](https://github.com/nlohmann/json) | Niels Lohmann | MIT | JSON in the compiler (plugin descriptions); not part of your programs |
 | [MinGW-w64](https://www.mingw-w64.org) | Various | GCC Runtime Exception + LGPL | C++ toolchain (bundled, downloaded at build time; a reduced copy is in the release package) |
 | [Electron](https://www.electronjs.org) | OpenJS Foundation & contributors | MIT (Chromium: see `LICENSES.chromium.html`) | The IDE's application shell (release package) |
 | [Monaco Editor](https://github.com/microsoft/monaco-editor) | Microsoft | MIT | The IDE's code editor |
 
 The SDL3 and SDL3_ttf zlib licenses require that the license text is preserved in source and binary distributions and that the libraries are not misrepresented as original work. The stb libraries and dr_mp3 are public domain — no attribution is legally required, though it is given here as a matter of courtesy.
 
-License texts for SDL3 and SDL3_ttf are included in `libs/sd3/LICENSE.txt` and `libs/sdl3_ttf/LICENSE.txt`. License statements for the stb libraries and dr_mp3 are embedded at the end of each respective header file.
+License texts for SDL3 and SDL3_ttf are included in `libs/sd3/LICENSE.txt` and `libs/sdl3_ttf/LICENSE.txt`, the one for JSON for Modern C++ in `src/thirdparty/nlohmann/LICENSE.MIT`. License statements for the stb libraries and dr_mp3 are embedded at the end of each respective header file.
 
 ---
 

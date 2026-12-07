@@ -311,5 +311,5 @@ the compiler, it reads only the description files.
 
 ## License
 
-`bltznxt_plugin.h` and the template are under the zlib license: use them for anything, also
+`bltznxt_plugin.h` and the template are under the zlib license, like BLTZNXT itself: use them for anything, also
 in closed-source and commercial plugins.

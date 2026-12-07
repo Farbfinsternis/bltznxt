@@ -101,8 +101,11 @@ Project page, source and issues: https://github.com/Farbfinsternis/bltznxt
 
 Licenses
 --------
-BlitzNext itself: see the repository. Bundled: SDL3 and SDL3_ttf (zlib), stb, dr_mp3
-(public domain / MIT), Electron and Chromium (MIT and others, see ide\LICENSE and
+BLTZNXT is under the zlib license (LICENSES\BLTZNXT-LICENSE.txt). Programs you build
+with it are yours: sell them or keep their source closed, without naming BLTZNXT. The
+music, sounds, graphics and fonts of the example games and the BLTZNXT logos are not
+covered by it. Bundled: SDL3 and SDL3_ttf (zlib), stb, dr_mp3 (public domain / MIT),
+JSON for Modern C++ (MIT), Electron and Chromium (MIT and others, see ide\LICENSE and
 ide\LICENSES.chromium.html), Monaco Editor (MIT), and MinGW-w64 / GCC (GPL with the
 GCC Runtime Library Exception; tools\mingw64\version_info.txt names the build, whose
 source is available from https://winlibs.com). The GCC runtime exception lets you

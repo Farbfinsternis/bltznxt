@@ -2,6 +2,7 @@
 // Prozesserzeugung (DETACHED_PROCESS, stdout und stderr in einer Leitung)
 // und dieselbe Auswertung, uebernommen aus blitzide/libs.cpp (initLibs,
 // execProc) und blitzide/mainframe.cpp (startProc, MainFrame::compile).
+// Blitz3D: Blitz Research Ltd, zlib/libpng-Lizenz; hier veraendert.
 // Damit laesst sich die IDE-Anbindung von blitzcc pruefen, ohne die IDE zu
 // bedienen.
 //

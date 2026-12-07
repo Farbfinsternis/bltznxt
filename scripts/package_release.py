@@ -253,6 +253,8 @@ def add_plugins(out):
 def add_docs(out, ver):
     copy_file(ROOT / "DEBUGGING.md", out / "DEBUGGING.md")
     (out / "LICENSES").mkdir(parents=True, exist_ok=True)
+    copy_file(ROOT / "LICENSE", out / "LICENSES" / "BLTZNXT-LICENSE.txt")
+    copy_file(ROOT / "src" / "thirdparty" / "nlohmann" / "LICENSE.MIT", out / "LICENSES" / "nlohmann-json-LICENSE.txt")
     copy_file(ROOT / "libs" / "sd3" / "LICENSE.txt", out / "LICENSES" / "SDL3-LICENSE.txt")
     copy_file(ROOT / "libs" / "sdl3_ttf" / "LICENSE.txt", out / "LICENSES" / "SDL3_ttf-LICENSE.txt")
     for src, name in [(ROOT / "ide" / "node_modules" / "electron" / "dist" / "LICENSE", "Electron-LICENSE.txt")]:
