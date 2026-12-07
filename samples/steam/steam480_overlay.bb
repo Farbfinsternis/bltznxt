@@ -13,6 +13,10 @@ If Not SteamInit(480)
 	RuntimeError "Steam not available: " + SteamInitError()
 EndIf
 
+; Friends can read this under "view game info". A line in the friends list
+; itself needs texts set up in the Steamworks settings (key "steam_display").
+DebugLog "presence " + SteamSetPresence("status", "Looking at the overlay")
+
 auto = Instr(Lower(CommandLine()), "auto") > 0
 
 Graphics 800, 600, 0, 2

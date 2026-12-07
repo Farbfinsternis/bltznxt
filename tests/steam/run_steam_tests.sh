@@ -71,6 +71,18 @@ check "no_steam: output" $?
 [ ! -s "$OUT/err.txt" ]
 check "no_steam: nothing on stderr" $?
 
+# --- wrong values are runtime errors, with and without Steam ---
+wrong() {   # wrong <name> <call> <message>
+    printf 'Print %s\nPrint "not reached"\n' "$2" > "$OUT/run/$1.bb"
+    bin/blitzcc$EXE -q -o "$OUT/run/$1" "$OUT/run/$1.bb" > "$OUT/cc.log" 2>&1 &&
+        (cd "$OUT/run" && timeout 60 ./$1$EXE) > "$OUT/$1.txt" 2>&1
+    grep -q "$3" "$OUT/$1.txt" && ! grep -q "not reached" "$OUT/$1.txt"
+    check "$1" $?
+}
+wrong wrong_scores_mode 'SteamGetScores("B", 3)' "SteamGetScores: mode must be"
+wrong wrong_keyboard_mode 'SteamKeyboard(0, 0, 1, 1, 4)' "SteamKeyboard: mode must be"
+wrong wrong_bank 'SteamCloudWriteBank("f", 12345)' "Bank does not exist"
+
 # The program must use every command of the plugin
 missing=""
 for c in $(grep -o 'CMD("Steam[A-Za-z]*"' sdk/steam/bltzsteam.cpp | cut -d'"' -f2); do
@@ -92,7 +104,9 @@ fi
 for f in samples/steam/*.bb; do
     cp "$f" "$OUT/run/"
     bin/blitzcc$EXE -q -o "$OUT/run/sample" "$OUT/run/$(basename "$f")" > "$OUT/cc.log" 2>&1
-    check "$(basename "$f"): compiles" $?
+    rc=$?   # before the next $(...), which would replace $?
+    [ $rc -eq 0 ] || cat "$OUT/cc.log"
+    check "$(basename "$f"): compiles" $rc
 done
 
 finish

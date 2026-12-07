@@ -20,6 +20,10 @@ Print "user " + SteamUserName()
 Print "language " + SteamLanguage()
 Print "owned " + SteamOwned() + ", branch [" + SteamBranch() + "], build " + SteamBuildID()
 
+; 0 on an ordinary computer; SteamHardwareDeck on a Steam Deck. For graphics
+; settings ask SteamHardwareConfig: it also knows devices that came later.
+Print "hardware " + SteamHardware() + ", config " + SteamHardwareConfig() + ", proton " + SteamProton() + ", big picture " + SteamBigPicture()
+
 ; Since Steamworks 1.61 the Steam client syncs the stats before the game
 ; starts: achievements can be read right after SteamInit.
 n = SteamAchievementCount()

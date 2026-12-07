@@ -45,9 +45,20 @@ b = CreateBank(4)
 Print "banks " + SteamCloudWriteBank("f", b) + SteamCloudReadBank("f")
 FreeBank b
 
+Print "boards " + SteamGetScores("B") + SteamGetScores("B", SteamScoresAround, 5) + SteamGetScores("B", SteamScoresFriends) + SteamGetScores("") + SteamSubmitScore("B", 1) + SteamSubmitScore("B", 1, 1)
+Print "scores " + SteamScorePlayers("B") + SteamScoreCount() + SteamScoreRank(0) + SteamScoreValue(0) + SteamScoreRank(-1) + "[" + SteamScoreName(0) + SteamScoreUserID(0) + "]"
+
+Print "presence " + SteamSetPresence("status", "x") + SteamSetPresence("status")
+SteamClearPresence
+Print "hardware " + SteamHardware() + SteamHardwareConfig() + SteamProton() + SteamBigPicture() + SteamKeyboard(0, 0, 100, 20) + SteamKeyboard(0, 0, 100, 20, 3)
+SteamHideKeyboard
+
 Delay 50   ; the frame hook without Steam
 Print "event " + SteamNextEvent() + SteamEventValue() + "[" + SteamEventText() + "]"
-Print "constants " + SteamEventOverlay + SteamEventStats + SteamEventStored + SteamEventAchievement + SteamEventQuit + SteamEventDLC
+Print "constants " + SteamEventOverlay + SteamEventStats + SteamEventStored + SteamEventAchievement + SteamEventQuit + SteamEventDLC + SteamEventScores + SteamEventScoreSent + SteamEventKeyboard
+Print "modes " + SteamScoresTop + SteamScoresAround + SteamScoresFriends
+Print "devices " + SteamHardwareDeck + SteamHardwareMachine + SteamHardwareFrame
+Print "configs " + SteamConfigLow + SteamConfigMedium + SteamConfigHigh + SteamConfigMax + SteamConfigDeck + SteamConfigMachine + SteamConfigFrame
 
 SteamShutdown
 SteamShutdown

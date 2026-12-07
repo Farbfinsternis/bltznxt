@@ -14,6 +14,13 @@ files 0000
 kept
 part file 0
 banks 00
+boards 000000
+scores 00000[]
+presence 00
+hardware 000000
 event 00[]
-constants 123456
+constants 123456789
+modes 012
+devices 123
+configs 1234567
 done

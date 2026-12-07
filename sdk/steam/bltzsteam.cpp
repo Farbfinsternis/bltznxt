@@ -30,6 +30,8 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -49,12 +51,18 @@ bool        triedInit;
 std::string initError = "SteamInit was not called";
 HSteamPipe  steamPipe;
 
-struct Event { int type; int value; std::string text; };
+// Scores that came with an event; they belong to it, so two requests on the way
+// at the same time do not mix
+struct Score { uint64 user; int rank; int value; };
+using Scores = std::vector<Score>;
+
+struct Event { int type; int value; std::string text; std::shared_ptr<const Scores> scores; };
 std::deque<Event> events;
-Event current{0, 0, ""};
+Event current{};
 
 // Kinds of events; the program gets them as the constants SteamEvent...
-enum { kOverlay = 1, kStats = 2, kStored = 3, kAchievement = 4, kQuit = 5, kDlc = 6 };
+enum { kOverlay = 1, kStats = 2, kStored = 3, kAchievement = 4, kQuit = 5, kDlc = 6,
+       kScores = 7, kScoreSent = 8, kKeyboard = 9 };
 
 // ---- Steam's interfaces, nullptr without Steam ----
 
@@ -89,8 +97,83 @@ void setAppId(int appid) {
 #endif
 }
 
-void pushEvent(int type, int value, const char *text = "") {
-  if (events.size() < 256) events.push_back({type, value, text});
+void pushEvent(int type, int value, const std::string &text = "", std::shared_ptr<const Scores> scores = {}) {
+  if (events.size() < 256) events.push_back({type, value, text, std::move(scores)});
+}
+
+// ---- leaderboards: questions Steam answers later ----
+//
+// A program names a board by its name. Steam wants a handle, which it has to
+// look up first, so a request is one or two questions. The handles are kept.
+
+enum { kNoBoard = -1, kNoAnswer = -2 };   // values of kScores and kScoreSent
+
+struct Request {
+  bool submit;                // else download
+  std::string board;
+  int a, b, c;                // submit: score, force; download: mode, start, end
+  bool finding;               // the board is being looked up
+};
+std::map<SteamAPICall_t, Request> waiting;
+std::map<std::string, SteamLeaderboard_t> boards;
+
+void failed(const Request &r, int why) { pushEvent(r.submit ? kScoreSent : kScores, why, r.board); }
+
+// Asks the next question of a request; false if Steam does not take it
+bool ask(Request r) {
+  auto *s = stats();
+  if (!s) return false;
+  SteamAPICall_t call;
+  const auto it = boards.find(r.board);
+  r.finding = it == boards.end();
+  if (r.finding)
+    call = SteamAPI_ISteamUserStats_FindLeaderboard(s, r.board.c_str());
+  else if (r.submit)
+    call = SteamAPI_ISteamUserStats_UploadLeaderboardScore(
+        s, it->second, r.b ? k_ELeaderboardUploadScoreMethodForceUpdate : k_ELeaderboardUploadScoreMethodKeepBest,
+        r.a, nullptr, 0);
+  else
+    call = SteamAPI_ISteamUserStats_DownloadLeaderboardEntries(s, it->second, (ELeaderboardDataRequest)r.a, r.b, r.c);
+  if (call == k_uAPICallInvalid) return false;
+  waiting[call] = std::move(r);
+  return true;
+}
+
+template <class T> bool answer(SteamAPICall_t call, T &result) {
+  bool error = false;
+  return SteamAPI_ManualDispatch_GetAPICallResult(steamPipe, call, &result, sizeof result, T::k_iCallback, &error) &&
+         !error;
+}
+
+void onAnswer(SteamAPICall_t call) {
+  const auto it = waiting.find(call);
+  if (it == waiting.end()) return;
+  const Request r = std::move(it->second);
+  waiting.erase(it);
+
+  if (r.finding) {
+    LeaderboardFindResult_t f{};
+    if (!answer(call, f)) return failed(r, kNoAnswer);
+    if (!f.m_bLeaderboardFound) return failed(r, kNoBoard);
+    boards[r.board] = f.m_hSteamLeaderboard;
+    if (!ask(r)) failed(r, kNoAnswer);
+  } else if (r.submit) {
+    LeaderboardScoreUploaded_t u{};
+    if (!answer(call, u) || !u.m_bSuccess) return failed(r, kNoAnswer);
+    pushEvent(kScoreSent, u.m_bScoreChanged ? u.m_nGlobalRankNew : 0, r.board);
+  } else {
+    LeaderboardScoresDownloaded_t d{};
+    if (!answer(call, d)) return failed(r, kNoAnswer);
+    auto list = std::make_shared<Scores>();
+    for (int i = 0; i < d.m_cEntryCount; ++i) {
+      LeaderboardEntry_t e{};
+      if (SteamAPI_ISteamUserStats_GetDownloadedLeaderboardEntry(stats(), d.m_hSteamLeaderboardEntries, i, &e,
+                                                                 nullptr, 0))
+        list->push_back({e.m_steamIDUser.ConvertToUint64(), e.m_nGlobalRank, e.m_nScore});
+    }
+    const int count = (int)list->size();
+    pushEvent(kScores, count, r.board, std::move(list));
+  }
 }
 
 // ---- hooks ----
@@ -125,6 +208,12 @@ void onFrame() {
         pushEvent(kAchievement, (int)e->m_nCurProgress, name);
         break;
       }
+      case SteamAPICallCompleted_t::k_iCallback:
+        onAnswer(reinterpret_cast<SteamAPICallCompleted_t *>(msg.m_pubParam)->m_hAsyncCall);
+        break;
+      case FloatingGamepadTextInputDismissed_t::k_iCallback:
+        pushEvent(kKeyboard, 0);
+        break;
       case SteamShutdown_t::k_iCallback:
         pushEvent(kQuit, 0);
         break;
@@ -144,6 +233,8 @@ void onUnload() {
   if (!ok) return;
   SteamAPI_Shutdown();
   ok = false;
+  waiting.clear();
+  boards.clear();
   initError = "Steam was shut down";
 }
 
@@ -515,11 +606,116 @@ void cloudSpace(bltz_call *c, bool onlyFree) {
 void cmdCloudTotal(bltz_call *c) { cloudSpace(c, false); }
 void cmdCloudFree(bltz_call *c) { cloudSpace(c, true); }
 
+// ---- leaderboards ----
+
+// SteamGetScores%(board$,mode%=0,count%=10,start%=1) - 1 if asked; the answer is
+// the event SteamEventScores
+void cmdGetScores(bltz_call *c) {
+  const int mode = core->arg_int(c, 1);
+  int count = core->arg_int(c, 2), first = core->arg_int(c, 3);
+  if (mode < k_ELeaderboardDataRequestGlobal || mode > k_ELeaderboardDataRequestFriends) {
+    core->error(c, "SteamGetScores: mode must be SteamScoresTop, SteamScoresAround or SteamScoresFriends");
+    return;
+  }
+  count = count < 1 ? 1 : count > 1000 ? 1000 : count;
+  first = first < 1 ? 1 : first > 2000000000 ? 2000000000 : first;
+  int start = first, end = first + count - 1;
+  if (mode == k_ELeaderboardDataRequestGlobalAroundUser) {   // relative to the player
+    start = -((count - 1) / 2);
+    end = start + count - 1;
+  }
+  const char *board = str(c, 0);
+  retBool(c, board[0] && ask({false, board, mode, start, end, false}));
+}
+
+// SteamSubmitScore%(board$,score%,force%=0) - 1 if sent; the answer is the event
+// SteamEventScoreSent
+void cmdSubmitScore(bltz_call *c) {
+  const char *board = str(c, 0);
+  retBool(c, board[0] && ask({true, board, core->arg_int(c, 1), core->arg_int(c, 2) != 0, 0, false}));
+}
+
+// Players on the board, known after the first answer about it
+void cmdScorePlayers(bltz_call *c) {
+  auto *s = stats();
+  const auto it = boards.find(str(c, 0));
+  core->return_int(c, s && it != boards.end() ? SteamAPI_ISteamUserStats_GetLeaderboardEntryCount(s, it->second) : 0);
+}
+
+const Score *score(bltz_call *c) {   // of the current event, index from 0
+  const int i = core->arg_int(c, 0);
+  return current.scores && i >= 0 && (size_t)i < current.scores->size() ? &(*current.scores)[(size_t)i] : nullptr;
+}
+void cmdScoreCount(bltz_call *c) { core->return_int(c, current.scores ? (int32_t)current.scores->size() : 0); }
+void cmdScoreRank(bltz_call *c) { const Score *s = score(c); core->return_int(c, s ? s->rank : 0); }
+void cmdScoreValue(bltz_call *c) { const Score *s = score(c); core->return_int(c, s ? s->value : 0); }
+void cmdScoreUserId(bltz_call *c) {
+  const Score *s = score(c);
+  retText(c, s ? std::to_string((unsigned long long)s->user).c_str() : "");
+}
+void cmdScoreName(bltz_call *c) {
+  const Score *s = score(c);
+  auto *f = friends();
+  retText(c, s && f ? SteamAPI_ISteamFriends_GetFriendPersonaName(f, s->user) : "");
+}
+
+// ---- what friends see ----
+
+// SteamSetPresence%(key$,value$="") - "" deletes the key
+void cmdSetPresence(bltz_call *c) {
+  auto *f = friends();
+  retBool(c, f && SteamAPI_ISteamFriends_SetRichPresence(f, str(c, 0), str(c, 1)));
+}
+
+void cmdClearPresence(bltz_call *) {
+  if (auto *f = friends()) SteamAPI_ISteamFriends_ClearRichPresence(f);
+}
+
+// ---- Steam Deck and other Steam hardware ----
+
+void cmdHardware(bltz_call *c) {
+  auto *u = utils();
+  core->return_int(c, u ? (int32_t)SteamAPI_ISteamUtils_IsRunningOnSteamHardware(u) : 0);
+}
+
+void cmdHardwareConfig(bltz_call *c) {
+  auto *u = utils();
+  core->return_int(c, u ? (int32_t)SteamAPI_ISteamUtils_GetSteamHardwareDefaultConfig(u) : 0);
+}
+
+void cmdProton(bltz_call *c) {
+  auto *u = utils();
+  retBool(c, u && SteamAPI_ISteamUtils_IsRunningUnderProton(u));
+}
+
+void cmdBigPicture(bltz_call *c) {
+  auto *u = utils();
+  retBool(c, u && SteamAPI_ISteamUtils_IsSteamInBigPictureMode(u));
+}
+
+// SteamKeyboard%(x%,y%,width%,height%,mode%=0) - the text field, so that the
+// keyboard does not cover it; the keys arrive like those of a real keyboard
+void cmdKeyboard(bltz_call *c) {
+  const int mode = core->arg_int(c, 4);
+  if (mode < k_EFloatingGamepadTextInputModeModeSingleLine || mode > k_EFloatingGamepadTextInputModeModeNumeric) {
+    core->error(c, "SteamKeyboard: mode must be 0 (line), 1 (several lines), 2 (e-mail) or 3 (numbers)");
+    return;
+  }
+  auto *u = utils();
+  retBool(c, u && SteamAPI_ISteamUtils_ShowFloatingGamepadTextInput(
+                      u, (EFloatingGamepadTextInputMode)mode, core->arg_int(c, 0), core->arg_int(c, 1),
+                      core->arg_int(c, 2), core->arg_int(c, 3)));
+}
+
+void cmdHideKeyboard(bltz_call *) {
+  if (auto *u = utils()) SteamAPI_ISteamUtils_DismissFloatingGamepadTextInput(u);
+}
+
 // ---- events ----
 
 void cmdNextEvent(bltz_call *c) {
   if (events.empty()) {
-    current = {0, 0, ""};
+    current = {};
   } else {
     current = events.front();
     events.pop_front();
@@ -583,6 +779,25 @@ const bltz_command commands[] = {
   CMD("SteamCloudName",        "$", "index%",       "Name of a file in the cloud, from 0",        cmdCloudName),
   CMD("SteamCloudTotal",       "%", "",             "Space in the cloud in bytes",                cmdCloudTotal),
   CMD("SteamCloudFree",        "%", "",             "Free space in the cloud in bytes",           cmdCloudFree),
+  // leaderboards
+  CMD("SteamGetScores",        "%", "board$,mode%=0,count%=10,start%=1", "Asks for scores (SteamScores...); they come with SteamEventScores", cmdGetScores),
+  CMD("SteamSubmitScore",      "%", "board$,score%,force%=0", "Sends a score, only a better one counts; force 1 = always", cmdSubmitScore),
+  CMD("SteamScorePlayers",     "%", "board$",       "Players on a leaderboard, known after its first event", cmdScorePlayers),
+  CMD("SteamScoreCount",       "%", "",             "Number of scores that came with the current event", cmdScoreCount),
+  CMD("SteamScoreRank",        "%", "index%",       "Rank of a score of the current event, index from 0", cmdScoreRank),
+  CMD("SteamScoreValue",       "%", "index%",       "The score itself",                           cmdScoreValue),
+  CMD("SteamScoreName",        "$", "index%",       "Name of the player with this score",         cmdScoreName),
+  CMD("SteamScoreUserID",      "$", "index%",       "Steam ID of the player with this score",     cmdScoreUserId),
+  // what friends see
+  CMD("SteamSetPresence",      "%", "key$,value$=\"\"", "What friends see, for example key \"status\"; \"\" deletes it", cmdSetPresence),
+  CMD("SteamClearPresence",    "",  "",             "Deletes everything set with SteamSetPresence", cmdClearPresence),
+  // Steam Deck and other Steam hardware
+  CMD("SteamHardware",         "%", "",             "The Steam device (SteamHardware...), 0 on other computers", cmdHardware),
+  CMD("SteamHardwareConfig",   "%", "",             "Suggested graphics settings (SteamConfig...), 0 if none", cmdHardwareConfig),
+  CMD("SteamProton",           "%", "",             "1 if the Windows program runs on Linux through Proton", cmdProton),
+  CMD("SteamBigPicture",       "%", "",             "1 if Steam is in Big Picture mode",          cmdBigPicture),
+  CMD("SteamKeyboard",         "%", "x%,y%,width%,height%,mode%=0", "Opens Steam's on-screen keyboard for a text field, 1 if shown", cmdKeyboard),
+  CMD("SteamHideKeyboard",     "",  "",             "Closes the on-screen keyboard",              cmdHideKeyboard),
   // events
   CMD("SteamNextEvent",        "%", "",             "Kind of the next event (SteamEvent...), 0 if none", cmdNextEvent),
   CMD("SteamEventValue",       "%", "",             "Value of the current event",                 cmdEventValue),
@@ -600,7 +815,7 @@ const char *const shipFiles[] = { "libsteam_api.dylib", nullptr };
 const char *const shipFiles[] = { "libsteam_api.so", nullptr };
 #endif
 
-// What SteamNextEvent() returns, as constants for the program
+// Constants for the program: first what SteamNextEvent() returns
 #define KINT(n, v) { sizeof(bltz_constant), n, "%", v, 0.0f, nullptr }
 const bltz_constant constants[] = {
   KINT("SteamEventOverlay",     kOverlay),       // value: 1 opened, 0 closed
@@ -609,13 +824,34 @@ const bltz_constant constants[] = {
   KINT("SteamEventAchievement", kAchievement),   // text: name; value: progress, 0 = unlocked
   KINT("SteamEventQuit",        kQuit),          // Steam is closing: save and End
   KINT("SteamEventDLC",         kDlc),           // value: app ID of the DLC just installed
+  // text: board; value: number of scores, -1 no such board, -2 no answer
+  KINT("SteamEventScores",      kScores),
+  // text: board; value: new rank, 0 the old score was better, -1 / -2 as above
+  KINT("SteamEventScoreSent",   kScoreSent),
+  KINT("SteamEventKeyboard",    kKeyboard),      // the on-screen keyboard was closed
+  // SteamGetScores
+  KINT("SteamScoresTop",        k_ELeaderboardDataRequestGlobal),
+  KINT("SteamScoresAround",     k_ELeaderboardDataRequestGlobalAroundUser),
+  KINT("SteamScoresFriends",    k_ELeaderboardDataRequestFriends),
+  // SteamHardware
+  KINT("SteamHardwareDeck",     k_ESteamHardwareTypeSteamDeck),
+  KINT("SteamHardwareMachine",  k_ESteamHardwareTypeSteamMachine),
+  KINT("SteamHardwareFrame",    k_ESteamHardwareTypeSteamFrame),
+  // SteamHardwareConfig
+  KINT("SteamConfigLow",        k_ESteamHardwareDefaultConfigLow),
+  KINT("SteamConfigMedium",     k_ESteamHardwareDefaultConfigMedium),
+  KINT("SteamConfigHigh",       k_ESteamHardwareDefaultConfigHigh),
+  KINT("SteamConfigMax",        k_ESteamHardwareDefaultConfigMax),
+  KINT("SteamConfigDeck",       k_ESteamHardwareDefaultConfigSteamDeck),
+  KINT("SteamConfigMachine",    k_ESteamHardwareDefaultConfigSteamMachine),
+  KINT("SteamConfigFrame",      k_ESteamHardwareDefaultConfigSteamFrame),
 };
 
 const bltz_plugin plugin = {
   sizeof(bltz_plugin),
   BLTZ_PLUGIN_ABI,
   "bltzsteam",
-  "0.4.0",
+  "0.5.0",
   "Steam",
   sizeof(bltz_command),
   sizeof(commands) / sizeof(commands[0]),

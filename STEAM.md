@@ -5,6 +5,30 @@ vom Nutzer übernommen 2026-12-07). Grundlage des „Steam
 Update“, Vorschlag 0.11.0. Baut auf dem Plugin-System ([PLUGINS.md](PLUGINS.md), Steam-Versuch PL5)
 und den Projekten der IDE auf ([ide/PLAN.md](ide/PLAN.md), P9 und P10).
 
+## Stand ST2 (2026-12-07) — Plugin 0.5.0: Ranglisten, Statustext, Steam-Hardware
+
+63 Befehle (16 neue). Gebaut und ohne Steam getestet: Windows 20/20, Linux (WSL) 18/18.
+
+- **Ranglisten:** Das Programm nennt nur den Namen der Liste. Das Plugin sucht sie bei Steam, merkt sich den Zugriff
+  und stellt dann die eigentliche Frage. `SteamGetScores` (oben, um den Spieler, Freunde) und `SteamSubmitScore`
+  kehren sofort zurück, die Antwort kommt als `SteamEventScores` bzw. `SteamEventScoreSent`. Die Einträge
+  gehören zum Ereignis: Zwei Anfragen gleichzeitig geraten nicht durcheinander. Wert -1 heißt „Liste gibt es
+  nicht“, -2 „keine Antwort“. Anlegen einer Liste per Befehl gibt es nicht, das geschieht bei Valve.
+- **Statustext:** `SteamSetPresence` und `SteamClearPresence`. Der Schlüssel `status` erscheint nur unter
+  „Spielinfo anzeigen“; eine Zeile in der Freundesliste braucht Texte, die man bei Valve hinterlegt (`steam_display`).
+- **Steam-Hardware:** `SteamHardware` nennt das Gerät (Deck, Machine, Frame), `SteamHardwareConfig` die empfohlene
+  Grafikstufe. Valve rät für Einstellungen zum zweiten, weil es auch spätere Geräte kennt. Dazu `SteamProton`,
+  `SteamBigPicture` und die Bildschirmtastatur (`SteamKeyboard`, `SteamHideKeyboard`, `SteamEventKeyboard`).
+- **Beispiele:** `steam480_scores.bb` neu; `steam480.bb` zeigt die Hardware, `steam480_overlay.bb` setzt den Statustext.
+
+**Gegen App 480 gelaufen** (Windows, echter Client): die ersten Plätze und Plätze ab 101 mit Rang, Punkten und
+Namen, Zahl der Spieler, unbekannte Liste als -1. „Um den Spieler“ und „Freunde“ antworten mit 0 Einträgen, weil
+das Testkonto keinen Eintrag hat und keine Freunde auf der Liste stehen; mit Einträgen sind sie ungeprüft.
+Statustext angenommen, Hardware-Abfragen liefern auf dem PC 0.
+
+**Nicht geprüft:** Punkte senden (der Eintrag wäre öffentlich und nicht zu löschen, braucht eine eigene App-ID), was
+Freunde vom Statustext sehen, Geräteerkennung und Bildschirmtastatur auf einem Steam Deck.
+
 ## Stand ST1 (2026-12-07) — Plugin 0.4.0, Pflichtteil
 
 - **Quelltext in `sdk/steam/`** (vorher `samples/steam/plugin/`), neu geschrieben auf der C-Schnittstelle des
