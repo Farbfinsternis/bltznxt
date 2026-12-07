@@ -70,6 +70,14 @@ allow it: the IDE asks when you run the program, or use
   bin\blitzcc -trust-plugin <plugin folder>
 Plugins in plugins\ of this package need no approval.
 
+Passing on a game
+-----------------
+With a project open, Program > Create Game Folder... in the IDE makes a folder with
+everything the game needs and nothing else: the program, its libraries, the files you
+listed in the project settings, and the license texts of the software in it. Zip it or
+upload it as it is. Without the IDE, copy the program with the libraries next to it, your
+files, and the texts from sdk\licenses\common and sdk\licenses\windows.
+
 Steam
 -----
 Commands for Steam (achievements, stats, cloud saves, leaderboards, the overlay) come
@@ -104,7 +112,7 @@ What is in the package
                     steam\ needs the Steam plugin (see above)
   examples\         more small programs
   sdk\              the plugin template; PLUGIN_AUTHORS.md explains how to write plugins;
-                    the source of the Steam plugin
+                    the source of the Steam plugin; license texts for your games
   DEBUGGING.md      how to use the debugger
   plugins\          plugins for every program (empty at first)
   LICENSES\         license texts of the bundled software

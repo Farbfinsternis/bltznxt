@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-	createProject, parseProject, serializeProject, validateProject, projectSwitches, executablePath,
+	createProject, parseProject, serializeProject, validateProject, projectSwitches, executablePath, gameFolder,
 	mainPath, resolveIn, relativeTo, safeFileName, projectFileName, isProjectFile, projectField, withProjectField, PROJECT_FORMAT
 } from '../../src/core/project.js';
 
@@ -57,6 +57,28 @@ test('projekt: der Abschnitt steam kommt mit dem ersten Wert und geht mit dem le
 	const text = serializeProject(b);
 	assert.equal(serializeProject(parseProject(text).project), text);
 	assert.equal(withProjectField(withProjectField(b, 'steam.appId', ''), 'steam.depots.windows', '').steam, null);
+});
+
+test('projekt: der Abschnitt game steht nur in der Datei, wenn etwas eingetragen ist (ST5)', () => {
+	const p = createProject({ name: 'X' });
+	assert.equal(/"game"/.test(serializeProject(p)), false); // Dateien von früher bleiben gleich
+	const a = withProjectField(p, 'game.files', ['gfx', ' sounds/*.ogg ', '']);
+	assert.deepEqual(a.game, { dir: '', files: ['gfx', 'sounds/*.ogg'] });
+	const text = serializeProject(a);
+	assert.equal(serializeProject(parseProject(text).project), text);
+	assert.equal(withProjectField(a, 'game.files', []).game, null);
+	assert.deepEqual(parseProject('{"name":"a","main":"a.bb","game":{"files":"gfx","spaeter":1}}').project.game, { dir: '', files: [], spaeter: 1 });
+	for (const bad of ['../bilder', 'C:/bilder', '/bilder', 'gfx/../../x', '!', String.raw`a\..\..\b`]) {
+		assert.match(validateProject(withProjectField(p, 'game.files', [bad]))[0], /not inside the folder/, bad);
+	}
+	assert.deepEqual(validateProject(withProjectField(p, 'game.files', ['a..b/c', '!gfx/roh'])), []);
+});
+
+test('projekt: der Spielordner je System, Dateien von der Hauptdatei aus', () => {
+	const p = { ...createProject({ name: 'Mein Spiel', main: 'src/spiel.bb' }), game: { dir: '', files: ['gfx'] } };
+	assert.deepEqual(gameFolder(p, '/p/a.bltzprj', { windows: false }), { target: '/p/release/Mein Spiel-linux', exe: 'Mein Spiel', root: '/p/src', files: ['gfx'] });
+	const w = gameFolder({ ...p, game: { dir: 'D:/fertig', files: [] }, output: { name: 'held', dir: '' } }, '/p/a.bltzprj', { windows: true });
+	assert.deepEqual([w.target, w.exe], ['D:/fertig/held-windows', 'held.exe']);
 });
 
 test('projekt: steam von Hand geschrieben - Zahlen gelten, Fremdes bleibt, Falsches wird gemeldet', () => {

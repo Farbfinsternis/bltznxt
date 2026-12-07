@@ -29,7 +29,8 @@ const services = {
 	shell: require('./services/shell'),
 	themes: require('./services/themes'),
 	packages: require('./services/packages'),
-	steam: require('./services/steam')
+	steam: require('./services/steam'),
+	gameFolder: require('./services/game-folder')
 };
 
 /** Dienste, die nach dem Start weitere aufnehmen wollen (Erweiterungen im Main-Prozess, später). */

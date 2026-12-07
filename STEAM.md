@@ -5,6 +5,36 @@ vom Nutzer übernommen 2026-12-07). Grundlage des „Steam
 Update“, Vorschlag 0.11.0. Baut auf dem Plugin-System ([PLUGINS.md](PLUGINS.md), Steam-Versuch PL5)
 und den Projekten der IDE auf ([ide/PLAN.md](ide/PLAN.md), P9 und P10).
 
+## Stand ST5 (2026-12-07) — Spielordner
+
+*Programm › Spielordner erstellen* macht aus einem offenen Projekt einen Ordner zum Weitergeben, auch
+ohne Steam. Dienst `ide/electron/services/game-folder.js`, Erweiterung `ide/src/extensions/game-folder`.
+
+- **Medienliste:** Abschnitt `game` der Projektdatei (`dir`, `files`), nur vorhanden, wenn etwas
+  eingetragen ist. Einträge gelten vom Ordner der Hauptdatei aus, denn dort sucht das Programm bei F5
+  seine Dateien: `gfx`, `sounds/*.ogg`, `**/*.png`, `!gfx/roh`. Einträge außerhalb lehnt die IDE ab.
+  Die Projektseite zeigt, welche Dateien die Liste findet und welche Einträge ins Leere gehen.
+- **Ziel:** `release/<Programm>-windows` bzw. `-linux`, passend zu den Depots je System.
+- **Gebaut wird immer ohne Debug**, gleich was im Menü steht, erst in einen Ordner daneben. Erst wenn
+  alles da ist, wird getauscht. Nach einem Fehler steht der alte Ordner noch.
+- **Ersetzt wird nur ein eigener Ordner.** Daneben liegt `<Ordner>.bltzgame` mit der Liste seiner
+  Dateien. Kam etwas dazu (Spielstände eines Probelaufs) oder änderte es sich, nennt der Dialog es, und
+  der alte Ordner geht in den Papierkorb. Ein Ordner ohne Markierung wird nie angerührt.
+- **Nie hinein:** `.bb`, Sicherungskopien, `.bltzprj`, `.cpp`, `steam_appid.txt`, `.git` und Ähnliches,
+  die Plugin-Ordner des Projekts (benutzte Plugins legt blitzcc neben das Programm).
+- **Lizenztexte:** `sdk/licenses`, in beiden Paketen. Aus den Quellen der benutzten Fassungen geholt:
+  BLTZNXT, SDL3 (mit yuv2rgb und HIDAPI), SDL3_ttf, stb, dr_mp3; unter Windows dazu FreeType, HarfBuzz,
+  PlutoSVG, PlutoVG (alle in `SDL3_ttf.dll`), MinGW-Laufzeit und winpthreads. FreeType verlangt einen
+  Hinweis, er steht in `licenses/README.txt`. **Wer SDL, SDL_ttf oder die Toolchain aktualisiert, muss die
+  Texte mitprüfen.** Lizenzdateien im Ordner eines benutzten Plugins kommen dazu.
+
+**Geprüft:** 16 neue Unit-Tests (Windows und Linux); in der versteckten IDE unter Windows der ganze Weg
+mit echtem Compiler; beide Testpakete mit `--verify`. Ein Textprogramm aus dem fertigen Ordner lief unter
+Windows und Linux an einem anderen Ort mit leerer Umgebung. Programm und SDL brauchen unter Windows nur
+Bibliotheken des Systems. **Nicht geprüft:** ein zweiter Rechner, ein Grafikprogramm aus dem Ordner, ein
+Spielordner mit echtem Steam-Plugin, das Menü in der IDE unter Linux. Unter Linux braucht das Spiel
+FreeType und HarfBuzz des Systems und eine glibc, die nicht älter ist als die des Baurechners.
+
 ## Stand ST4 (2026-12-07) — Steam im Projekt, Plugin 0.6.0
 
 - **Projektdatei:** `"steam": null` wird mit dem ersten Wert zu einem Abschnitt und mit dem letzten wieder zu `null`:

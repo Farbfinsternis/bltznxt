@@ -164,6 +164,9 @@ async function trash(p, root) {
 	return full;
 }
 
+/** Für andere Dienste, die ihren Pfad selbst geprüft haben (game-folder.js). */
+const trashItem = (full) => trashImpl(full);
+
 // ---------------------------------------------------------------------------
 // Namenlose Dokumente: eine Datei je Tab im Temp-Ordner
 // ---------------------------------------------------------------------------
@@ -249,6 +252,8 @@ async function cleanScratch({ own = false } = {}) {
 module.exports = {
 	api: { resolve: async (p) => resolve(p), read, write, exists, list, backup, scratchFile, mkdir, createFile, createDir, rename, trash },
 	setTrashImpl,
+	trashItem,
+	processAlive,
 	cleanScratch,
 	scratchRoot
 };

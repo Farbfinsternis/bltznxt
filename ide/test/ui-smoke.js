@@ -744,8 +744,8 @@ async function scenarioBuild() {
 	await js(win, `document.querySelector('.menu-title[data-menu="program"]').click()`);
 	const menu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : '') + (el.querySelector('.menu-check').textContent ? ' ✓' : ''))`);
-	check('Programm-Menü wie im Original (dazu Stop und Steam), Debug ist an',
-		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓|-|Set Up Steam...',
+	check('Programm-Menü wie im Original (dazu Spielordner, Stop und Steam), Debug ist an',
+		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|Create Game Folder... (aus)|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓|-|Set Up Steam...',
 		menu.join('|'));
 	await js(win, `document.body.click()`);
 	check('Symbolleiste hat Ausschneiden, Kopieren, Einfügen, Suchen, Starten',
@@ -1166,6 +1166,100 @@ async function scenarioSidebar() {
 }
 
 // --- Projekte (P9): anlegen, Einstellungen, bauen mit Icon und Version, wieder öffnen --------
+/**
+ * Spielordner (STEAM.md, ST5), im offenen Projekt von scenarioProject: Liste
+ * eintragen, Vorschau, erstellen, das Programm daraus ohne BLTZNXT starten.
+ */
+async function gameFolderChecks({ win, projDir, projFile, mainFile, setField }) {
+	const windows = process.platform === 'win32';
+	const shown = [];
+	const shot = async (name) => {
+		if (!process.env.UI_SHOT) return;
+		await sleep(400);
+		fs.writeFileSync(path.join(process.env.UI_SHOT, name + '.png'), (await win.webContents.capturePage()).toPNG());
+	};
+	const dialog = () => js(win, `document.querySelector('.dialog-text')?.textContent || ''`);
+	for (const f of ['daten/text.txt', 'daten/roh/alt.txt', 'steam_appid.txt']) {
+		fs.mkdirSync(path.dirname(path.join(projDir, f)), { recursive: true });
+		fs.writeFileSync(path.join(projDir, f), 'aus der Datei\r\n');
+	}
+	// Ein Textprogramm: es öffnet kein Fenster
+	fs.writeFileSync(mainFile, 'f = ReadFile("daten\\text.txt")\r\nIf f Then Print "gelesen: " + ReadLine(f)\r\nEnd\r\n');
+
+	await js(win, `void window.__ide.app.run('project.settings'); 0`);
+	await waitFor(win, `window.__ide.app.context.get('page.id') === 'project'`, 3000);
+	await setField('game.files', '../fremd');
+	await sleep(300);
+	check('Spielordner: ein Eintrag außerhalb wird abgelehnt und nicht gespeichert',
+		await js(win, `/not inside the folder/.test(document.querySelector('[data-project-field="game.files"]').closest('.settings-setting').querySelector('.settings-problems').textContent)`) &&
+		!('game' in JSON.parse(fs.readFileSync(projFile, 'utf8'))));
+	await setField('game.files', 'daten\n!daten/roh\nsteam_appid.txt\n');
+	check('Spielordner: die Projektseite zeigt, was die Liste findet und was nicht',
+		await waitFor(win, `(() => { const r = document.querySelector('[data-game-preview]'); return !r.hidden && r.querySelector('summary').textContent.startsWith('Files: 1 ') && r.querySelector('pre').textContent === 'daten/text.txt' && r.querySelector('.settings-problems').textContent.includes('steam_appid.txt'); })()`, 5000),
+		await js(win, `document.querySelector('[data-game-preview]').textContent`));
+	check('Spielordner: die Liste steht in der Projektdatei',
+		JSON.stringify(JSON.parse(fs.readFileSync(projFile, 'utf8')).game) === '{"dir":"","files":["daten","!daten/roh","steam_appid.txt"]}');
+	await js(win, `document.querySelector('[data-game-preview] details').open = true; document.querySelector('.project-page [data-section="game"]').scrollIntoView({ block: 'start' }); 0`);
+	await shot('project-game');
+
+	shellService.setImpl({ openPath: async () => '', showItemInFolder: (p) => shown.push(p), writeText: () => {} });
+	const target = path.join(projDir, 'release', `Mein Spiel-${windows ? 'windows' : 'linux'}`);
+	const create = async () => {
+		await js(win, `void window.__ide.app.run('program.gameFolder'); 0`);
+		await waitFor(win, `document.querySelector('.dialog') !== null`, 5000);
+	};
+	const ready = () => waitFor(win, `/is ready/.test(document.querySelector('.dialog-text')?.textContent || '')`, 90000);
+	await create();
+	const before = await dialog();
+	check('Spielordner: der Dialog nennt Ziel, Dateien und was fehlt',
+		before.includes(target) && before.includes('project settings: 1 (') && /Nothing was found for:\s+steam_appid\.txt/.test(before), before);
+	await shot('game-folder-ask');
+	await clickDialog(win, 'create');
+	const done = await ready();
+	await shot('game-folder-done');
+	check('Spielordner: erstellt', done, await dialog() + ' | ' + await js(win, `window.__ide.app.services.get('build').lines.map((l) => l.text).join(' | ')`));
+	if (!done) return;
+	await clickDialog(win, 'show');
+	await sleep(200);
+	check('Spielordner: "Im Dateimanager zeigen" zeigt ihn', shown.join() === target, shown.join());
+	const exe = windows ? 'Mein Spiel.exe' : 'Mein Spiel';
+	const libs = windows ? ['SDL3.dll', 'SDL3_ttf.dll'] : ['libSDL3.so.0', 'libSDL3_ttf.so.0'];
+	const top = fs.readdirSync(target).sort();
+	check('Spielordner: nur Programm, SDL, Medien und Lizenzen; daneben die Markierung',
+		top.join() === [exe, ...libs, 'daten', 'licenses'].sort().join() && fs.readdirSync(path.join(target, 'daten')).join() === 'text.txt' &&
+		fs.existsSync(path.join(target, 'licenses', 'SDL3.txt')) && fs.existsSync(path.join(target, 'licenses', 'README.txt')) &&
+		fs.readdirSync(path.dirname(target)).sort().join() === [path.basename(target), path.basename(target) + '.bltzgame'].join(),
+		top.join() + ' | ' + fs.readdirSync(path.dirname(target)).join());
+
+	// Wie auf einem Rechner ohne BLTZNXT: an einem anderen Ort, nur mit dem, was das System mitbringt
+	const away = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-fremd-')), 'Spiel');
+	fs.cpSync(target, away, { recursive: true });
+	const sys = process.env.SystemRoot || 'C:\\Windows';
+	const run = require('child_process').spawnSync(path.join(away, exe), [], {
+		cwd: away, encoding: 'latin1', timeout: 20000, windowsHide: true,
+		env: windows ? { SystemRoot: sys, PATH: `${sys}\\System32;${sys}` } : { PATH: '/usr/bin:/bin' }
+	});
+	check('Spielordner: das Programm läuft an einem anderen Ort ohne BLTZNXT und findet seine Dateien',
+		/gelesen: aus der Datei/.test(run.stdout || ''), JSON.stringify({ status: run.status, out: run.stdout, err: run.stderr, error: String(run.error || '') }));
+	fs.rmSync(path.dirname(away), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
+	// Noch einmal, mit einem Spielstand im alten Ordner
+	fs.writeFileSync(path.join(target, 'stand.dat'), 'Level 9');
+	const trash = path.join(projDir, '..', 'papierkorb');
+	filesService.setTrashImpl(async (full) => fs.renameSync(full, trash));
+	await create();
+	const again = await dialog();
+	await shot('game-folder-extra');
+	await clickDialog(win, 'create');
+	check('Spielordner: was seitdem dazukam, steht im Dialog und geht mit dem alten Ordner in den Papierkorb',
+		/stand\.dat/.test(again) && /trash/.test(again) && (await ready()) && fs.existsSync(path.join(trash, 'stand.dat')) && !fs.existsSync(path.join(target, 'stand.dat')), again);
+	await clickDialog(win, 'cancel');
+	filesService.setTrashImpl(null);
+	shellService.setImpl(null);
+	// der Rest des Szenarios erwartet eine Datei vorn
+	await js(win, `window.__ide.app.documents.activate(window.__ide.app.documents.list().find((d) => d.title === 'hilfe.bb').id); 0`);
+}
+
 async function scenarioProject() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
@@ -1287,6 +1381,8 @@ async function scenarioProject() {
 		check('Projekt: Programm erstellen schlägt Namen aus dem Projekt vor, die EXE trägt Icon und Version',
 			suggested === exe && fs.existsSync(exe) && (process.platform !== 'win32' || resInfo === '2.1.0|Mein Spiel|||1'),
 			`${suggested} | ${resInfo}`);
+
+		await gameFolderChecks({ win, projDir, projFile, mainFile, setField });
 	}
 
 	// Schließen und wieder öffnen: dieselben Reiter

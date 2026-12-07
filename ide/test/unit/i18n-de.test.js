@@ -24,6 +24,7 @@ import projects from '../../src/extensions/projects/index.js';
 import settingsPage from '../../src/extensions/settings/index.js';
 import themes from '../../src/extensions/themes/index.js';
 import steam from '../../src/extensions/steam/index.js';
+import gameFolder from '../../src/extensions/game-folder/index.js';
 import toolchain from '../../src/extensions/toolchain/index.js';
 // editor und workbench laden Monaco bzw. package.json: ihre Texte liegen deshalb in messages.js
 import editorMessages from '../../src/extensions/editor/messages.js';
@@ -38,7 +39,7 @@ const SRC = path.join(here, '..', '..', 'src');
 
 const tables = [
 	buildRun.messages, explorer.messages, files.messages, outlineMessages, projects.messages,
-	settingsPage.messages, themes.messages, toolchain.messages, steam.messages, editorMessages, workbenchMessages,
+	settingsPage.messages, themes.messages, toolchain.messages, steam.messages, gameFolder.messages, editorMessages, workbenchMessages,
 	packagesMessages, debuggerMessages, languageMessages, { en: PACKAGE_PROBLEM_MESSAGES }
 ];
 /** @type {Record<string, string>} */
@@ -91,7 +92,7 @@ test('i18n-de: zusammengesetzte Schlüssel (Farben, Gruppen, Abschnitte, Bauarte
 	const keys = [
 		...COLOR_SECTIONS.flatMap((s) => [`settings.section.${s.id}`, ...s.rows.map((r) => `settings.color.${r.key}`)]),
 		...['editor', 'workbench', 'program', 'build', 'files', 'explorer', 'toolchain', 'steam'].map((g) => `settings.group.${g}`),
-		...['general', 'output', 'version', 'program', 'steam'].map((s) => `project.section.${s}`),
+		...['general', 'output', 'version', 'program', 'game', 'steam'].map((s) => `project.section.${s}`),
 		...['run', 'check', 'publish'].map((m) => `build.start.${m}`),
 		...['functions', 'types', 'labels', 'constants', 'globals'].map((n) => `outline.${n}`),
 		'setting.workbench.language.auto', 'language.name',

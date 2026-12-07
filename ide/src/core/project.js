@@ -14,6 +14,8 @@
 //     "commandLine": "",
 //     "steam": null                       oder, sobald etwas eingetragen ist (STEAM.md, ST4):
 //       { "appId": "", "depots": { "windows": "", "linux": "" }, "description": "", "branch": "" }
+//     "game": { "dir": "", "files": ["gfx", "sounds/*.ogg", "!gfx/raw"] }
+//                                         Spielordner (STEAM.md, ST5); fehlt, solange nichts eingetragen ist
 //   }
 //
 // Unbekannte Schlüssel bleiben beim Speichern erhalten (eine neuere IDE oder
@@ -91,7 +93,8 @@ export function createProject({ name, main }) {
 		icon: '',
 		version: { version: '', product: '', company: '', copyright: '' },
 		commandLine: '',
-		steam: null
+		steam: null,
+		game: null
 	};
 }
 
@@ -118,12 +121,35 @@ function normalizeSteam(raw) {
 	return empty(steam) ? null : steam;
 }
 
+/**
+ * Der Abschnitt `game`: wohin der Spielordner kommt und welche Dateien neben das
+ * Programm gehören. `null`, wenn nichts eingetragen ist.
+ * @param {any} raw
+ */
+function normalizeGame(raw) {
+	if (!isObject(raw)) return null;
+	const { dir, files, ...rest } = raw;
+	const list = (Array.isArray(files) ? files : []).filter((f) => typeof f === 'string').map((f) => f.trim()).filter(Boolean);
+	const game = { dir: asText(dir), files: list, ...rest };
+	return game.dir || list.length || Object.keys(rest).length ? game : null;
+}
+
+/**
+ * Zeigt ein Eintrag der Medienliste aus dem Ordner des Programms hinaus? Der
+ * Spielordner bildet diesen Ordner nach; was außerhalb liegt, fände das
+ * Programm dort nicht wieder.
+ */
+const leavesFolder = (entry) => {
+	const path = entry.replace(/^!/, '').trim();
+	return !path || isAbsolute(path) || /^[A-Za-z]:/.test(path) || path.split(/[\\/]/).includes('..');
+};
+
 /** Ein Feld lesen, "version.company", "steam.depots.windows"; fehlt es, ''. */
 export function projectField(p, key) {
 	return key.split('.').reduce((o, k) => (isObject(o) ? o[k] : undefined), p) ?? '';
 }
 
-/** Ein Feld ändern; gibt ein neues Projekt zurück. Der Abschnitt `steam` kommt und geht mit seinem Inhalt. */
+/** Ein Feld ändern; gibt ein neues Projekt zurück. `steam` und `game` kommen und gehen mit ihrem Inhalt. */
 export function withProjectField(p, key, value) {
 	const next = structuredClone(p);
 	const parts = key.split('.');
@@ -132,6 +158,7 @@ export function withProjectField(p, key, value) {
 	for (const k of parts) o = isObject(o[k]) ? o[k] : (o[k] = {});
 	o[last] = value;
 	next.steam = normalizeSteam(next.steam);
+	next.game = normalizeGame(next.game);
 	return next;
 }
 
@@ -147,6 +174,7 @@ export const PROJECT_PROBLEM_MESSAGES = {
 	'project.problem.version': '"version.version" must look like 1, 1.2, 1.2.3 or 1.2.3.4',
 	'project.problem.steamId': '"{field}" must be a number, as Valve assigned it',
 	'project.problem.steamBranch': '"steam.branch" must be a single word; "default" can only be set on Valve\'s website',
+	'project.problem.gameFile': '"{entry}" is not inside the folder of the main file. The program looks for its files there, so copy them into that folder.',
 	'project.problem.json': 'not valid JSON ({message})',
 	'project.problem.root': 'the root is not an object'
 };
@@ -173,6 +201,7 @@ export function validateProject(p, t = projectT) {
 	}
 	const branch = projectField(p, 'steam.branch');
 	if (branch && (/[\s"]/.test(branch) || branch.toLowerCase() === 'default')) problems.push(t('project.problem.steamBranch'));
+	for (const entry of (p.game && p.game.files) || []) if (leavesFolder(entry)) problems.push(t('project.problem.gameFile', { entry }));
 	return problems;
 }
 
@@ -198,7 +227,8 @@ export function parseProject(text, file = '', t = projectT) {
 		format: Number.isInteger(raw.format) ? raw.format : PROJECT_FORMAT,
 		output: { ...base.output, ...(raw.output && typeof raw.output === 'object' ? raw.output : {}) },
 		version: { ...base.version, ...(raw.version && typeof raw.version === 'object' ? raw.version : {}) },
-		steam: normalizeSteam(raw.steam)
+		steam: normalizeSteam(raw.steam),
+		game: normalizeGame(raw.game)
 	};
 	for (const k of ['name', 'main', 'icon', 'commandLine']) if (typeof project[k] !== 'string') project[k] = base[k];
 	for (const k of ['name', 'dir']) if (typeof project.output[k] !== 'string') project.output[k] = '';
@@ -209,9 +239,10 @@ export function parseProject(text, file = '', t = projectT) {
 
 /** Text der Projektdatei: feste Reihenfolge der bekannten Schlüssel, unbekannte dahinter. */
 export function serializeProject(p) {
-	const known = ['format', 'name', 'main', 'output', 'icon', 'version', 'commandLine', 'steam'];
+	const known = ['format', 'name', 'main', 'output', 'icon', 'version', 'commandLine', 'steam', 'game'];
 	const out = {};
 	for (const k of known) out[k] = p[k] === undefined ? null : p[k];
+	if (!out.game) delete out.game; // jünger als das Format: ohne Inhalt bleibt die Datei, wie sie war
 	out.format = Math.max(PROJECT_FORMAT, Number.isInteger(p.format) ? p.format : PROJECT_FORMAT);
 	for (const [k, v] of Object.entries(p)) if (!known.includes(k)) out[k] = v;
 	return JSON.stringify(out, null, '\t') + '\n';
@@ -239,6 +270,25 @@ export function executablePath(p, file, { windows }) {
 	const name = safeFileName(p.output.name || p.name);
 	const sep = sepOf(outDir);
 	return `${outDir}${sep}${name}${windows ? '.exe' : ''}`;
+}
+
+/**
+ * Wohin "Spielordner erstellen" schreibt: je System ein eigener Ordner, damit
+ * sich Windows und Linux nicht überschreiben.
+ * @param {any} p          Projekt
+ * @param {string} file    Pfad der Projektdatei
+ * @param {{ windows: boolean }} host
+ * @returns {{ target: string, exe: string, root: string, files: string[] }}
+ *   exe: Dateiname des Programms; root: Ordner, auf den sich `files` bezieht
+ */
+export function gameFolder(p, file, { windows }) {
+	const name = safeFileName(p.output.name || p.name);
+	return {
+		target: resolveIn(resolveIn(dirname(file), projectField(p, 'game.dir') || 'release'), `${name}-${windows ? 'windows' : 'linux'}`),
+		exe: `${name}${windows ? '.exe' : ''}`,
+		root: dirname(mainPath(p, file)),
+		files: projectField(p, 'game.files') || []
+	};
 }
 
 /**

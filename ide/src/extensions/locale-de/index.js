@@ -159,6 +159,34 @@ export const de = {
 	'setting.program.commandLine': 'Kommandozeile, die das Programm bekommt.',
 	'setting.build.errorDialog': 'Meldungsfenster zeigen, wenn der Compiler einen Fehler meldet (wie die Original-IDE).',
 
+	// ---- game-folder ---------------------------------------------------------
+	'program.gameFolder': 'Spielordner erstellen...',
+	'gameFolder.title': 'Spielordner erstellen',
+	'gameFolder.target': 'Der Ordner zum Weitergeben entsteht hier:\n{target}',
+	'gameFolder.content': 'Er enthält das Programm, seine Bibliotheken und Lizenzen.\nDateien aus der Liste in den Projekteinstellungen: {count} ({size})',
+	'gameFolder.contentEmpty':
+		'Er enthält das Programm, seine Bibliotheken und Lizenzen. Weitere Dateien nennt das Projekt nicht. ' +
+		'Lädt das Programm Bilder, Klänge oder Ähnliches, trage sie vorher in den Projekteinstellungen ein.',
+	'gameFolder.unmatched': 'Nichts gefunden für:\n{list}',
+	'gameFolder.replace': 'Der Ordner vom letzten Mal wird ersetzt.',
+	'gameFolder.extra': 'Im alten Ordner sind diese Dateien dazugekommen oder geändert:\n{list}\n\nDer ganze alte Ordner geht in den Papierkorb.',
+	'gameFolder.more': '... und {count} weitere',
+	'gameFolder.create': 'Erstellen',
+	'gameFolder.settings': 'Projekteinstellungen',
+	'gameFolder.show': 'Im Dateimanager zeigen',
+	'gameFolder.copying': 'Der Spielordner wird erstellt...',
+	'gameFolder.done': 'Der Spielordner ist fertig:\n{target}\n\nDateien: {count} ({size})',
+	'gameFolder.noLicenses':
+		'Die Lizenztexte fehlen, weil diese Installation von BLTZNXT sie nicht enthält (Ordner sdk/licenses). ' +
+		'Gib den Ordner nicht ohne sie weiter.',
+	'gameFolder.error.foreign':
+		'Diesen Ordner gibt es schon, und BLTZNXT hat ihn nicht angelegt:\n{detail}\n\n' +
+		'Er bleibt, wie er ist. Verschiebe ihn, oder wähle in den Projekteinstellungen einen anderen Ort.',
+	'gameFolder.error.extra': 'Während das Programm gebaut wurde, sind im alten Ordner Dateien dazugekommen oder geändert worden:\n{detail}\n\nNichts wurde ersetzt. Versuche es noch einmal.',
+	'gameFolder.error.busy': 'Der alte Ordner lässt sich nicht ersetzen. Läuft das Programm darin noch?\n\n{detail}',
+	'gameFolder.error.noProgram': 'Der Compiler hat das Programm {detail} nicht erstellt.',
+	'gameFolder.error.write': 'Der Spielordner ließ sich nicht erstellen.\n\n{detail}',
+
 	// ---- steam ---------------------------------------------------------------
 	'steam.setup': 'Steam einrichten...',
 	'steam.setup.title': 'Steam einrichten',
@@ -455,6 +483,7 @@ export const de = {
 	'project.section.output': 'Ausführbare Datei',
 	'project.section.version': 'Versionsangaben (Windows)',
 	'project.section.program': 'Programm',
+	'project.section.game': 'Spielordner',
 	'project.section.steam': 'Steam',
 	'project.field.name': 'Name',
 	'project.field.main': 'Hauptdatei (F5 baut immer diese Datei)',
@@ -469,6 +498,17 @@ export const de = {
 	'project.field.commandLine': 'Kommandozeile, die das Programm bekommt',
 	'project.browse': 'Wählen...',
 	'project.unsupported': 'Der verwendete Compiler kann das noch nicht ({switch}); beim Bauen wird es übergangen.',
+	'project.field.gameFiles': 'Dateien, die das Programm braucht',
+	'project.field.gameFiles.hint':
+		'Programm > Spielordner erstellen legt sie neben das Programm. Ein Eintrag je Zeile, von der Hauptdatei aus gesehen: gfx (ein Ordner mit allem darin), ' +
+		'sounds/*.ogg, **/*.png (in allen Ordnern). !gfx/roh lässt etwas weg. Quelltexte, Projektdateien und steam_appid.txt kommen nie hinein.',
+	'project.field.gameDir': 'Wo der Spielordner entsteht',
+	'project.field.gameDir.hint': 'Darin bekommt jedes System einen eigenen Ordner mit dem Namen des Programms.',
+	'project.game.summary': 'Dateien: {count} ({size})',
+	'project.game.more': '... und {count} weitere',
+	'project.game.unmatched': 'Nichts gefunden für: {list}',
+	'project.game.error': 'Die Dateien lassen sich nicht auflisten: {message}',
+	'project.game.refresh': 'Aktualisieren',
 	'project.field.steamAppId': 'App-ID',
 	'project.field.steamAppId.hint': 'Die Nummer, die Valve deinem Spiel gegeben hat; 480 ist Valves Test-App. Startest du das Programm aus der IDE, nimmt SteamInit sie, wenn das Programm selbst keine nennt, und SteamRestart tut nichts.',
 	'project.field.steamDepotWindows': 'Depot für Windows',
@@ -490,6 +530,7 @@ export const de = {
 	'project.problem.version': '"version.version" muss die Form 1, 1.2, 1.2.3 oder 1.2.3.4 haben',
 	'project.problem.steamId': '„{field}“ muss eine Nummer sein, wie Valve sie vergeben hat',
 	'project.problem.steamBranch': '„steam.branch“ muss ein einzelnes Wort sein; „default“ lässt sich nur auf Valves Webseite setzen',
+	'project.problem.gameFile': '„{entry}“ liegt nicht im Ordner der Hauptdatei. Dort sucht das Programm seine Dateien, kopiere sie also in diesen Ordner.',
 	'project.problem.json': 'kein gültiges JSON ({message})',
 	'project.problem.root': 'die Wurzel ist kein Objekt'
 };

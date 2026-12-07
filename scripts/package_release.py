@@ -33,6 +33,7 @@ Aufbau des Pakets:
       examples/               weitere Beispiele
       sdk/plugin_template/    Vorlage fuer Plugins (PL7), PLUGIN_AUTHORS.md daneben
       sdk/steam/              Quelltext des Steam-Plugins; gebaut wird es beim Nutzer (STEAM.md)
+      sdk/licenses/           Lizenztexte fuer den Spielordner eines Nutzers
       plugins/                Plugins fuer alle Programme (leer, mit README.txt)
 
 blitzcc findet Toolchain, Header und Bibliotheken relativ zu seinem eigenen Ort
@@ -253,6 +254,8 @@ def add_plugins(out):
     # Steam-Plugin als Quelltext, einzeln genannt: aus dem SDK darf nichts ins Paket
     for name in ("bltzsteam.cpp", "build.bat", "build.sh"):
         copy_file(ROOT / "sdk" / "steam" / name, out / "sdk" / "steam" / name)
+    # Lizenztexte, die die IDE in jeden Spielordner legt (STEAM.md, ST5)
+    copy_tree(ROOT / "sdk" / "licenses", out / "sdk" / "licenses")
     copy_file(ROOT / "PLUGIN_AUTHORS.md", out / "PLUGIN_AUTHORS.md")
     (out / "plugins").mkdir(parents=True, exist_ok=True)
     (out / "plugins" / "README.txt").write_text(PLUGINS_README, encoding="utf-8", newline="\r\n")
@@ -329,6 +332,9 @@ def verify(out):
         r = run([str(exe)], work, env, timeout=30)
     check("Debug-Bau nennt Datei und Zeile", "(fehler.bb, line 3)" in r.stderr, (r.stdout + r.stderr).strip()[:400])
     check("Anleitung zum Debugger liegt dabei", (out / "DEBUGGING.md").exists())
+    lic = out / "sdk" / "licenses"
+    check("Lizenztexte fuer den Spielordner liegen dabei",
+          all((lic / n).exists() for n in ("common/BLTZNXT.txt", "common/SDL3.txt", "windows/README.txt", "windows/FreeType.txt")))
 
     (work / "grafik.bb").write_text(
         'Graphics3D 320, 240, 32, 2\r\nc = CreateCamera()\r\ncube = CreateCube()\r\n'

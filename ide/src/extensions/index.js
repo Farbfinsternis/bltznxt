@@ -22,6 +22,7 @@ import settingsPage from './settings/index.js';
 import projects from './projects/index.js';
 import packages from './packages/index.js';
 import steam from './steam/index.js';
+import gameFolder from './game-folder/index.js';
 import localeDe from './locale-de/index.js';
 
-export const builtinExtensions = [workbench, themes, toolchain, languageBlitz, editor, outline, files, buildRun, debuggerExtension, explorer, settingsPage, projects, localeDe, packages, steam];
+export const builtinExtensions = [workbench, themes, toolchain, languageBlitz, editor, outline, files, buildRun, debuggerExtension, explorer, settingsPage, projects, localeDe, packages, steam, gameFolder];

@@ -13,6 +13,9 @@
 // Dienst "build":
 //   run(), rerun(), check(), publish()   -> Promise
 //   stop()
+//   createExecutable(output)              das Programm des Projekts ohne Debug nach `output`;
+//                                         -> Promise<boolean>, sobald es fertig ist
+//   log(text)                             Zeile ins Ausgabe-Panel
 //   lines                                 Zeilen des Ausgabe-Panels
 //
 // Kontext: build.compiling (blitzcc arbeitet), program.running (mindestens ein
@@ -323,6 +326,7 @@ function createController(ctx) {
 					buttons: [{ id: 'ok', label: t('button.ok'), default: true }]
 				});
 				finished(session, false);
+				session.request.done?.(false);
 				break;
 
 			case 'exit': {
@@ -337,8 +341,10 @@ function createController(ctx) {
 				// Der Text der Statuszeile gilt nur für das jüngste, noch laufende Programm
 				if (programs === 0) status('');
 				finished(session, ok);
-				if (session.untrusted) await askTrust(session);
-				else if (session.steam && (await ctx.services.get('steam').setup({ reason: session.steam, quiet: true }))) await startBuild(session.request);
+				let again = false;
+				if (session.untrusted) again = await askTrust(session);
+				else if (session.steam && (await ctx.services.get('steam').setup({ reason: session.steam, quiet: true }))) again = await startBuild(session.request);
+				if (!again) session.request.done?.(ok); // sonst meldet sich der neue Lauf
 				break;
 			}
 		}
@@ -349,13 +355,14 @@ function createController(ctx) {
 	 * Ein Plugin, das mit dem Projekt kam, ist nicht freigegeben (PL9): zeigen,
 	 * was es ist und woher, und nur mit ausdrücklicher Zustimmung freigeben
 	 * und neu bauen. Abbrechen ist die Vorgabe.
+	 * @returns {Promise<boolean>} `true`: ein neuer Lauf ist unterwegs
 	 */
 	async function askTrust(session) {
 		const toolchain = ctx.services.get('toolchain');
 		const list = await toolchain.plugins(session.file);
 		const want = session.untrusted.toLowerCase();
 		const p = list.find((x) => x.name.toLowerCase() === want && x.local && !x.trusted);
-		if (!p) return; // die Meldung von blitzcc steht schon in der Ausgabe
+		if (!p) return false; // die Meldung von blitzcc steht schon in der Ausgabe
 		const choice = await dialogs().message({
 			title: t('build.trust.title'),
 			text: t('build.trust.text', { name: p.name, version: p.version ? ` ${p.version}` : '', dir: p.dir, fingerprint: p.fingerprint }),
@@ -364,14 +371,14 @@ function createController(ctx) {
 		});
 		if (choice !== 'trust') {
 			addLine({ kind: 'info', text: t('build.trust.declined', { name: p.name }) });
-			return;
+			return false;
 		}
 		const res = await toolchain.trustPlugin(p.dir);
 		if (!res.ok) {
 			await dialogs().message({ title: t('build.failed.title'), text: res.output, buttons: [{ id: 'ok', label: t('button.ok'), default: true }] });
-			return;
+			return false;
 		}
-		await startBuild(session.request);
+		return startBuild(session.request);
 	}
 
 	function endCompiling(session) {
@@ -433,23 +440,41 @@ function createController(ctx) {
 		return startBuild({ mode, doc, file, scratchFile, output, name: doc.uri ? basename(doc.uri) : doc.title, switches: [], commandLine: settings.get('program.commandLine') });
 	}
 
-	/** Die Hauptdatei des Projekts bauen, mit den Schaltern aus der Projektdatei. */
-	async function buildProject(mode, target) {
+	/**
+	 * Die Hauptdatei des Projekts bauen, mit den Schaltern aus der Projektdatei.
+	 * `extra` (createExecutable): output, debug, done.
+	 */
+	async function buildProject(mode, target, extra = {}) {
 		if (!(await files().saveNamed())) return false;
 		if (!(await platform.invoke('files', 'exists', target.file))) {
 			await dialogs().message({ title: t('build.failed.title'), text: t('build.project.noMain', { file: target.file }), buttons: [{ id: 'ok', label: t('button.ok'), default: true }] });
 			return false;
 		}
-		let output;
-		if (mode === 'publish') {
+		let { output } = extra;
+		if (mode === 'publish' && !output) {
 			output = await askProjectExecutable();
 			if (!output) return false;
 		}
 		const doc = documents.find(target.file) || { id: null, uri: target.file, title: basename(target.file) };
 		state.set('build.lastFile', target.file);
-		const started = await startBuild({ mode, doc, file: target.file, scratchFile: null, output, name: `${target.projectName} (${basename(target.file)})`, switches: target.args, commandLine: target.commandLine, steamAppId: target.steamAppId });
+		const started = await startBuild({ mode, doc, file: target.file, scratchFile: null, output, name: `${target.projectName} (${basename(target.file)})`, switches: target.args, commandLine: target.commandLine, steamAppId: target.steamAppId, debug: extra.debug, done: extra.done });
 		if (started && target.skipped.length) addLine({ kind: 'info', text: t('build.project.skipped', { switches: target.skipped.join(', ') }) });
 		return started;
+	}
+
+	/**
+	 * Das Programm des Projekts zum Weitergeben, ohne Rückfrage nach dem Ort und
+	 * immer ohne Debug. Wartet, bis es fertig ist, auch über die Freigabe eines
+	 * Plugins und das Einrichten von Steam hinweg.
+	 * @param {string} output
+	 * @returns {Promise<boolean>}
+	 */
+	function createExecutable(output) {
+		const target = ctx.services.tryGet('projects')?.buildTarget() ?? null;
+		if (!target || compiling > 0) return Promise.resolve(false);
+		return new Promise((resolve, reject) => {
+			buildProject('publish', target, { output, debug: false, done: resolve }).then((started) => started || resolve(false), reject);
+		});
 	}
 
 	async function startBuild(request) {
@@ -476,7 +501,7 @@ function createController(ctx) {
 		sessions.set(token, session);
 		compiling++;
 		syncContext();
-		const debug = settings.get('program.debug');
+		const debug = request.debug ?? settings.get('program.debug');
 		const withDebugger = debug && mode === 'run' && Boolean(ctx.services.tryGet('debugger'));
 		ctx.events.emit('build:started', { token, mode, file, scratchFile, docId: doc.id, debugger: withDebugger });
 
@@ -606,6 +631,8 @@ function createController(ctx) {
 			publish: () => build('publish'),
 			rerun,
 			stop: stopPrograms,
+			createExecutable,
+			log: (text) => addLine({ kind: 'info', text }),
 			get lines() { return lines; }
 		});
 	}

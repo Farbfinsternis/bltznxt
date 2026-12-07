@@ -16,6 +16,8 @@ const FIELDS = [
 	{ section: 'version', key: 'version.company', label: 'project.field.company', switch: '-company' },
 	{ section: 'version', key: 'version.copyright', label: 'project.field.copyright', placeholderText: '(c) 2026', switch: '-copyright' },
 	{ section: 'program', key: 'commandLine', label: 'project.field.commandLine' },
+	{ section: 'game', key: 'game.files', label: 'project.field.gameFiles', hint: 'project.field.gameFiles.hint', lines: true },
+	{ section: 'game', key: 'game.dir', label: 'project.field.gameDir', hint: 'project.field.gameDir.hint', browse: 'folder', placeholderText: 'release' },
 	{ section: 'steam', key: 'steam.appId', label: 'project.field.steamAppId', hint: 'project.field.steamAppId.hint' },
 	{ section: 'steam', key: 'steam.depots.windows', label: 'project.field.steamDepotWindows', hint: 'project.field.steamDepot.hint' },
 	{ section: 'steam', key: 'steam.depots.linux', label: 'project.field.steamDepotLinux' },
@@ -23,12 +25,19 @@ const FIELDS = [
 	{ section: 'steam', key: 'steam.branch', label: 'project.field.steamBranch', hint: 'project.field.steamBranch.hint' }
 ];
 
+const MAX_PREVIEW = 500; // so viele Dateien zeigt die Vorschau des Spielordners
+
+// Eine Liste steht im Feld als Zeilen, in der Projektdatei als Array
+const toText = (field, value) => (field.lines ? (value || []).join('\n') : value);
+const fromText = (field, text) => (field.lines ? text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : text.trim());
+
 export const PAGE_MESSAGES = {
 	'project.page.file': 'Project file: {file}',
 	'project.section.general': 'Project',
 	'project.section.output': 'Executable',
 	'project.section.version': 'Version information (Windows)',
 	'project.section.program': 'Program',
+	'project.section.game': 'Game folder',
 	'project.section.steam': 'Steam',
 	'project.field.name': 'Name',
 	'project.field.main': 'Main file (F5 always builds this file)',
@@ -43,6 +52,17 @@ export const PAGE_MESSAGES = {
 	'project.field.commandLine': 'Command line passed to the program',
 	'project.browse': 'Choose...',
 	'project.unsupported': 'The compiler in use does not support this yet ({switch}); it is ignored when building.',
+	'project.field.gameFiles': 'Files the program needs',
+	'project.field.gameFiles.hint':
+		'Program > Create Game Folder puts them next to the program. One entry per line, relative to the main file: gfx (a folder with everything in it), ' +
+		'sounds/*.ogg, **/*.png (in all folders). !gfx/raw leaves something out. Source code, project files and steam_appid.txt never go in.',
+	'project.field.gameDir': 'Where the game folder is created',
+	'project.field.gameDir.hint': 'In it, each system gets its own folder with the name of the program.',
+	'project.game.summary': 'Files: {count} ({size})',
+	'project.game.more': '... and {count} more',
+	'project.game.unmatched': 'Nothing was found for: {list}',
+	'project.game.error': 'The files cannot be listed: {message}',
+	'project.game.refresh': 'Refresh',
 	'project.field.steamAppId': 'App ID',
 	'project.field.steamAppId.hint': 'The number Valve gave your game; 480 is Valve\'s test app. When you run the program from the IDE, SteamInit uses it unless the program names one, and SteamRestart does nothing.',
 	'project.field.steamDepotWindows': 'Depot for Windows',
@@ -81,7 +101,7 @@ export function mountProjectPage(root, ctx) {
 	const body = el('div', { class: 'settings-body' });
 	root.append(body);
 
-	/** @type {Map<string, { input: HTMLInputElement, error: HTMLElement, note: HTMLElement | null, field: any }>} */
+	/** @type {Map<string, { input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement, note: HTMLElement | null, field: any }>} */
 	const inputs = new Map();
 	const fileLine = el('p', { class: 'settings-note' });
 
@@ -122,8 +142,10 @@ export function mountProjectPage(root, ctx) {
 	};
 
 	for (const field of FIELDS) {
-		const input = el('input', { type: 'text', class: 'settings-input settings-text', spellcheck: false, 'data-project-field': field.key });
-		input.addEventListener('change', () => save(field, input.value.trim()));
+		const input = field.lines
+			? el('textarea', { class: 'settings-input settings-text project-lines', rows: '6', spellcheck: false, 'data-project-field': field.key })
+			: el('input', { type: 'text', class: 'settings-input settings-text', spellcheck: false, 'data-project-field': field.key });
+		input.addEventListener('change', () => save(field, fromText(field, input.value)));
 		const error = el('div', { class: 'settings-problems', hidden: true });
 		const note = field.switch ? el('div', { class: 'settings-note project-unsupported', hidden: true }) : null;
 		inputs.set(field.key, { input, error, note, field });
@@ -163,13 +185,50 @@ export function mountProjectPage(root, ctx) {
 		steamText.textContent = info.installed ? t('project.steam.ready', { version: info.installed.version }) : t('project.steam.notReady');
 	}
 
+	// Vorschau des Spielordners: was die Liste gerade findet
+	const gameSummary = el('summary', { class: 'settings-label' });
+	const gameFiles = el('pre', { class: 'project-game-files' });
+	const gameProblem = el('div', { class: 'settings-problems', hidden: true });
+	const gameRow = el('div', { class: 'settings-row settings-setting', 'data-game-preview': '', hidden: true },
+		el('div', { class: 'settings-setting-text' }, el('details', {}, gameSummary, gameFiles), gameProblem),
+		el('div', { class: 'settings-setting-control' },
+			el('button', { class: 'settings-button', type: 'button', text: t('project.game.refresh'), onclick: () => renderGame() })));
+	inputs.get('game.files').input.closest('.settings-setting').after(gameRow);
+	let gameAsk = 0;
+	let gameFor = ''; // Angaben, für die die Vorschau gilt
+	const gameKey = () => JSON.stringify(projects.gameFolder(true));
+	async function renderGame() {
+		const game = platform.hasBackend ? ctx.services.tryGet('gameFolder') : null;
+		gameFor = gameKey();
+		const mine = ++gameAsk;
+		let plan = null;
+		let message = '';
+		try {
+			plan = game ? await game.preview() : null;
+		} catch (err) {
+			message = t('project.game.error', { message: err.message });
+		}
+		if (mine !== gameAsk) return;
+		gameRow.hidden = !message && (!plan || !(plan.files.length || plan.unmatched.length));
+		if (gameRow.hidden) return;
+		const files = plan ? plan.files : [];
+		gameSummary.textContent = t('project.game.summary', { count: files.length, size: game.formatBytes(plan ? plan.bytes : 0) });
+		gameFiles.textContent = [
+			...files.slice(0, MAX_PREVIEW).map((f) => f.path),
+			...(files.length > MAX_PREVIEW ? [t('project.game.more', { count: files.length - MAX_PREVIEW })] : [])
+		].join('\n');
+		if (plan && plan.unmatched.length) message = t('project.game.unmatched', { list: plan.unmatched.join(', ') });
+		gameProblem.textContent = message;
+		gameProblem.hidden = !message;
+	}
+
 	function render() {
 		const cur = projects.current;
 		if (!cur) return;
 		fileLine.textContent = t('project.page.file', { file: cur.file });
 		const supported = new Set(projects.supportedSwitches());
 		for (const { input, note, field } of inputs.values()) {
-			if (document.activeElement !== input) input.value = projectField(cur.project, field.key);
+			if (document.activeElement !== input) input.value = toText(field, projectField(cur.project, field.key));
 			input.placeholder = field.placeholder === 'name' ? cur.project.name
 				: field.placeholderKey ? t(field.placeholderKey)
 				: field.placeholderText || '';
@@ -187,11 +246,13 @@ export function mountProjectPage(root, ctx) {
 	);
 	render();
 	renderSteam();
+	renderGame();
 	const offs = [
 		// Die Seite gibt es schon, bevor ein Projekt offen ist
 		projects.onDidChange(() => {
 			render();
 			if ((projects.buildTarget()?.file ?? null) !== steamFor) renderSteam();
+			if (gameKey() !== gameFor) renderGame();
 		}),
 		ctx.events.on('toolchain:changed', () => {
 			render();

@@ -825,6 +825,20 @@ select.settings-input {
 	max-width: 100%;
 }
 
+.project-lines {
+	font-family: Consolas, monospace;
+	resize: vertical;
+}
+
+.project-game-files {
+	max-height: 260px;
+	overflow: auto;
+	margin: 8px 0 0;
+	color: var(--fg-dim);
+	font-family: Consolas, monospace;
+	font-size: 12px;
+}
+
 .settings-number {
 	width: 90px;
 }

@@ -16,6 +16,7 @@
 //   current                    { file, dir, project } oder null
 //   buildTarget()              was F5 bauen soll: { file, args, skipped, commandLine, steamAppId } oder null
 //   executablePath(windows)    Vorschlag für "Programm erstellen"
+//   gameFolder(windows)        der Spielordner: { target, exe, root, files } oder null
 //   setCommandLine(text)
 //   update(change)             Projekt ändern und speichern: change(project) -> neues Projekt
 //   open(file), close()
@@ -23,7 +24,7 @@
 import { createEmitter } from '../../core/events.js';
 import { encodeFile } from '../../core/encoding.js';
 import {
-	PROJECT_EXTENSION, basename, createProject, dirname, executablePath, isProjectFile, mainPath,
+	PROJECT_EXTENSION, basename, createProject, dirname, executablePath, gameFolder, isProjectFile, mainPath,
 	parseProject, projectField, projectFileName, projectSwitches, resolveIn, safeFileName, serializeProject, validateProject,
 	PROJECT_PROBLEM_MESSAGES
 } from '../../core/project.js';
@@ -348,6 +349,7 @@ export default {
 			},
 			buildTarget,
 			executablePath: (windows) => (current ? executablePath(current.project, current.file, { windows }) : null),
+			gameFolder: (windows) => (current ? gameFolder(current.project, current.file, { windows }) : null),
 			setCommandLine: (text) => update((p) => ({ ...p, commandLine: String(text) })),
 			supportedSwitches,
 			update,
