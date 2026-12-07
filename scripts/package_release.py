@@ -217,7 +217,7 @@ def add_samples(out):
     copy_tree(lt, out / "samples" / "friendlyfire",
               ignore=ignore_patterns("*.exe", "*.dll", "kenney", "roh", "astra", "__pycache__", "*.pyc"))
     copy_tree(ROOT / "samples" / "netchat", out / "samples" / "netchat",
-              ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "*.log", "*.txt", "*.net"))
+              ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "*.log", "*.txt", "*.net", "*.md"))
     if (ROOT / "examples").exists():
         copy_tree(ROOT / "examples", out / "examples",
                   ignore=ignore_patterns("*.exe", "*.dll", "*.cpp", "__pycache__"))
