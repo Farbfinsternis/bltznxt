@@ -16,7 +16,7 @@
 # The version is in ide/package.json; blitzcc must report the same (-v).
 #
 # Layout:
-#   bltznxt-v0.9.0-linux-x64/
+#   bltznxt-v0.10.0-linux-x64/
 #     bltznxt-ide            starts the IDE
 #     install-desktop.sh     menu entry and desktop icon for the IDE
 #     README.txt  DEBUGGING.md  LICENSES/

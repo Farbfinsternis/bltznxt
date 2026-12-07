@@ -1,5 +1,5 @@
-BLTZNXT @VERSION@  -  "PLUGINS"  (Linux x64)
-==========================================
+BLTZNXT @VERSION@  -  "The Debugger Update"  (Linux x64)
+=====================================================
 
 BlitzNext is the successor to Blitz3D: a compiler that turns Blitz3D (.bb) programs
 into native programs, and an IDE to write them in. This is the Linux package.

@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="plugins-update.jpg" alt="BLTZNXT Plugins" width="720">
+  <img src="debugger-update.jpg" alt="BLTZNXT Debugger Update" width="720">
 </p>
 
 # BlitzNext
 
 **BlitzNext** is the successor to Blitz3D: a modern compiler that turns Blitz3D (`.bb`) source files into native Windows and Linux programs via a C++17 transpilation pipeline, using g++ (bundled on Windows) and SDL3 for audio and graphics. It aims to do everything the original could — and to run the programs written for it, unchanged.
 
-> **Status: active development — v0.9.0, "PLUGINS": plugins add commands to the language, the way userlibs did in Blitz3D, now 64-bit, checked and stable, on Windows and Linux.** There are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
+> **Status: active development — v0.10.0, "The Debugger Update": stop your program, step through it and look at its variables, right in the BLTZNXT IDE. And most programs now build in one to a few seconds instead of up to half a minute.** There are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
 > **[KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists everything that does not yet behave like Blitz3D** — please check it before reporting a bug.
 > See [roadmap.md](roadmap.md) and [ROADMAP3D.md](ROADMAP3D.md) for the milestones and [DEVLOG.md](DEVLOG.md) for the changelog.
 
@@ -173,6 +173,7 @@ bin/blitzcc hello.bb
 | **Runtime** | Maths, strings, files, banks, timers, keyboard, mouse, joystick and gamepad, audio including 3D sound, TCP and UDP |
 | **Multiplayer** | The 14 DirectPlay commands on BlitzNext's own UDP protocol over IPv4 and IPv6, LAN search, list server for internet games, NAT hole punching, host migration — see [NETWORKING.md](NETWORKING.md) |
 | **2D** | Drawing, text and fonts, images with masks, handles and transforms, pixel buffers, image overlap tests |
+| **Debugger** | Breakpoints, single steps, variables, watch expressions and call stack in the BLTZNXT IDE, on Windows and Linux; runtime errors stop at their line — see [DEBUGGING.md](DEBUGGING.md) |
 | **Plugins** | Commands and constants from 64-bit libraries (Windows, Linux) with a frozen interface, checked arguments and handles, IDE completion; template and guide included — see [Plugins](#plugins) |
 | **3D** | Entities, cameras, lights, textures, brushes, meshes and surfaces, `.x`/`.3ds`/`.b3d`/MD2/glTF loading, animation, sprites, mirrors, collisions, picking and projection, terrain |
 
@@ -457,7 +458,6 @@ Every larger update has one theme. First BlitzNext catches up with the last thin
 
 | Update | What it brings |
 |--------|----------------|
-| **Debugger Update** | Find bugs the way you did in Blitz3D: stop the program, step through it line by line and look at your variables. Runtime errors name the file and the line. The debugger is part of the BLTZNXT IDE from the start, with breakpoints set in the editor and go to definition across `Include` files. And trying things out gets fast: press F5 and most programs start within a few seconds instead of up to half a minute, because the runtime comes compiled ahead, the way Blitz3D shipped its own. |
 | **Steam Update** | Use Steamworks in your own games: achievements, stats, cloud saves, the overlay. BLTZNXT also helps you get your game onto Steam, from the release build to the upload. |
 | **Vector Update** | Vectors become part of the language. Three lines for x, y and z turn into one: `pos = pos + vel * 2`. With commands for length, distance, dot and cross product. |
 | **Render Target Update** | A camera renders straight into a texture: mirrors, in-game monitors and minimaps without a detour. Bright lights no longer burn out; exposure and tone mapping are set per camera. |

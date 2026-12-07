@@ -1,5 +1,52 @@
 # BlitzNext Developer Log
 
+## 2026-12-07 — v0.10.0: The Debugger Update
+
+BlitzNext has a debugger, on Windows and Linux, built into the BLTZNXT IDE. And programs build in
+seconds, because the runtime now comes compiled ahead. The guide is
+[DEBUGGING.md](DEBUGGING.md); the concepts are in [DEBUGGER.md](DEBUGGER.md) and
+[SPEED.md](SPEED.md) (German).
+
+**The debugger**
+
+- **Stopping.** Breakpoints in the editor (a click into the margin or F9), also in `Include` files
+  and while the program runs. They follow edits and are never written into the `.bb`. `Stop` in the
+  source works as in Blitz3D, *Pause* stops a running program, also in `Delay`, `WaitKey` or an
+  endless loop. F10, F11 and Shift+F11 step over, into and out.
+- **Runtime errors** stop at their line, with the message above it and all variables still there.
+- **Values.** Local and global variables, constants, the contents of arrays and all objects of every
+  type, as deep as you like. Changed values are highlighted, and a double click changes one. Watch
+  expressions, the value under the mouse pointer, and the call stack with the variables of each
+  caller. Blitz3D's debugger showed no `Dim` arrays, no list of objects and could not change values.
+- **A stopped program behaves.** Its window can be moved, its sound is silent, a caught mouse pointer
+  is free, and `MilliSecs`, timers and `Delay` stand still, so a game does not jump afterwards. The
+  IDE comes to the front at a stop and the game when it goes on (Windows).
+- **Go to definition** (F12, Ctrl+click), also across `Include` files.
+- **How it works.** `blitzcc -d` puts a marker before every statement and describes the program's
+  variables and types. The runtime then speaks the Debug Adapter Protocol to the IDE, over a
+  connection that never leaves the computer and that the program opens itself. Release builds
+  contain none of it, and neither does *Create Executable*. On the command line and from the Blitz3D
+  IDE, a debug build names the file, the line and the calls that led to a runtime error.
+
+**Building in seconds**
+
+- The runtime was part of every program and was compiled again each time. It is now a library that
+  the packages bring ready; blitzcc compiles only your program. `Print "hi"` 11.1 to 1.0 s, the
+  BirdDemo of the AGore samples 21.4 to 1.9 s, Blox'n'Balls 24.5 to 4.1 s, BLTZCRFT 25.4 to 7.7 s.
+  Programs run as fast as before; an executable is 0.7 to 1.7 MB larger.
+
+**Changed behaviour**
+
+- **Array bounds are always checked**, with Blitz3D's messages (BUG-243, BUG-244). Fixed arrays
+  (`Local a[3]`, also as type fields) were not checked at all. An old program that wrote past one
+  unnoticed now stops with "Blitz array index out of bounds".
+- **`blitzcc -d`** is the debug build described above. The former meaning, debug info for the
+  generated C++, is now `-cppdebug`.
+- A stack overflow on Windows prints its message instead of ending silently.
+
+New test series `tests/debug/` with its own small client for the protocol, on Windows and Linux, and
+`BLTZNXT_TEST_DEBUG=1` builds the whole suite with `-d`.
+
 ## 2026-12-04 — v0.9.0: PLUGINS
 
 Plugins add commands and constants to the language. They take the place of Blitz3D's userlibs

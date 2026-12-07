@@ -1,5 +1,5 @@
-BLTZNXT @VERSION@  -  "PLUGINS"  (Windows 64-bit)
-==================================================
+BLTZNXT @VERSION@  -  "The Debugger Update"  (Windows 64-bit)
+==========================================================
 
 BlitzNext is the successor to Blitz3D: a compiler that turns Blitz3D (.bb) programs
 into native Windows executables, and now an IDE to write them in.

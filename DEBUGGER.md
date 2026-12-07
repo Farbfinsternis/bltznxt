@@ -11,9 +11,10 @@ in der IDE ([ide/PLAN.md](ide/PLAN.md), P7). Laufzeit und IDE sind hier ein geme
 - **Anleitung** [DEBUGGING.md](DEBUGGING.md) (englisch), auch für Autoren anderer Editoren. README und
   KNOWN_ISSUES sind nachgezogen, NETWORKING stand schon seit DB2.
 - **Pakete** bringen die Anleitung mit, und ihre Prüfung baut ein Programm mit `-d` und erwartet Datei
-  und Zeile. Windows-Testpaket `test2` gebaut und geprüft; das Linux-Paket steht noch aus.
-- **Offen für 0.10.0:** Version, Statuszeile und Roadmap-Tabelle in der README, DEVLOG, Release-Notes,
-  Themen-Logo, Testpaket beim externen Tester.
+  und Zeile. Testpakete `test2` für Windows und Linux gebaut und geprüft.
+- **Release 0.10.0 vorbereitet:** Version, README samt Themenbild, Paket-Readmes, DEVLOG und der
+  Entwurf der Release-Notes (`dist/RELEASE_NOTES_v0.10.0.md`). **Offen:** Rückmeldung zum Testpaket,
+  die endgültigen Pakete mit Prüfsummen, Tag und Veröffentlichung.
 
 ## Fenstertest (2026-12-07) — IDE und Spiel im Wechsel
 
