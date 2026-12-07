@@ -94,7 +94,7 @@ export default {
 				{ id: 'edit.find', title: 'edit.find', enabledWhen: inDoc, run: action('actions.find') },
 				{ id: 'edit.findNext', title: 'edit.findNext', enabledWhen: inDoc, run: action('editor.action.nextMatchFindAction') },
 				{ id: 'edit.findPrevious', title: 'edit.findPrevious', enabledWhen: inDoc, run: action('editor.action.previousMatchFindAction') },
-				{ id: 'edit.replace', title: 'edit.replace', enabledWhen: inDoc, run: action('editor.action.startFindReplace') },
+				{ id: 'edit.replace', title: 'edit.replace', enabledWhen: inDoc, run: action('editor.action.startFindReplaceAction') },
 				// Einklappen (P15) und Sprung zu Function/Type/Label (P14)
 				{ id: 'edit.foldAll', title: 'edit.foldAll', enabledWhen: inDoc, run: action('editor.foldAll') },
 				{ id: 'edit.unfoldAll', title: 'edit.unfoldAll', enabledWhen: inDoc, run: action('editor.unfoldAll') },
