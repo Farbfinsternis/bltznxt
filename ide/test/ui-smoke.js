@@ -83,10 +83,12 @@ async function openWindow(userData, { offscreen = false } = {}) {
 	});
 	// wie electron-main.js: Schließen nur mit Zustimmung des Renderers
 	windowService.installCloseGuard(win, bridge.send);
-	win.webContents.on('console-message', (event) => {
-		// Electron 34: Argumente (event) mit level/message; ältere: positionsabhängig
-		const level = event.level ?? 0;
-		const message = event.message ?? '';
+	win.webContents.on('console-message', (event, oldLevel, oldMessage) => {
+		// Bis Electron 34 stehen Stufe und Text als Argumente da, danach im Ereignis
+		const level = event.level ?? oldLevel;
+		const message = event.message ?? oldMessage ?? '';
+		// Monaco bricht überholte Anfragen mit CancellationError ab (Dateiwechsel beim Sprung): kein Fehler
+		if (message === 'Uncaught (in promise) Canceled: Canceled') return;
 		if (level === 'error' || level === 3) errors.push(message);
 	});
 	await win.loadFile(DIST);
@@ -558,7 +560,7 @@ async function scenarioEditor() {
 	await key(win, { key: 'Escape' });
 	await js(win, `void window.__ide.app.run('edit.replace'); 0`);
 	await sleep(300);
-	check('Ersetzen: Ersetzen-Feld erscheint', await js(win, `document.querySelector('.monaco-editor .find-widget.visible .replace-part') !== null && !document.querySelector('.monaco-editor .find-widget .replace-part').hidden`));
+	check('Ersetzen: Ersetzen-Feld erscheint', await js(win, `document.querySelector('.monaco-editor .find-widget.visible.replaceToggled') !== null`));
 	await key(win, { key: 'Escape' });
 	// Kürzel Ctrl+F über das Register der Shell, nicht über Monaco
 	await js(win, `${edApi}.editor.focus()`);
@@ -1167,7 +1169,7 @@ async function scenarioSidebar() {
 async function scenarioProject() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
-	const { win, errors, started } = await openWindow(dir);
+	const { win, errors, started } = await openWindow(dir, { offscreen: Boolean(process.env.UI_SHOT) });
 	check('Projekt: IDE gestartet', started);
 	if (!started) return win.destroy();
 	await waitFor(win, `window.__ide.app.services.get('toolchain').info !== null`, 10000);
@@ -1225,6 +1227,30 @@ async function scenarioProject() {
 		JSON.stringify(saved));
 	await setField('version.version', '2.1.0');
 
+	// Steam (STEAM.md, ST4): der Abschnitt entsteht mit dem ersten Wert
+	check('Projekt: ohne Steam-Angaben bleibt "steam": null', saved.steam === null);
+	await setField('steam.appId', '480');
+	await setField('steam.depots.windows', '481');
+	await setField('steam.branch', 'default'); // geht nur auf Valves Webseite
+	await sleep(500);
+	const withSteam = JSON.parse(fs.readFileSync(projFile, 'utf8')).steam;
+	check('Projekt: Steam-Angaben in der .bltzprj, der Zweig "default" wird abgelehnt',
+		JSON.stringify(withSteam) === '{"appId":"480","depots":{"windows":"481","linux":""},"description":"","branch":""}' &&
+		await js(win, `!document.querySelector('[data-project-field="steam.branch"]').closest('.settings-setting').querySelector('.settings-problems').hidden`),
+		JSON.stringify(withSteam));
+	await setField('steam.branch', '');
+	if (haveCompiler) {
+		check('Projekt: die Seite sagt, ob das Steam-Plugin eingerichtet ist',
+			await waitFor(win, `['ready', 'missing'].includes(document.querySelector('[data-steam-state]')?.dataset.steamState) && !document.querySelector('[data-steam-state]').hidden`, 8000),
+			await js(win, `document.querySelector('[data-steam-state]')?.outerHTML`) + ' ' + await js(win, `window.__ide.app.services.get('steam').info(window.__ide.app.services.get('projects').buildTarget().file).then((i) => 'info ' + i.available + ' ' + i.version, (e) => 'error ' + e.message)`));
+	}
+	if (process.env.UI_SHOT) {
+		await js(win, `document.querySelector('.project-page [data-section="steam"]').scrollIntoView({ block: 'start' }); 0`);
+		await sleep(400);
+		fs.writeFileSync(path.join(process.env.UI_SHOT, 'project-steam.png'), (await win.webContents.capturePage()).toPNG());
+	}
+	fs.writeFileSync(mainFile, 'Print "steam app " + GetEnv("BLTZNXT_STEAM_APPID")\r\nEnd\r\n');
+
 	if (haveCompiler) {
 		// F5 auf der Einstellungsseite: baut die Hauptdatei des Projekts
 		await key(win, { key: 'F5' });
@@ -1232,6 +1258,9 @@ async function scenarioProject() {
 			await waitFor(win, `[...document.querySelectorAll('.output-line')].some((e) => e.textContent.startsWith('Building Mein Spiel (Mein Spiel.bb)'))`, 5000) &&
 			await waitFor(win, `[...document.querySelectorAll('.output-line')].some((e) => e.textContent === 'Executing...')`, 90000));
 		await waitFor(win, `window.__ide.app.context.get('program.running') === false && window.__ide.app.context.get('build.compiling') === false`, 20000);
+		check('Projekt: das Programm bekommt bei F5 die App-ID des Projekts',
+			await js(win, `window.__ide.app.services.get('build').lines.some((l) => l.text === 'steam app 480')`),
+			await js(win, `window.__ide.app.services.get('build').lines.map((l) => l.text).join(' | ')`));
 
 		// Programm erstellen: Vorschlag aus dem Projekt, Icon und Version in der EXE
 		const exe = path.join(projDir, process.platform === 'win32' ? 'Mein Spiel.exe' : 'Mein Spiel');

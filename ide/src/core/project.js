@@ -12,7 +12,8 @@
 //     "icon": "",                         .ico oder .png, relativ
 //     "version": { "version": "", "product": "", "company": "", "copyright": "" },
 //     "commandLine": "",
-//     "steam": null                       vorgesehen für das Steam-Update (P10)
+//     "steam": null                       oder, sobald etwas eingetragen ist (STEAM.md, ST4):
+//       { "appId": "", "depots": { "windows": "", "linux": "" }, "description": "", "branch": "" }
 //   }
 //
 // Unbekannte Schlüssel bleiben beim Speichern erhalten (eine neuere IDE oder
@@ -29,6 +30,8 @@ import { messageFormatter } from './i18n.js';
 
 export const PROJECT_FORMAT = 1;
 export const PROJECT_EXTENSION = '.bltzprj';
+
+const STEAM_ID_MAX = 0x7fffffff; // eine Blitz-Zahl hat 32 Bit mit Vorzeichen
 
 const VERSION_KEYS = ['version', 'product', 'company', 'copyright'];
 
@@ -92,6 +95,46 @@ export function createProject({ name, main }) {
 	};
 }
 
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const asText = (v) => (typeof v === 'string' ? v : Number.isInteger(v) ? String(v) : ''); // eine ID darf von Hand auch als Zahl dastehen
+
+/**
+ * Der Abschnitt `steam` mit allen Feldern; fremde Schlüssel bleiben. `null`,
+ * wenn nichts eingetragen ist: ein Projekt ohne Steam behält `"steam": null`.
+ * @param {any} raw
+ */
+function normalizeSteam(raw) {
+	if (!isObject(raw)) return null;
+	const { appId, depots, description, branch, ...rest } = raw;
+	const { windows, linux, ...otherDepots } = isObject(depots) ? depots : {};
+	const steam = {
+		appId: asText(appId),
+		depots: { windows: asText(windows), linux: asText(linux), ...otherDepots },
+		description: asText(description),
+		branch: asText(branch),
+		...rest
+	};
+	const empty = (v) => v === '' || (isObject(v) && Object.values(v).every(empty));
+	return empty(steam) ? null : steam;
+}
+
+/** Ein Feld lesen, "version.company", "steam.depots.windows"; fehlt es, ''. */
+export function projectField(p, key) {
+	return key.split('.').reduce((o, k) => (isObject(o) ? o[k] : undefined), p) ?? '';
+}
+
+/** Ein Feld ändern; gibt ein neues Projekt zurück. Der Abschnitt `steam` kommt und geht mit seinem Inhalt. */
+export function withProjectField(p, key, value) {
+	const next = structuredClone(p);
+	const parts = key.split('.');
+	const last = parts.pop();
+	let o = next;
+	for (const k of parts) o = isObject(o[k]) ? o[k] : (o[k] = {});
+	o[last] = value;
+	next.steam = normalizeSteam(next.steam);
+	return next;
+}
+
 /**
  * Texte der Prüfmeldungen (Englisch). Die Erweiterung "projects" trägt sie in
  * die Texttabelle ein; ohne `t` gelten sie so.
@@ -102,6 +145,8 @@ export const PROJECT_PROBLEM_MESSAGES = {
 	'project.problem.main': '"main" must be a .bb file',
 	'project.problem.icon': '"icon" must be an .ico or .png file',
 	'project.problem.version': '"version.version" must look like 1, 1.2, 1.2.3 or 1.2.3.4',
+	'project.problem.steamId': '"{field}" must be a number, as Valve assigned it',
+	'project.problem.steamBranch': '"steam.branch" must be a single word; "default" can only be set on Valve\'s website',
 	'project.problem.json': 'not valid JSON ({message})',
 	'project.problem.root': 'the root is not an object'
 };
@@ -122,6 +167,12 @@ export function validateProject(p, t = projectT) {
 	if (p.version && p.version.version && !/^\d+(\.\d+){0,3}$/.test(p.version.version)) {
 		problems.push(t('project.problem.version'));
 	}
+	for (const field of ['steam.appId', 'steam.depots.windows', 'steam.depots.linux']) {
+		const id = projectField(p, field);
+		if (id && !(/^[1-9]\d{0,9}$/.test(id) && Number(id) <= STEAM_ID_MAX)) problems.push(t('project.problem.steamId', { field }));
+	}
+	const branch = projectField(p, 'steam.branch');
+	if (branch && (/[\s"]/.test(branch) || branch.toLowerCase() === 'default')) problems.push(t('project.problem.steamBranch'));
 	return problems;
 }
 
@@ -146,7 +197,8 @@ export function parseProject(text, file = '', t = projectT) {
 		...raw,
 		format: Number.isInteger(raw.format) ? raw.format : PROJECT_FORMAT,
 		output: { ...base.output, ...(raw.output && typeof raw.output === 'object' ? raw.output : {}) },
-		version: { ...base.version, ...(raw.version && typeof raw.version === 'object' ? raw.version : {}) }
+		version: { ...base.version, ...(raw.version && typeof raw.version === 'object' ? raw.version : {}) },
+		steam: normalizeSteam(raw.steam)
 	};
 	for (const k of ['name', 'main', 'icon', 'commandLine']) if (typeof project[k] !== 'string') project[k] = base[k];
 	for (const k of ['name', 'dir']) if (typeof project.output[k] !== 'string') project.output[k] = '';

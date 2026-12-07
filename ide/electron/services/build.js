@@ -25,7 +25,7 @@ function emit(sender, token, event) {
 }
 
 /**
- * @param {{ token: string, file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, debugger?: boolean, output?: string, commandLine?: string, compilerPath?: string }} opts
+ * @param {{ token: string, file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, debugger?: boolean, output?: string, commandLine?: string, steamAppId?: string, compilerPath?: string }} opts
  * @returns {Promise<{ started: boolean, pid?: number }>}
  */
 async function start(opts) {
@@ -46,7 +46,8 @@ async function start(opts) {
 			switches: Array.isArray(opts.switches) ? opts.switches.map(String) : [],
 			args: splitCommandLine(opts.commandLine),
 			compilerPath: opts.compilerPath,
-			debugEnv
+			debugEnv,
+			steamAppId: opts.steamAppId
 		},
 		(event) => {
 			if (event.type === 'exit' || event.type === 'failed') {

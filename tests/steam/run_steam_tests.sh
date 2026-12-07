@@ -100,6 +100,49 @@ else
     echo "SKIP SteamInit without a Steam client (STEAM_INIT=1)"; SKIP=$((SKIP+1))
 fi
 
+# --- started by the IDE or not (BLTZNXT_STEAM_APPID) ---
+# With a stand-in for Valve's library: the real SteamRestart would start a game.
+# It has every function the plugin imports; two of them say what they were asked.
+S="$OUT/start"; P="$S/plugins/bltzsteam"
+mkdir -p "$S/plugins"; cp -r "$OUT/run/plugins/bltzsteam" "$S/plugins/"; cp tests/steam/start.bb "$S/"
+if [ "$WIN" = 1 ]; then
+    BINTOOLS="$(pwd)/tools/mingw64/bin/"; LIB=steam_api64.dll
+    [ -x "${BINTOOLS}objdump.exe" ] || BINTOOLS=""
+    names="$("${BINTOOLS}objdump" -p "$P/bltzsteam.dll" | grep -o '\bSteam\(API\|Internal\)_[A-Za-z_0-9]*' | sort -u)"
+else
+    BINTOOLS=""; LIB=libsteam_api.so
+    names="$(nm -D --undefined-only "$P/bltzsteam.so" | grep -o '\bSteam\(API\|Internal\)_[A-Za-z_0-9]*' | sort -u)"
+fi
+{
+    echo '#include <stdio.h>'; echo '#include <stdlib.h>'
+    for n in $names; do
+        case $n in
+            SteamAPI_RestartAppIfNecessary) echo "int $n(unsigned id) { printf(\"asked for a restart of %u\\n\", id); fflush(stdout); return 1; }" ;;
+            SteamAPI_InitFlat) echo "int $n(char *err) { const char *id = getenv(\"SteamAppId\"); printf(\"init with app %s\\n\", id ? id : \"none\"); fflush(stdout); return 1; }" ;;
+            *) echo "void *$n(void) { return 0; }" ;;
+        esac
+    done
+} > "$S/stub.c"
+PATH="${BINTOOLS:+$BINTOOLS:}$PATH" gcc -shared -fPIC -o "$P/$LIB" "$S/stub.c" > "$OUT/cc.log" 2>&1 &&
+    bin/blitzcc$EXE -plugin-check --write "$P" >> "$OUT/cc.log" 2>&1 &&
+    bin/blitzcc$EXE -q -o "$S/start" "$S/start.bb" >> "$OUT/cc.log" 2>&1
+rc=$?; [ $rc -eq 0 ] || cat "$OUT/cc.log"
+check "start: compiles with the stand-in" $rc
+start() {   # start <name> <expected> <argument> [variable]
+    (cd "$S" && env -u SteamAppId -u SteamGameId -u BLTZNXT_STEAM_APPID ${4:+"BLTZNXT_STEAM_APPID=$4"} timeout 60 ./start$EXE $3) 2>&1 | tr -d '\r' > "$OUT/start.txt"
+    printf "$2" | diff - "$OUT/start.txt"
+    check "start: $1" $?
+}
+# Only if the stand-in really is the one next to the program
+if [ $rc -eq 0 ] && cmp -s "$P/$LIB" "$S/$LIB"; then
+    start "without the IDE SteamRestart asks Steam" 'asked for a restart of 1234\nrestarted by Steam\n' ""
+    start "in the IDE it does not, SteamInit takes the app of the project" 'init with app 777\ninit 0\n' "" 777
+    start "in the IDE the app ID in the program comes first" 'init with app 480\ninit 0\n' own 777
+    start "in the IDE without an app ID in the project" 'init with app none\ninit 0\n' "" 0
+else
+    check "start: the stand-in is next to the program" 1
+fi
+
 # --- the samples compile ---
 for f in samples/steam/*.bb; do
     cp "$f" "$OUT/run/"

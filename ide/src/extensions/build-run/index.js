@@ -447,13 +447,13 @@ function createController(ctx) {
 		}
 		const doc = documents.find(target.file) || { id: null, uri: target.file, title: basename(target.file) };
 		state.set('build.lastFile', target.file);
-		const started = await startBuild({ mode, doc, file: target.file, scratchFile: null, output, name: `${target.projectName} (${basename(target.file)})`, switches: target.args, commandLine: target.commandLine });
+		const started = await startBuild({ mode, doc, file: target.file, scratchFile: null, output, name: `${target.projectName} (${basename(target.file)})`, switches: target.args, commandLine: target.commandLine, steamAppId: target.steamAppId });
 		if (started && target.skipped.length) addLine({ kind: 'info', text: t('build.project.skipped', { switches: target.skipped.join(', ') }) });
 		return started;
 	}
 
 	async function startBuild(request) {
-		const { mode, doc, file, scratchFile, output, name, switches, commandLine } = request;
+		const { mode, doc, file, scratchFile, output, name, switches, commandLine, steamAppId } = request;
 
 		clearOutput();
 		ctx.services.tryGet('editor')?.clearDiagnostics(OWNER);
@@ -490,6 +490,7 @@ function createController(ctx) {
 				output,
 				switches,
 				commandLine,
+				steamAppId,
 				compilerPath: settings.get('toolchain.compilerPath') || undefined
 			});
 			if (!result.started) return false; // 'failed' ist schon unterwegs

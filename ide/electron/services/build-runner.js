@@ -23,7 +23,7 @@ const { parseLine, createLineSplitter, buildArgs } = require('../build-protocol'
 const { resolveCompiler } = require('./toolchain');
 
 /**
- * @param {{ file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, output?: string, args?: string[], compilerPath?: string, debugEnv?: string }} opts
+ * @param {{ file: string, mode: 'run' | 'check' | 'publish', debug?: boolean, output?: string, args?: string[], compilerPath?: string, debugEnv?: string, steamAppId?: string }} opts
  * @param {(event: object) => void} onEvent
  * @returns {{ pid: number | undefined, kill(): void } | null}  `null`, wenn der Start scheiterte (das Ereignis 'failed' ist dann schon gesendet)
  */
@@ -48,7 +48,7 @@ function runBuild(opts, onEvent) {
 			// Das Programm läuft im Ordner seiner Quelldatei; blitzcc erbt ihn
 			cwd: path.dirname(opts.file),
 			// BLTZNXT_DEBUG erbt das Programm von blitzcc (debug-session.js)
-			env: { ...process.env, blitzide: '1', ...(opts.debugEnv ? { BLTZNXT_DEBUG: opts.debugEnv } : {}) },
+			env: { ...process.env, blitzide: '1', ...(opts.debugEnv ? { BLTZNXT_DEBUG: opts.debugEnv } : {}), ...steamEnv(opts) },
 			windowsHide: true,
 			// Außerhalb von Windows eine eigene Prozessgruppe: killTree beendet
 			// dann blitzcc, g++ und das Programm zusammen (siehe dort).
@@ -104,6 +104,16 @@ function runBuild(opts, onEvent) {
 			killTree(child.pid);
 		}
 	};
+}
+
+/**
+ * Das Steam-Plugin erkennt an BLTZNXT_STEAM_APPID einen Lauf aus der IDE (STEAM.md, ST4):
+ * SteamRestart startet dann nicht das installierte Spiel, und SteamInit ohne
+ * Nummer nimmt die App-ID des Projekts; "0" heißt, es gibt keine.
+ */
+function steamEnv({ mode, steamAppId }) {
+	if (mode !== 'run') return {};
+	return { BLTZNXT_STEAM_APPID: /^\d{1,10}$/.test(steamAppId || '') ? steamAppId : '0' };
 }
 
 /**
@@ -171,4 +181,4 @@ function redecode(line, platform = process.platform) {
 	}
 }
 
-module.exports = { runBuild, killTree, redecode };
+module.exports = { runBuild, killTree, redecode, steamEnv };

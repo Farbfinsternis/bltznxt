@@ -5,6 +5,26 @@ vom Nutzer übernommen 2026-12-07). Grundlage des „Steam
 Update“, Vorschlag 0.11.0. Baut auf dem Plugin-System ([PLUGINS.md](PLUGINS.md), Steam-Versuch PL5)
 und den Projekten der IDE auf ([ide/PLAN.md](ide/PLAN.md), P9 und P10).
 
+## Stand ST4 (2026-12-07) — Steam im Projekt, Plugin 0.6.0
+
+- **Projektdatei:** `"steam": null` wird mit dem ersten Wert zu einem Abschnitt und mit dem letzten wieder zu `null`:
+  `{ "appId", "depots": { "windows", "linux" }, "description", "branch" }`, alles als Text. Zahlen von Hand gehen auch,
+  fremde Schlüssel bleiben. Eine alte Projektdatei kommt unverändert wieder heraus.
+- **Geprüft wird beim Eintragen:** IDs sind Zahlen bis 2147483647, weil eine Blitz-Zahl 32 Bit hat. Der Zweig ist ein
+  Wort und nicht `default`, denn den setzt man nur auf Valves Webseite.
+- **Projektseite:** die fünf Felder mit Erklärung, darüber ob das Plugin eingerichtet ist, mit Knopf zum Einrichten. Depots,
+  Beschreibung und Zweig benutzt erst der Upload (ST6).
+- **F5:** Die IDE setzt für jedes gestartete Programm `BLTZNXT_STEAM_APPID` (App-ID des Projekts, sonst 0). Daran
+  erkennt das Plugin den Lauf aus der IDE: `SteamRestart` liefert 0, ohne Steam zu fragen, denn Steam würde das
+  installierte Spiel starten statt des Programms, an dem man arbeitet. `SteamInit` ohne Nummer nimmt die App-ID des
+  Projekts; eine Nummer im Programm geht vor. „Programm erstellen“ setzt nichts, eine `steam_appid.txt` braucht es nicht.
+
+**Geprüft:** Unit-Tests, Projektseite und F5 in der Oberfläche. Das Verhalten des Plugins unter Windows (25/25) und Linux
+(23/23) mit einem Ersatz für Valves Bibliothek, der nur sagt, was er gefragt wurde (`tests/steam/start.bb`).
+
+**Nicht geprüft:** `SteamRestart` gegen den echten Client (braucht ein eigenes Spiel bei Steam), `SteamInit` mit der App-ID
+aus dem Projekt gegen den echten Client.
+
 ## Stand ST3 (2026-12-07) — Einrichten in der IDE
 
 - **Menü „Programm“ > „Steam einrichten...“:** erklärt, was gebraucht wird, öffnet auf Wunsch Valves Download-Seite, fragt

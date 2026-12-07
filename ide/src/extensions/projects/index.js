@@ -14,7 +14,7 @@
 //
 // Dienst "projects":
 //   current                    { file, dir, project } oder null
-//   buildTarget()              was F5 bauen soll: { file, args, skipped, commandLine } oder null
+//   buildTarget()              was F5 bauen soll: { file, args, skipped, commandLine, steamAppId } oder null
 //   executablePath(windows)    Vorschlag für "Programm erstellen"
 //   setCommandLine(text)
 //   update(change)             Projekt ändern und speichern: change(project) -> neues Projekt
@@ -24,7 +24,7 @@ import { createEmitter } from '../../core/events.js';
 import { encodeFile } from '../../core/encoding.js';
 import {
 	PROJECT_EXTENSION, basename, createProject, dirname, executablePath, isProjectFile, mainPath,
-	parseProject, projectFileName, projectSwitches, resolveIn, safeFileName, serializeProject, validateProject,
+	parseProject, projectField, projectFileName, projectSwitches, resolveIn, safeFileName, serializeProject, validateProject,
 	PROJECT_PROBLEM_MESSAGES
 } from '../../core/project.js';
 import { mountProjectPage, PAGE_MESSAGES } from './page.js';
@@ -337,7 +337,8 @@ export default {
 				args,
 				skipped,
 				commandLine: current.project.commandLine,
-				projectName: current.project.name
+				projectName: current.project.name,
+				steamAppId: projectField(current.project, 'steam.appId')
 			};
 		}
 

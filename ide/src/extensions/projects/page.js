@@ -3,7 +3,7 @@
 // Jedes Feld speichert beim Verlassen ("change") in die Projektdatei; ein
 // ungültiger Wert wird neben dem Feld gemeldet und nicht gespeichert.
 
-import { relativeTo } from '../../core/project.js';
+import { projectField, relativeTo, withProjectField } from '../../core/project.js';
 
 const FIELDS = [
 	{ section: 'general', key: 'name', label: 'project.field.name' },
@@ -15,7 +15,12 @@ const FIELDS = [
 	{ section: 'version', key: 'version.product', label: 'project.field.product', placeholder: 'name', switch: '-product' },
 	{ section: 'version', key: 'version.company', label: 'project.field.company', switch: '-company' },
 	{ section: 'version', key: 'version.copyright', label: 'project.field.copyright', placeholderText: '(c) 2026', switch: '-copyright' },
-	{ section: 'program', key: 'commandLine', label: 'project.field.commandLine' }
+	{ section: 'program', key: 'commandLine', label: 'project.field.commandLine' },
+	{ section: 'steam', key: 'steam.appId', label: 'project.field.steamAppId', hint: 'project.field.steamAppId.hint' },
+	{ section: 'steam', key: 'steam.depots.windows', label: 'project.field.steamDepotWindows', hint: 'project.field.steamDepot.hint' },
+	{ section: 'steam', key: 'steam.depots.linux', label: 'project.field.steamDepotLinux' },
+	{ section: 'steam', key: 'steam.description', label: 'project.field.steamDescription', hint: 'project.field.steamDescription.hint' },
+	{ section: 'steam', key: 'steam.branch', label: 'project.field.steamBranch', hint: 'project.field.steamBranch.hint' }
 ];
 
 export const PAGE_MESSAGES = {
@@ -38,20 +43,21 @@ export const PAGE_MESSAGES = {
 	'project.field.commandLine': 'Command line passed to the program',
 	'project.browse': 'Choose...',
 	'project.unsupported': 'The compiler in use does not support this yet ({switch}); it is ignored when building.',
-	'project.steam.later': 'Steam integration comes with its own update. It will be set up here, per project.',
+	'project.field.steamAppId': 'App ID',
+	'project.field.steamAppId.hint': 'The number Valve gave your game; 480 is Valve\'s test app. When you run the program from the IDE, SteamInit uses it unless the program names one, and SteamRestart does nothing.',
+	'project.field.steamDepotWindows': 'Depot for Windows',
+	'project.field.steamDepot.hint': 'Where the files of the game go on Steam. Only for uploading, not for trying out.',
+	'project.field.steamDepotLinux': 'Depot for Linux',
+	'project.field.steamDescription': 'Description of the build',
+	'project.field.steamDescription.hint': 'Only you see it, in the list of builds on Valve\'s website.',
+	'project.field.steamBranch': 'Beta branch',
+	'project.field.steamBranch.hint': 'Empty: the build is uploaded, but no player gets it until you release it on Valve\'s website.',
+	'project.steam.ready': 'The Steam plugin {version} is set up.',
+	'project.steam.notReady': 'The Steam commands need a plugin, which is not set up yet.',
+	'project.steam.setup': 'Set up Steam...',
 	'project.filter.bb': 'Blitz programs',
 	'project.filter.icon': 'Icons (*.ico, *.png)'
 };
-
-const get = (obj, key) => key.split('.').reduce((o, k) => (o ? o[k] : undefined), obj);
-function set(obj, key, value) {
-	const parts = key.split('.');
-	const last = parts.pop();
-	let o = obj;
-	for (const p of parts) o = o[p];
-	o[last] = value;
-	return obj;
-}
 
 function el(tag, props, ...children) {
 	const node = document.createElement(tag);
@@ -81,7 +87,7 @@ export function mountProjectPage(root, ctx) {
 
 	async function save(field, value) {
 		const c = inputs.get(field.key);
-		const problems = await projects.update((p) => set(p, field.key, value));
+		const problems = await projects.update((p) => withProjectField(p, field.key, value));
 		c.error.textContent = problems.join(' ');
 		c.error.hidden = problems.length === 0;
 	}
@@ -123,14 +129,39 @@ export function mountProjectPage(root, ctx) {
 		inputs.set(field.key, { input, error, note, field });
 		sectionEl(field.section).append(
 			el('div', { class: 'settings-row settings-setting' },
-				el('div', { class: 'settings-setting-text' }, el('div', { class: 'settings-label', text: t(field.label) }), error, note),
+				el('div', { class: 'settings-setting-text' }, el('div', { class: 'settings-label', text: t(field.label) }),
+					field.hint && el('div', { class: 'settings-note', text: t(field.hint) }), error, note),
 				el('div', { class: 'settings-setting-control' },
 					input,
 					field.browse && el('button', { class: 'settings-button', type: 'button', text: t('project.browse'), onclick: () => browse(field) })))
 		);
 	}
-	const steam = sectionEl('steam');
-	steam.append(el('p', { class: 'settings-note', text: t('project.steam.later') }));
+
+	// Ist das Plugin da? Das Einrichten selbst macht die Erweiterung "steam"
+	const steamText = el('div', { class: 'settings-label' });
+	const steamRow = el('div', { class: 'settings-row settings-setting', 'data-steam-state': '', hidden: true },
+		el('div', { class: 'settings-setting-text' }, steamText),
+		el('div', { class: 'settings-setting-control' },
+			el('button', { class: 'settings-button', type: 'button', text: t('project.steam.setup'), onclick: () => ctx.commands.execute('steam.setup').catch((err) => console.error(err)) })));
+	sectionEl('steam').querySelector('h2').after(steamRow);
+	let steamAsk = 0;
+	let steamFor = null; // Programm, für das die Zeile gilt: ein Plugin daneben geht vor
+	async function renderSteam() {
+		const steam = platform.hasBackend ? ctx.services.tryGet('steam') : null;
+		const target = projects.buildTarget();
+		steamFor = target ? target.file : null;
+		if (!steam || !target) return;
+		const mine = ++steamAsk;
+		const info = await steam.info(target.file).catch((err) => {
+			console.error('[projects] Stand des Steam-Plugins unbekannt:', err);
+			return null;
+		});
+		if (mine !== steamAsk) return;
+		steamRow.hidden = !info || !info.available;
+		if (steamRow.hidden) return;
+		steamRow.dataset.steamState = info.installed ? 'ready' : 'missing';
+		steamText.textContent = info.installed ? t('project.steam.ready', { version: info.installed.version }) : t('project.steam.notReady');
+	}
 
 	function render() {
 		const cur = projects.current;
@@ -138,7 +169,7 @@ export function mountProjectPage(root, ctx) {
 		fileLine.textContent = t('project.page.file', { file: cur.file });
 		const supported = new Set(projects.supportedSwitches());
 		for (const { input, note, field } of inputs.values()) {
-			if (document.activeElement !== input) input.value = get(cur.project, field.key) ?? '';
+			if (document.activeElement !== input) input.value = projectField(cur.project, field.key);
 			input.placeholder = field.placeholder === 'name' ? cur.project.name
 				: field.placeholderKey ? t(field.placeholderKey)
 				: field.placeholderText || '';
@@ -155,9 +186,17 @@ export function mountProjectPage(root, ctx) {
 		...sections.values()
 	);
 	render();
+	renderSteam();
 	const offs = [
-		projects.onDidChange(render),
-		ctx.events.on('toolchain:changed', render)
+		// Die Seite gibt es schon, bevor ein Projekt offen ist
+		projects.onDidChange(() => {
+			render();
+			if ((projects.buildTarget()?.file ?? null) !== steamFor) renderSteam();
+		}),
+		ctx.events.on('toolchain:changed', () => {
+			render();
+			renderSteam();
+		})
 	];
 	return () => {
 		for (const off of offs) off();

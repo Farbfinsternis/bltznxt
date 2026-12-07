@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import {
 	createProject, parseProject, serializeProject, validateProject, projectSwitches, executablePath,
-	mainPath, resolveIn, relativeTo, safeFileName, projectFileName, isProjectFile, PROJECT_FORMAT
+	mainPath, resolveIn, relativeTo, safeFileName, projectFileName, isProjectFile, projectField, withProjectField, PROJECT_FORMAT
 } from '../../src/core/project.js';
 
 const ALL = ['-icon', '-version', '-product', '-company', '-copyright'];
@@ -35,6 +35,43 @@ test('projekt: schreiben und lesen, unbekannte Schlüssel bleiben', () => {
 	assert.equal(back.version.company, '');
 	// Neueres Format: gelesen, Nummer bleibt
 	assert.equal(JSON.parse(serializeProject({ ...back, format: 7 })).format, 7);
+});
+
+test('projekt: alte Projektdateien bleiben beim Lesen und Schreiben gleich (Steam)', () => {
+	const old = serializeProject({ ...createProject({ name: 'Alt' }), zukunft: [1] });
+	assert.match(old, /"steam": null/);
+	assert.equal(serializeProject(parseProject(old).project), old);
+	// auch nach dem Ändern eines anderen Feldes
+	assert.equal(withProjectField(parseProject(old).project, 'version.company', 'x').steam, null);
+});
+
+test('projekt: der Abschnitt steam kommt mit dem ersten Wert und geht mit dem letzten', () => {
+	const p = createProject({ name: 'X' });
+	const a = withProjectField(p, 'steam.depots.windows', '1001');
+	assert.equal(p.steam, null); // das alte Projekt bleibt, wie es war
+	assert.deepEqual(a.steam, { appId: '', depots: { windows: '1001', linux: '' }, description: '', branch: '' });
+	assert.deepEqual(Object.keys(a.steam), ['appId', 'depots', 'description', 'branch']);
+	const b = withProjectField(a, 'steam.appId', '1000');
+	assert.equal(projectField(b, 'steam.appId'), '1000');
+	assert.equal(projectField(p, 'steam.depots.linux'), '');
+	const text = serializeProject(b);
+	assert.equal(serializeProject(parseProject(text).project), text);
+	assert.equal(withProjectField(withProjectField(b, 'steam.appId', ''), 'steam.depots.windows', '').steam, null);
+});
+
+test('projekt: steam von Hand geschrieben - Zahlen gelten, Fremdes bleibt, Falsches wird gemeldet', () => {
+	const read = (steam) => parseProject(JSON.stringify({ name: 'a', main: 'a.bb', steam }));
+	const { project } = read({ appId: 480, depots: { windows: 481, mac: '482' }, spaeter: true });
+	assert.equal(project.steam.appId, '480');
+	assert.deepEqual(project.steam.depots, { windows: '481', linux: '', mac: '482' });
+	assert.equal(project.steam.spaeter, true);
+	assert.equal(withProjectField(withProjectField(project, 'steam.appId', ''), 'steam.depots.windows', '').steam.spaeter, true);
+	assert.equal(read('ja').project.steam, null);
+	for (const id of ['abc', '-1', '0', '1.5', '2147483648', '12 3']) assert.match(read({ appId: id }).problems[0], /"steam.appId"/, id);
+	assert.equal(read({ appId: '2147483647' }).problems.length, 0);
+	assert.match(read({ depots: { linux: 'x' } }).problems[0], /"steam.depots.linux"/);
+	for (const branch of ['default', 'Default', 'zwei worte', 'a"b']) assert.match(read({ branch }).problems[0], /steam\.branch/, branch);
+	assert.equal(read({ branch: 'beta-1' }).problems.length, 0);
 });
 
 test('projekt: fehlende Felder bekommen Vorgaben, falsche werden gemeldet', () => {

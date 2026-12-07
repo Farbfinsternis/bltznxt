@@ -8,6 +8,7 @@
 // Dienst "steam":
 //   setup({ reason?, quiet? })     fragt nach dem SDK und baut; -> true, wenn das Plugin bereit ist.
 //                                  reason: Text voran, quiet: keine Erfolgsmeldung
+//   info(source)                   was da ist, siehe electron/services/steam.js
 //   missing(message, source)       Text, wenn die Meldung von blitzcc am fehlenden oder zu alten
 //                                  Plugin liegt, sonst null
 // Befehl: steam.setup (Menü Programm)
@@ -155,7 +156,7 @@ export default {
 			return t('steam.outdated', { name, version: now.version, installed: now.installed.version });
 		}
 
-		ctx.services.provide('steam', { setup, missing });
+		ctx.services.provide('steam', { setup, info, missing });
 	}
 };
 

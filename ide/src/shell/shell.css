@@ -978,6 +978,11 @@ select.settings-input {
 	min-width: 0;
 }
 
+/* Erklärungen brechen um, statt das Eingabefeld zu verkleinern */
+.project-page .settings-setting-text {
+	flex: 1 1 200px;
+}
+
 .settings-key {
 	color: var(--fg-dim);
 	font-family: Consolas, monospace;

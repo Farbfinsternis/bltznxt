@@ -97,6 +97,13 @@ void setAppId(int appid) {
 #endif
 }
 
+// BLTZNXT's IDE sets this variable when it runs a program (F5): the app ID of
+// the project, 0 without one. -1: not started by the IDE.
+int devAppId() {
+  const char *s = std::getenv("BLTZNXT_STEAM_APPID");
+  return s && *s ? std::atoi(s) : -1;
+}
+
 void pushEvent(int type, int value, const std::string &text = "", std::shared_ptr<const Scores> scores = {}) {
   if (events.size() < 256) events.push_back({type, value, text, std::move(scores)});
 }
@@ -240,21 +247,25 @@ void onUnload() {
 
 // ---- start ----
 
-// SteamRestart%(appid%) - 1: Steam starts the game again, end the program now
+// SteamRestart%(appid%) - 1: Steam starts the game again, end the program now.
+// Always 0 in the IDE: Steam would start the installed game, not the program
+// that is being written.
 void cmdRestart(bltz_call *c) {
   if (triedInit) {
     core->error(c, "SteamRestart must come before SteamInit");
     return;
   }
   const int appid = core->arg_int(c, 0);
-  retBool(c, appid > 0 && SteamAPI_RestartAppIfNecessary((uint32)appid));
+  retBool(c, appid > 0 && devAppId() < 0 && SteamAPI_RestartAppIfNecessary((uint32)appid));
 }
 
-// SteamInit%(appid%=0) - 1 if Steam is ready. appid > 0 replaces steam_appid.txt.
+// SteamInit%(appid%=0) - 1 if Steam is ready. appid > 0 replaces steam_appid.txt;
+// without it a program in the IDE gets the app ID of its project.
 void cmdInit(bltz_call *c) {
   if (!ok && !triedInit) {
     triedInit = true;
-    setAppId(core->arg_int(c, 0));
+    const int appid = core->arg_int(c, 0);
+    setAppId(appid > 0 ? appid : devAppId());
     SteamErrMsg err{};
     if (SteamAPI_InitFlat(&err) == k_ESteamAPIInitResult_OK) {
       ok = true;
@@ -851,7 +862,7 @@ const bltz_plugin plugin = {
   sizeof(bltz_plugin),
   BLTZ_PLUGIN_ABI,
   "bltzsteam",
-  "0.5.0",
+  "0.6.0",
   "Steam",
   sizeof(bltz_command),
   sizeof(commands) / sizeof(commands[0]),
