@@ -20,7 +20,7 @@ Aufbau des Pakets:
 
     bltznxt-v0.6.5-win64/
       BLTZNXT IDE.bat         startet die IDE
-      README.txt  DEBUGGING.md  LICENSES/
+      README.txt  DEBUGGING.md  STEAM_GUIDE.md  LICENSES/
       bin/                    blitzcc.exe und seine DLLs, SDL3
       ide/                    die IDE (Electron): BLTZNXT IDE.exe, resources/app
       src/compiler/           die Laufzeit-Header, die das erzeugte C++ einbindet
@@ -263,6 +263,7 @@ def add_plugins(out):
 
 def add_docs(out, ver):
     copy_file(ROOT / "DEBUGGING.md", out / "DEBUGGING.md")
+    copy_file(ROOT / "STEAM_GUIDE.md", out / "STEAM_GUIDE.md")
     (out / "LICENSES").mkdir(parents=True, exist_ok=True)
     copy_file(ROOT / "LICENSE", out / "LICENSES" / "BLTZNXT-LICENSE.txt")
     copy_file(ROOT / "src" / "thirdparty" / "nlohmann" / "LICENSE.MIT", out / "LICENSES" / "nlohmann-json-LICENSE.txt")
@@ -332,6 +333,7 @@ def verify(out):
         r = run([str(exe)], work, env, timeout=30)
     check("Debug-Bau nennt Datei und Zeile", "(fehler.bb, line 3)" in r.stderr, (r.stdout + r.stderr).strip()[:400])
     check("Anleitung zum Debugger liegt dabei", (out / "DEBUGGING.md").exists())
+    check("Anleitung zu Steam liegt dabei", (out / "STEAM_GUIDE.md").exists())
     lic = out / "sdk" / "licenses"
     check("Lizenztexte fuer den Spielordner liegen dabei",
           all((lic / n).exists() for n in ("common/BLTZNXT.txt", "common/SDL3.txt", "windows/README.txt", "windows/FreeType.txt")))

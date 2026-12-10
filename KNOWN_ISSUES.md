@@ -208,6 +208,11 @@ The 3D layer is under active development — see [ROADMAP3D.md](ROADMAP3D.md). B
 
 ## Platform and tooling
 
+- **Steam support is experimental.** The commands of the Steam plugin were tried against Valve's
+  test app 480 on Windows with the real Steam client. Not tested: sending scores to a leaderboard
+  (public and permanent), `SteamRestart`, a game started by Steam, a real upload with `steamcmd`,
+  Auto-Cloud, Linux with the Steam client and the Steam Deck. All of these need an App ID of our
+  own. See [STEAM_GUIDE.md](STEAM_GUIDE.md); reports are welcome.
 - **Linux is experimental.** `build_linux.sh` builds the compiler and SDL3 natively, and text,
   2D and 3D programs run (tested on Ubuntu 24.04 under WSL2, see `LINUX_PORT.md`). Paths
   written the Windows way (`"Media\Pic.PNG"` for `media/pic.png`) are found: backslashes

@@ -1,6 +1,6 @@
 {
 	"name": "bltznxt-ide",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"license": "Zlib",
 	"main": "electron-main.js",
 	"scripts": {

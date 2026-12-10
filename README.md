@@ -6,7 +6,7 @@
 
 **BlitzNext** is the successor to Blitz3D: a modern compiler that turns Blitz3D (`.bb`) source files into native Windows and Linux programs via a C++17 transpilation pipeline, using g++ (bundled on Windows) and SDL3 for audio and graphics. It aims to do everything the original could — and to run the programs written for it, unchanged.
 
-> **Status: active development — v0.10.0, "The Debugger Update": stop your program, step through it and look at its variables, right in the BLTZNXT IDE. And most programs now build in one to a few seconds instead of up to half a minute.** There are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
+> **Status: active development — v0.11.0, "The Steam Update": use Steamworks in your own games (achievements, stats, cloud saves, leaderboards, the overlay) and take your game from the BLTZNXT IDE to Steam, from a clean game folder to the upload. Steam support is experimental: no game has gone all the way through Steam with BLTZNXT yet, so please [tell us](https://github.com/Farbfinsternis/bltznxt/issues) how it went.** There are ready-made packages for Windows and Linux: [download them from the latest release](https://github.com/Farbfinsternis/bltznxt/releases/latest), unpack, and start `BLTZNXT IDE.bat` (Windows) or `bltznxt-ide` (Linux). BlitzNext compiles and runs the unmodified game **blox-n-balls**, and it can be used to make new games: [Friendly Fire](samples/friendlyfire/), a small Quake III style arena shooter, is an ordinary Blitz3D program that loads its models as glTF from Blender and plays its sounds in 3D. The runtime includes keyframe and skeletal animation, glTF, 3D sound, planes and terrain; full gameplay compatibility of old programs is still being verified.
 > **[KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists everything that does not yet behave like Blitz3D** — please check it before reporting a bug.
 > See [roadmap.md](roadmap.md) and [ROADMAP3D.md](ROADMAP3D.md) for the milestones and [DEVLOG.md](DEVLOG.md) for the changelog.
 
@@ -174,6 +174,7 @@ bin/blitzcc hello.bb
 | **Multiplayer** | The 14 DirectPlay commands on BlitzNext's own UDP protocol over IPv4 and IPv6, LAN search, list server for internet games, NAT hole punching, host migration — see [NETWORKING.md](NETWORKING.md) |
 | **2D** | Drawing, text and fonts, images with masks, handles and transforms, pixel buffers, image overlap tests |
 | **Debugger** | Breakpoints, single steps, variables, watch expressions and call stack in the BLTZNXT IDE, on Windows and Linux; runtime errors stop at their line — see [DEBUGGING.md](DEBUGGING.md) |
+| **Steam** (experimental) | 63 commands for achievements, stats, cloud saves, leaderboards, rich presence, the overlay and the Steam Deck; game folder and upload from the IDE — see [STEAM_GUIDE.md](STEAM_GUIDE.md) |
 | **Plugins** | Commands and constants from 64-bit libraries (Windows, Linux) with a frozen interface, checked arguments and handles, IDE completion; template and guide included — see [Plugins](#plugins) |
 | **3D** | Entities, cameras, lights, textures, brushes, meshes and surfaces, `.x`/`.3ds`/`.b3d`/MD2/glTF loading, animation, sprites, mirrors, collisions, picking and projection, terrain |
 
@@ -271,6 +272,9 @@ reasons are in [ide/PLAN.md](ide/PLAN.md).
 - **Debugger**: breakpoints in the editor, single steps, all variables with the objects of every type
   and the contents of arrays, values you can change, watch expressions and the call stack. A runtime
   error stops at its line. The guide is [DEBUGGING.md](DEBUGGING.md).
+- **Game folder and Steam**: *Program › Create Game Folder…* puts the program, its libraries, the files
+  you list and the license texts into a clean folder to pass on. With Steam (experimental), the IDE
+  builds the Steam plugin and uploads the game folder with Valve's `steamcmd`, see [Steam](#steam-experimental).
 - **Files**: byte-exact for old programs — Windows-1252 and CRLF files come out as they went in, and
   a file you did not change is never rewritten; `file.bb_bak1`, `_bak2` backups like the original.
 - **Not there yet**: a help browser (F1).
@@ -312,6 +316,34 @@ completes them, with their help text.
   copy is used and blitzcc warns.
 
 The design and its rules are in [PLUGINS.md](PLUGINS.md) (German).
+
+---
+
+## Steam (experimental)
+
+Steamworks in your own games, and help to get them onto Steam. The guide is
+[STEAM_GUIDE.md](STEAM_GUIDE.md).
+
+- **The plugin:** `bltzsteam` comes as source code. In the IDE, *Program › Set Up Steam
+  (experimental)...* builds it with your copy of Valve's Steamworks SDK (1.65 or newer); Valve does
+  not allow passing the SDK on. Without the IDE: `sdk/steam/build.bat` or `build.sh`.
+- **The commands:** achievements, stats, cloud saves (as files and as banks), leaderboards, rich
+  presence, the overlay, DLC and beta branches, Steam Deck and other Steam devices. Without Steam,
+  every command returns 0 or "" and the game keeps running. Examples for Valve's test app 480 are
+  in [samples/steam](samples/steam/).
+- **The project:** App ID, a depot for Windows and one for Linux, description and beta branch. F5
+  passes the App ID to the program and keeps Steam from starting the installed game instead.
+- **The game folder:** *Program › Create Game Folder...* makes a clean folder to pass on, with or
+  without Steam: program, libraries, the files you list and the license texts.
+- **The upload:** *Program › Upload to Steam (experimental)...* checks the folder and the project
+  line by line, writes the scripts for Valve's `steamcmd` and starts it in a window of its own,
+  a trial run first. `steamcmd` asks for your password and the Steam Guard code; BLTZNXT never sees
+  them. Releasing the game stays a button on Valve's website.
+
+**Experimental:** the commands were tried against Valve's test app 480 on Windows. A real upload, a
+game started by Steam and the Steam Deck could not be tested, because that needs an App ID of our
+own. If you publish with BLTZNXT, please report what works and what does not on
+[GitHub](https://github.com/Farbfinsternis/bltznxt/issues). BLTZNXT is not affiliated with Valve.
 
 ---
 
@@ -458,7 +490,6 @@ Every larger update has one theme. First BlitzNext catches up with the last thin
 
 | Update | What it brings |
 |--------|----------------|
-| **Steam Update** | Use Steamworks in your own games: achievements, stats, cloud saves, the overlay. BLTZNXT also helps you get your game onto Steam, from the release build to the upload. |
 | **Vector Update** | Vectors become part of the language. Three lines for x, y and z turn into one: `pos = pos + vel * 2`. With commands for length, distance, dot and cross product. |
 | **Render Target Update** | A camera renders straight into a texture: mirrors, in-game monitors and minimaps without a detour. Bright lights no longer burn out; exposure and tone mapping are set per camera. |
 | **Material Update** | Modern materials: metal, rough and smooth surfaces, normal maps and reflections of the surroundings. Models from Blender bring their materials along through glTF. Old programs keep running unchanged. |

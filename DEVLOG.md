@@ -1,5 +1,39 @@
 # BlitzNext Developer Log
 
+## 2026-12-10 — v0.11.0: The Steam Update
+
+Steamworks in your own BLTZNXT games, and help to get them onto Steam: from a clean game folder to
+the upload. The guide is [STEAM_GUIDE.md](STEAM_GUIDE.md), the concept [STEAM.md](STEAM.md) (German).
+
+**Steam support is experimental.** The commands were tried against Valve's test app 480 on Windows
+with the real Steam client. A real upload, a game started by Steam and the Steam Deck could not be
+tested: that needs an App ID of our own. The first users who publish with BLTZNXT are the test we
+cannot run ourselves; please report on GitHub.
+
+- **The Steam plugin**, 63 commands: achievements with title, description and progress, stats as
+  integers and floats, cloud saves as files and as banks, leaderboards, rich presence, the overlay
+  with web and store pages, DLC, beta branches and build numbers, Steam Deck and other Steam devices
+  with the on-screen keyboard. Without Steam every command returns 0 or "" and the game keeps
+  running. Answers that take time come as events. Examples for app 480 in `samples/steam`.
+- **Built on your computer.** BLTZNXT brings the plugin as source code; *Program › Set Up Steam* in
+  the IDE builds it with your copy of the Steamworks SDK (1.65 or newer), which Valve does not allow
+  passing on. Without the IDE, `sdk/steam/build.bat` or `build.sh`. A Steam command used before the
+  set-up leads to the set-up instead of an error message.
+- **Steam in the project:** App ID, a depot per system, description and beta branch. F5 passes the
+  App ID to the program, and `SteamRestart` does nothing there, so Steam does not start the
+  installed game instead of the one you are working on.
+- **Game folder**, also without Steam: *Program › Create Game Folder...* puts the program, its
+  libraries, the plugins it uses, the files you list in the project and the license texts into a
+  clean folder, built without the debugger. Source code, project files and `steam_appid.txt` never
+  go in. License texts for SDL3, SDL3_ttf, stb, dr_mp3, BLTZNXT and, on Windows, FreeType, HarfBuzz,
+  PlutoSVG, PlutoVG and the MinGW runtime are now in `sdk/licenses`.
+- **Upload:** *Program › Upload to Steam* checks project and game folders line by line, writes the
+  SteamPipe scripts and starts Valve's `steamcmd` in a window of its own, a trial run first. BLTZNXT
+  never sees your password or Steam Guard code. Releasing the game stays a button on Valve's website.
+- **License:** BLTZNXT is now under the zlib license, so you may sell the games you make with it.
+  The media of the sample games and the logos are excluded.
+- **Fixed:** *Replace* (Ctrl+R) in the IDE opens the replace field (BUG-245).
+
 ## 2026-12-10 — Steam: check and upload from the IDE (package ST6)
 
 *Program › Upload to Steam...* takes a project to Steam with Valve's `steamcmd`. The concept is in

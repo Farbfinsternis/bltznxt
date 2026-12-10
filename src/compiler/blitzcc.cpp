@@ -38,7 +38,7 @@ namespace fs = std::filesystem;
 // ---- Version ---------------------------------------------------------------
 // Single source of truth for -h and -v output (Buglist BUG-02 / REFACTOR R12).
 
-static constexpr const char *kVersion = "0.10.0";
+static constexpr const char *kVersion = "0.11.0";
 
 // ---- Config ----------------------------------------------------------------
 
