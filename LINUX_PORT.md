@@ -249,11 +249,11 @@ echo 'export GALLIUM_DRIVER=d3d12' >> ~/.bashrc
 Danach zeigt `glxinfo -B` „D3D12 (…Grafikkarte…)“.
 
 ### 5. Wichtig: im Linux-Dateisystem arbeiten
-Das Repo ist zwar unter `/mnt/f/dev/projects/bltznxt` sichtbar, dort ist das Dateisystem aber
+Das Repo ist zwar unter `/mnt/d/projects/dev/bltznxt` sichtbar, dort ist das Dateisystem aber
 **ohne Groß-/Kleinschreibung** (wie Windows) und langsam. Für echte Linux-Tests klonen:
 ```bash
 cd ~
-git clone /mnt/f/dev/projects/bltznxt bltznxt
+git clone /mnt/d/projects/dev/bltznxt bltznxt
 ```
 
 ### 6. Optional: Wine, um den Tester nachzustellen
