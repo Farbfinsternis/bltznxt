@@ -11,6 +11,9 @@
 // Dienst "steamUpload":
 //   upload()      prüfen, fragen, starten; -> 'preview', 'upload' oder null
 // Befehl: steam.upload (Menü Programm)
+//
+// Experimentell (Nutzer 2026-12-10): Ohne eigene App-ID ist kein Upload bis
+// Steam geprüft. Die ersten Nutzer, die damit veröffentlichen, testen es.
 
 const PAGE = 'steamworksSdk'; // electron/services/shell.js
 const MARK = { ok: '✓', info: '•', warn: '!', error: '✗' };
@@ -21,12 +24,16 @@ export default {
 
 	messages: {
 		en: {
-			'steam.upload': 'Upload to Steam...',
+			'steam.upload': 'Upload to Steam (experimental)...',
 			'steamUpload.title': 'Upload to Steam',
 			'steamUpload.blocked': 'Nothing can be uploaded until the points marked ✗ are fixed.',
 			'steamUpload.ready':
 				'Start with a trial run: steamcmd signs in and checks the build, but uploads nothing. ' +
 				'It opens its own window, where you type your password and the Steam Guard code. BLTZNXT never sees them.',
+			'steamUpload.experimental':
+				'Uploading is experimental: it has not been tried with a real Steam game yet. The trial run shows problems first. ' +
+				'Please report how it went on GitHub.',
+			'steamUpload.report': 'Report on GitHub',
 			'steamUpload.preview': 'Trial run',
 			'steamUpload.upload': 'Upload',
 			'steamUpload.settings': 'Project settings',
@@ -123,7 +130,7 @@ export default {
 
 		/** Das Ergebnis der Prüfung zeigen. -> 'preview', 'upload' oder null */
 		async function show(res) {
-			const text = [res.lines.map(lineText).join('\n'), t(res.ok ? 'steamUpload.ready' : 'steamUpload.blocked')].join('\n\n');
+			const text = [t('steamUpload.experimental'), res.lines.map(lineText).join('\n'), t(res.ok ? 'steamUpload.ready' : 'steamUpload.blocked')].join('\n\n');
 			const settingsButton = { id: 'settings', label: t('steamUpload.settings') };
 			const buttons = res.ok
 				? [{ id: 'preview', label: t('steamUpload.preview'), default: true }, { id: 'upload', label: t('steamUpload.upload') }, settingsButton, { id: 'cancel', label: t('button.cancel') }]
@@ -188,7 +195,10 @@ export default {
 					return null;
 				}
 				ctx.services.tryGet('build')?.log(t('steamUpload.log', { script: started.script }));
-				await ask(t('steamUpload.started', { dir: started.dir }), [ok()]);
+				// Experimentell: wer es benutzt, testet es für alle; der Weg zur Rückmeldung steht gleich daneben
+				if ((await ask(t('steamUpload.started', { dir: started.dir }), [{ id: 'report', label: t('steamUpload.report') }, ok()])) === 'report') {
+					await platform.invoke('shell', 'openPage', 'issues');
+				}
 				return choice;
 			} catch (err) {
 				await ask(t('steamUpload.failed', { detail: String(err.message || err) }), [ok()]);

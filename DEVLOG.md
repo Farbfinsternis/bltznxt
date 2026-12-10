@@ -18,8 +18,10 @@
   itself; BLTZNXT never sees them and remembers at most the account name. A build goes live only on
   a beta branch, or when you set it live on Valve's website. The scripts also work without the IDE.
 
-Not tested with a real App ID: we have none. The script was compared with Valve's examples from
-SDK 1.65.
+**Experimental.** Nothing has gone all the way to Steam yet: that needs an App ID of our own. The
+script was compared with Valve's examples from SDK 1.65. Both Steam entries in the menu say
+"(experimental)", and after starting `steamcmd` the IDE offers a button to report on GitHub. The
+first users who publish with BLTZNXT are the test we cannot run ourselves.
 
 ## 2026-12-07 — v0.10.0: The Debugger Update
 

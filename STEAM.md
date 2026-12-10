@@ -1,9 +1,21 @@
 # BLTZNXT — Steam (Konzept)
 
-Stand: 2026-12-10 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle Empfehlungen
+Stand: 2026-12-10 · **Konzept, Entscheidungen getroffen, experimentell** (Fragenkatalog am Ende, alle Empfehlungen
 vom Nutzer übernommen 2026-12-07). Grundlage des „Steam
 Update“, Vorschlag 0.11.0. Baut auf dem Plugin-System ([PLUGINS.md](PLUGINS.md), Steam-Versuch PL5)
 und den Projekten der IDE auf ([ide/PLAN.md](ide/PLAN.md), P9 und P10).
+
+## Einstufung: experimentell (Nutzer 2026-12-10)
+
+Einen ganzen Weg bis Steam können wir nicht prüfen: Dafür bräuchte es eine eigene App-ID (Frage 5). Das
+Steam-Update gilt deshalb als **experimentell**. Mindestens ein Nutzer will mit BLTZNXT direkt für Steam
+arbeiten, vermutlich mehr; ihre Rückmeldungen sind der Test, den wir selbst nicht machen können.
+
+- **IDE:** Beide Menüpunkte tragen „(experimental)“. Das Einrichten sagt, was geprüft ist (die Befehle gegen
+  App 480) und was nicht (ein Spiel bei Steam). Die Prüfung vor dem Upload beginnt mit dem Hinweis, und nach dem
+  Start von steamcmd führt ein Knopf zu den GitHub-Issues (Seite `issues` in `ide/electron/services/shell.js`).
+- **ST7:** README, `KNOWN_ISSUES.md` (wie „Linux is experimental“), `STEAM_GUIDE.md` und Release-Text sagen es
+  ebenso und bitten um Berichte, gerade vom ersten echten Upload. Keine Zusage, die wir nicht geprüft haben.
 
 ## Stand ST6 (2026-12-10) — Prüfung und Upload
 

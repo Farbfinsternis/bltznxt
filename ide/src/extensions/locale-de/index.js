@@ -188,12 +188,15 @@ export const de = {
 	'gameFolder.error.write': 'Der Spielordner ließ sich nicht erstellen.\n\n{detail}',
 
 	// ---- steam ---------------------------------------------------------------
-	'steam.setup': 'Steam einrichten...',
+	'steam.setup': 'Steam einrichten (experimentell)...',
 	'steam.setup.title': 'Steam einrichten',
 	'steam.setup.text':
 		'Die Steam-Befehle kommen aus einem Plugin. BLTZNXT baut es auf diesem Rechner mit deinem Steamworks-SDK, ' +
 		'Version 1.65 oder neuer. Das SDK ist kein Teil von BLTZNXT, denn Valve erlaubt nicht, es weiterzugeben.\n\n' +
 		'Lade es bei Valve herunter (dort musst du dich anmelden), entpacke es und wähle seinen Ordner.',
+	'steam.experimental':
+		'Die Steam-Unterstützung ist experimentell. Die Befehle liefen gegen Valves Test-App, aber noch kein Spiel ist mit BLTZNXT durch Steam gegangen. ' +
+		'Bitte melde auf GitHub, was geht und was nicht.',
 	'steam.setup.installed': 'Das Steam-Plugin {version} ist eingerichtet.',
 	'steam.setup.lastSdk': 'Zuletzt benutztes SDK: {path}',
 	'steam.setup.page': 'Download-Seite',
@@ -213,7 +216,11 @@ export const de = {
 	'setting.steam.sdkPath': 'Ordner des Steamworks-SDK, um das Steam-Plugin zu bauen.',
 
 	// ---- steam-upload --------------------------------------------------------
-	'steam.upload': 'Auf Steam hochladen...',
+	'steam.upload': 'Auf Steam hochladen (experimentell)...',
+	'steamUpload.experimental':
+		'Hochladen ist experimentell: Es wurde noch mit keinem echten Steam-Spiel ausprobiert. Der Probelauf zeigt Probleme zuerst. ' +
+		'Bitte melde auf GitHub, wie es gelaufen ist.',
+	'steamUpload.report': 'Auf GitHub melden',
 	'steamUpload.title': 'Auf Steam hochladen',
 	'steamUpload.blocked': 'Hochladen geht erst, wenn die mit ✗ markierten Punkte behoben sind.',
 	'steamUpload.ready':

@@ -22,7 +22,8 @@ const MEDIA = new Set([
 
 // Webseiten, die die IDE im Browser öffnet: nur diese, der Renderer nennt den Namen
 const PAGES = {
-	steamworksSdk: 'https://partner.steamgames.com/downloads/list'
+	steamworksSdk: 'https://partner.steamgames.com/downloads/list',
+	issues: 'https://github.com/Farbfinsternis/bltznxt/issues'
 };
 
 /** Austauschbar für die UI-Tests: sonst gingen echte Explorer-Fenster auf. */

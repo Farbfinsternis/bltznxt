@@ -745,7 +745,7 @@ async function scenarioBuild() {
 	const menu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : '') + (el.querySelector('.menu-check').textContent ? ' ✓' : ''))`);
 	check('Programm-Menü wie im Original (dazu Spielordner, Stop und Steam), Debug ist an',
-		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|Create Game Folder... (aus)|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓|-|Set Up Steam...|Upload to Steam... (aus)',
+		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|Create Game Folder... (aus)|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓|-|Set Up Steam (experimental)...|Upload to Steam (experimental)... (aus)',
 		menu.join('|'));
 	await js(win, `document.body.click()`);
 	check('Symbolleiste hat Ausschneiden, Kopieren, Einfügen, Suchen, Starten',
@@ -1285,7 +1285,7 @@ async function steamUploadChecks({ win, projDir }) {
 
 	await js(win, `document.querySelector('.menu-title[data-menu="program"]').click()`);
 	check('Upload: Eintrag im Menü Programm, mit Projekt aktiv',
-		await js(win, `(() => { const e = document.querySelector('.menu-item[data-command="steam.upload"]'); return e && e.querySelector('.menu-label').textContent === 'Upload to Steam...' && !e.classList.contains('disabled'); })()`));
+		await js(win, `(() => { const e = document.querySelector('.menu-item[data-command="steam.upload"]'); return e && e.querySelector('.menu-label').textContent === 'Upload to Steam (experimental)...' && !e.classList.contains('disabled'); })()`));
 	await js(win, `document.body.click()`);
 
 	// App 480 aus dem Projekt: nichts wird gebaut
@@ -1301,6 +1301,7 @@ async function steamUploadChecks({ win, projDir }) {
 	await setSteam('1234560');
 	await js(win, `void window.__ide.app.run('steam.upload'); 0`);
 	await opened();
+	check('Upload: als experimentell gekennzeichnet', /^Uploading is experimental/.test(refused), refused);
 	check('Upload: zuerst der Spielordner', /The folder to pass on is created here/.test(await dialog()), await dialog());
 	await clickDialog(win, 'create');
 	const checked = await waitFor(win, `/trial run/.test(document.querySelector('.dialog-text')?.textContent || '')`, 90000);
@@ -2122,7 +2123,7 @@ async function scenarioSteam() {
 
 	// Das Menü
 	await js(win, `document.querySelector('.menu-title[data-menu="program"]').click()`);
-	check('Steam: Eintrag im Menü Programm', await js(win, `document.querySelector('.menu-item[data-command="steam.setup"] .menu-label')?.textContent === 'Set Up Steam...'`));
+	check('Steam: Eintrag im Menü Programm', await js(win, `document.querySelector('.menu-item[data-command="steam.setup"] .menu-label')?.textContent === 'Set Up Steam (experimental)...'`));
 	await js(win, `document.body.click()`);
 
 	// F7 ohne Plugin: der Hinweis statt der Fehlermeldung

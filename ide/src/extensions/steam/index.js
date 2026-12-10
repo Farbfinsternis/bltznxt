@@ -12,6 +12,9 @@
 //   missing(message, source)       Text, wenn die Meldung von blitzcc am fehlenden oder zu alten
 //                                  Plugin liegt, sonst null
 // Befehl: steam.setup (Menü Programm)
+//
+// Experimentell (Nutzer 2026-12-10): Einen ganzen Weg bis Steam können wir
+// ohne eigene App-ID nicht prüfen; das sagen Menü und Dialoge.
 
 const PAGE = 'steamworksSdk'; // electron/services/shell.js
 const UNKNOWN_RE = /^unknown function or command '([^']+)'/;
@@ -23,12 +26,15 @@ export default {
 
 	messages: {
 		en: {
-			'steam.setup': 'Set Up Steam...',
+			'steam.setup': 'Set Up Steam (experimental)...',
 			'steam.setup.title': 'Set up Steam',
 			'steam.setup.text':
 				'The Steam commands come from a plugin. BLTZNXT builds it on this computer with your copy of the Steamworks SDK, ' +
 				'version 1.65 or newer. The SDK is not part of BLTZNXT, because Valve does not allow passing it on.\n\n' +
 				'Download it from Valve (you have to sign in there), unpack it and choose its folder.',
+			'steam.experimental':
+				'Steam support is experimental. The commands were tried with Valve\'s test app, but no game has gone through Steam with BLTZNXT yet. ' +
+				'Please report what works and what does not on GitHub.',
 			'steam.setup.installed': 'The Steam plugin {version} is set up.',
 			'steam.setup.lastSdk': 'Last used SDK: {path}',
 			'steam.setup.page': 'Download page',
@@ -86,6 +92,7 @@ export default {
 			const text = [
 				reason || (now.installed ? t('steam.setup.installed', { version: now.installed.version }) : ''),
 				t('steam.setup.text'),
+				t('steam.experimental'),
 				now.sdk ? t('steam.setup.lastSdk', { path: now.sdk }) : ''
 			].filter(Boolean).join('\n\n');
 			const buttons = [

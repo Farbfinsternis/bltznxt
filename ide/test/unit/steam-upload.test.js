@@ -393,8 +393,16 @@ test('upload: Spielordner neu bauen, prüfen, Probelauf starten', async (t) => {
 	assert.deepEqual(check.buttons.map((b) => b.id), ['preview', 'upload', 'settings', 'cancel']);
 	assert.equal(path.basename(w.launched[0]), WIN ? 'preview.bat' : 'preview.sh');
 	assert.match(w.shown[2].text, /runs in its own window/);
+	assert.match(check.text, /^Uploading is experimental/);
+	assert.deepEqual(w.shown[2].buttons.map((b) => b.id), ['report', 'cancel']);
 	assert.equal(w.app.context.get('steamUpload.busy'), false);
 	assert.match(w.app.services.get('build').lines.at(-1).text, /^steamcmd started in its own window/);
+
+	// Experimentell: aus dem Fenster nach dem Start geht es zur Rückmeldung auf GitHub
+	w.answers.push('create', 'upload', 'report');
+	assert.equal(await w.upload(), 'upload');
+	assert.equal(w.pages, 1);
+	assert.equal(path.basename(w.launched[1]), WIN ? 'upload.bat' : 'upload.sh');
 });
 
 test('upload: fehlt die App-ID, wird nichts gebaut; der Weg führt in die Projekteinstellungen', async (t) => {
