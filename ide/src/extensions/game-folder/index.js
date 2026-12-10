@@ -7,7 +7,8 @@
 // (electron/services/game-folder.js).
 //
 // Dienst "gameFolder":
-//   create()      fragen und erstellen; -> Pfad des Ordners oder null
+//   create({ quiet })  fragen und erstellen; -> Pfad des Ordners oder null. quiet: ohne Meldung am Ende
+//                 (der Upload zu Steam macht danach weiter)
 //   preview()     was hineinkäme, für die Projektseite; null ohne Projekt
 //   formatBytes(n)
 // Befehl: program.gameFolder (Menü Programm)
@@ -145,7 +146,7 @@ export default {
 			}
 		}
 
-		async function create() {
+		async function create({ quiet = false } = {}) {
 			if (context.get('gameFolder.busy')) return null;
 			context.set('gameFolder.busy', true);
 			try {
@@ -165,6 +166,7 @@ export default {
 				}
 				const text = t('gameFolder.done', { count: res.count, size: formatBytes(res.bytes), target: res.target });
 				ctx.services.get('build').log(text.replace(/\n+/g, ' '));
+				if (quiet && res.licenses) return res.target;
 				const choice = await ask(
 					res.licenses ? text : `${text}\n\n${t('gameFolder.noLicenses')}`,
 					[{ id: 'show', label: t('gameFolder.show') }, ok()]

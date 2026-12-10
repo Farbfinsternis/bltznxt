@@ -291,6 +291,37 @@ export function gameFolder(p, file, { windows }) {
 	};
 }
 
+/** Ordner neben den Spielordnern für das SteamPipe-Skript und das, was `steamcmd` dort ablegt (STEAM.md, ST6). */
+export const STEAMPIPE_DIR = 'steampipe';
+
+/**
+ * Was der Upload zu Steam braucht: die Angaben des Abschnitts `steam` und je
+ * System Depot und Spielordner. Beide Spielordner liegen nebeneinander; den des
+ * anderen Systems baut man dort und legt ihn dazu.
+ * @param {any} p          Projekt
+ * @param {string} file    Pfad der Projektdatei
+ * @param {{ windows: boolean }} host
+ */
+export function steamUpload(p, file, { windows }) {
+	const depots = [true, false].map((win) => {
+		const g = gameFolder(p, file, { windows: win });
+		const system = win ? 'windows' : 'linux';
+		return { system, depot: projectField(p, `steam.depots.${system}`), target: g.target, exe: g.exe };
+	});
+	return {
+		name: p.name,
+		appId: projectField(p, 'steam.appId'),
+		description: projectField(p, 'steam.description'),
+		branch: projectField(p, 'steam.branch'),
+		icon: p.icon,
+		version: projectField(p, 'version.version'),
+		main: mainPath(p, file),
+		system: windows ? 'windows' : 'linux',
+		dir: resolveIn(dirname(depots[0].target), STEAMPIPE_DIR),
+		depots
+	};
+}
+
 /**
  * Die Schalter für blitzcc. Was der Compiler nicht kennt (`supported`),
  * fällt weg und steht in `skipped`, damit die IDE es melden kann statt einen

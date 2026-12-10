@@ -745,7 +745,7 @@ async function scenarioBuild() {
 	const menu = await js(win, `[...document.querySelectorAll('.menu-dropdown > .menu-item, .menu-dropdown > .menu-separator')].map((el) =>
 		el.classList.contains('menu-separator') ? '-' : el.querySelector('.menu-label').textContent + (el.querySelector('.menu-key').textContent ? ' [' + el.querySelector('.menu-key').textContent + ']' : '') + (el.classList.contains('disabled') ? ' (aus)' : '') + (el.querySelector('.menu-check').textContent ? ' ✓' : ''))`);
 	check('Programm-Menü wie im Original (dazu Spielordner, Stop und Steam), Debug ist an',
-		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|Create Game Folder... (aus)|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓|-|Set Up Steam...',
+		menu.join('|') === 'Run program [F5]|Run program again [F6] (aus)|Check for errors [F7]|Create Executable...|Create Game Folder... (aus)|-|Stop program [Shift+F5] (aus)|-|Program Command Line...|Debug Enabled? ✓|-|Set Up Steam...|Upload to Steam... (aus)',
 		menu.join('|'));
 	await js(win, `document.body.click()`);
 	check('Symbolleiste hat Ausschneiden, Kopieren, Einfügen, Suchen, Starten',
@@ -1260,6 +1260,73 @@ async function gameFolderChecks({ win, projDir, projFile, mainFile, setField }) 
 	await js(win, `window.__ide.app.documents.activate(window.__ide.app.documents.list().find((d) => d.title === 'hilfe.bb').id); 0`);
 }
 
+/**
+ * Upload zu Steam (STEAM.md, ST6), im Projekt von scenarioProject nach den
+ * Spielordnern: Prüfung mit App 480, dann mit einer anderen App-ID bis zum
+ * Start von steamcmd. Das SDK ist nachgebaut, gestartet wird nichts.
+ */
+async function steamUploadChecks({ win, projDir }) {
+	const windows = process.platform === 'win32';
+	const steamUpload = require('../electron/services/steam-upload');
+	const launched = [];
+	steamUpload.setLauncher((script, env) => {
+		launched.push({ script, account: env.BLTZNXT_STEAM_ACCOUNT });
+		return { ok: true };
+	});
+	const sdk = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-sdk-'));
+	for (const f of ['public/steam/steam_api_flat.h', windows ? 'tools/ContentBuilder/builder/steamcmd.exe' : 'tools/ContentBuilder/builder_linux/steamcmd.sh']) {
+		fs.mkdirSync(path.dirname(path.join(sdk, f)), { recursive: true });
+		fs.writeFileSync(path.join(sdk, f), '');
+	}
+	const dialog = () => js(win, `document.querySelector('.dialog-text')?.textContent || ''`);
+	const opened = () => waitFor(win, `document.querySelector('.dialog') !== null`, 5000);
+	const setSteam = (appId) => js(win, `window.__ide.app.services.get('projects').update((p) => ({ ...p, steam: { ...p.steam, appId: '${appId}' } })).then(() => 0)`);
+	await js(win, `window.__ide.app.settings.set('steam.sdkPath', ${JSON.stringify(sdk)}); window.__ide.app.settings.set('steam.account', 'tester_1'); 0`);
+
+	await js(win, `document.querySelector('.menu-title[data-menu="program"]').click()`);
+	check('Upload: Eintrag im Menü Programm, mit Projekt aktiv',
+		await js(win, `(() => { const e = document.querySelector('.menu-item[data-command="steam.upload"]'); return e && e.querySelector('.menu-label').textContent === 'Upload to Steam...' && !e.classList.contains('disabled'); })()`));
+	await js(win, `document.body.click()`);
+
+	// App 480 aus dem Projekt: nichts wird gebaut
+	const builds = await js(win, `window.__ide.app.services.get('build').lines.length`);
+	await js(win, `void window.__ide.app.run('steam.upload'); 0`);
+	await opened();
+	const refused = await dialog();
+	check('Upload: App 480 blockiert, ohne zu bauen',
+		/✗ App ID 480 is Valve's test app/.test(refused) && /points marked ✗/.test(refused) &&
+		(await js(win, `window.__ide.app.services.get('build').lines.length`)) === builds, refused);
+	await clickDialog(win, 'cancel');
+
+	await setSteam('1234560');
+	await js(win, `void window.__ide.app.run('steam.upload'); 0`);
+	await opened();
+	check('Upload: zuerst der Spielordner', /The folder to pass on is created here/.test(await dialog()), await dialog());
+	await clickDialog(win, 'create');
+	const checked = await waitFor(win, `/trial run/.test(document.querySelector('.dialog-text')?.textContent || '')`, 90000);
+	const text = await dialog();
+	check('Upload: Prüfung nach dem Bauen, jede Zeile mit Grund',
+		checked && /✓ App ID 1234560/.test(text) && /✓ Windows: game folder from .*built without debugger|✓ Linux: game folder from .*built without debugger/.test(text) &&
+		/does not use the Steam commands/.test(text) && /steamcmd: /.test(text), text);
+	await clickDialog(win, 'preview');
+	await waitFor(win, `/runs in its own window/.test(document.querySelector('.dialog-text')?.textContent || '')`, 10000);
+	const pipe = path.join(projDir, 'release', 'steampipe');
+	check('Upload: Probelauf gestartet, Skripte neben den Spielordnern',
+		launched.length === 1 && launched[0].script === path.join(pipe, windows ? 'preview.bat' : 'preview.sh') && launched[0].account === 'tester_1' &&
+		fs.existsSync(path.join(pipe, 'app_build_1234560_preview.vdf')) && fs.existsSync(path.join(pipe, 'app_build_1234560_upload.vdf')),
+		JSON.stringify(launched) + ' | ' + (fs.existsSync(pipe) ? fs.readdirSync(pipe).join() : 'fehlt'));
+	const vdf = fs.readFileSync(path.join(pipe, 'app_build_1234560_preview.vdf'), 'utf8');
+	check('Upload: das Skript nennt den Spielordner dieses Systems',
+		vdf.includes('"Preview" "1"') && vdf.includes(`"481"`) && vdf.includes(`"LocalPath" "Mein Spiel-${windows ? 'windows' : 'linux'}${path.sep}*"`), vdf);
+	await clickDialog(win, 'cancel');
+
+	await setSteam('480');
+	await js(win, `window.__ide.app.settings.set('steam.sdkPath', ''); window.__ide.app.settings.set('steam.account', ''); 0`);
+	steamUpload.setLauncher(null);
+	fs.rmSync(sdk, { recursive: true, force: true });
+	await js(win, `window.__ide.app.documents.activate(window.__ide.app.documents.list().find((d) => d.title === 'hilfe.bb').id); 0`);
+}
+
 async function scenarioProject() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	hostService.setLaunchArgs(['electron', 'app'], false, dir);
@@ -1383,6 +1450,7 @@ async function scenarioProject() {
 			`${suggested} | ${resInfo}`);
 
 		await gameFolderChecks({ win, projDir, projFile, mainFile, setField });
+		await steamUploadChecks({ win, projDir });
 	}
 
 	// Schließen und wieder öffnen: dieselben Reiter

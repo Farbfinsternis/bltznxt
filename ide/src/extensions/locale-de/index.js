@@ -212,6 +212,67 @@ export const de = {
 	'steam.outdated': '{name} ist ein Befehl des Steam-Plugins {version}. Hier ist Version {installed} eingerichtet; baue es neu.',
 	'setting.steam.sdkPath': 'Ordner des Steamworks-SDK, um das Steam-Plugin zu bauen.',
 
+	// ---- steam-upload --------------------------------------------------------
+	'steam.upload': 'Auf Steam hochladen...',
+	'steamUpload.title': 'Auf Steam hochladen',
+	'steamUpload.blocked': 'Hochladen geht erst, wenn die mit ✗ markierten Punkte behoben sind.',
+	'steamUpload.ready':
+		'Fang mit einem Probelauf an: steamcmd meldet sich an und prüft den Build, lädt aber nichts hoch. ' +
+		'Es öffnet ein eigenes Fenster, in das du Passwort und Steam-Guard-Code eintippst. BLTZNXT sieht sie nie.',
+	'steamUpload.preview': 'Probelauf',
+	'steamUpload.upload': 'Hochladen',
+	'steamUpload.settings': 'Projekteinstellungen',
+	'steamUpload.choose': 'Ordner wählen...',
+	'steamUpload.page': 'Download-Seite',
+	'steamUpload.folder': 'Ordner des Steamworks-SDK',
+	'steamUpload.needSdk':
+		'Zum Hochladen braucht es steamcmd, Valves Werkzeug für Uploads. Es gehört zum Steamworks-SDK (Ordner tools/ContentBuilder), ' +
+		'das BLTZNXT nicht weitergeben darf. Wähle den Ordner des SDK.',
+	'steamUpload.noSdk': 'Das ist nicht der Ordner des Steamworks-SDK, oder darin fehlt steamcmd:\n{path}',
+	'steamUpload.started':
+		'steamcmd läuft jetzt in einem eigenen Fenster. Tippe dort Passwort und Steam-Guard-Code ein.\n\n' +
+		'Die Skripte und das Protokoll von steamcmd liegen in:\n{dir}',
+	'steamUpload.log': 'steamcmd in einem eigenen Fenster gestartet: {script}',
+	'steamUpload.noTerminal': 'Für steamcmd wurde kein Terminalprogramm gefunden. Starte dieses Skript in einem Terminal:\n{script}',
+	'steamUpload.failed': 'steamcmd ließ sich nicht starten.\n\n{detail}',
+	'steamUpload.system.windows': 'Windows',
+	'steamUpload.system.linux': 'Linux',
+	'steamUpload.check.appId.missing': 'Das Projekt hat keine App-ID. Trage in den Projekteinstellungen die Nummer ein, die Valve deinem Spiel gegeben hat.',
+	'steamUpload.check.appId.test': 'App-ID 480 ist Valves Test-App, dorthin kann niemand hochladen. Trage in den Projekteinstellungen die App-ID deines Spiels ein.',
+	'steamUpload.check.appId.ok': 'App-ID {appId}',
+	'steamUpload.check.source.mismatch':
+		'{file}, Zeile {line}: {command}({number}) nennt eine andere App-ID als das Projekt ({appId}). ' +
+		'Nimm die Nummer heraus; dann nimmt das Programm die App-ID, die Steam übergibt.',
+	'steamUpload.check.source.test':
+		'{file}, Zeile {line}: {command}({number}) nennt Valves Test-App. Nimm die Nummer heraus; dann nimmt das Programm die App-ID, die Steam übergibt.',
+	'steamUpload.check.source.ok': 'Das Programm nennt dieselbe App-ID wie das Projekt.',
+	'steamUpload.check.source.none': 'Das Programm nennt keine App-ID, es nimmt also die, die Steam übergibt.',
+	'steamUpload.check.depots.none': 'Das Projekt hat kein Depot. Trage in den Projekteinstellungen die Depot-IDs von Valves Webseite ein.',
+	'steamUpload.check.depot.none': '{system}: Es gibt einen Spielordner, aber das Projekt hat kein Depot dafür. Er wird nicht hochgeladen.',
+	'steamUpload.check.folder.missing': '{system}: Für Depot {depot} gibt es keinen Spielordner. Erstelle ihn unter {system} und lege ihn hierher:\n{path}',
+	'steamUpload.check.folder.foreign': '{system}: Diesen Ordner hat nicht BLTZNXT angelegt, er wird nicht hochgeladen:\n{path}',
+	'steamUpload.check.folder.ok': '{system}: Spielordner vom {time}, {count} Dateien ({size}), ohne Debugger gebaut',
+	'steamUpload.check.folder.added':
+		'{system}: Diese Dateien sind nach dem Erstellen in den Spielordner gekommen, vielleicht Spielstände eines Probelaufs. ' +
+		'Jeder Spieler bekäme sie. Erstelle den Spielordner neu.\n{list}',
+	'steamUpload.check.folder.changed': '{system}: Diese Dateien haben sich nach dem Erstellen des Spielordners geändert:\n{list}',
+	'steamUpload.check.program.missing': '{system}: Im Spielordner fehlt das Programm {name}.',
+	'steamUpload.check.appIdFile':
+		'{system}: Im Spielordner liegt eine steam_appid.txt. Mit ihr hört das Spiel nicht auf die App-ID, die Steam übergibt. Entferne sie und erstelle den Ordner neu.',
+	'steamUpload.check.steamApi.ok': '{system}: Das Programm benutzt das Steam-Plugin, und {name} ist dabei.',
+	'steamUpload.check.steamApi.missing': '{system}: Das Programm benutzt das Steam-Plugin, aber {name} fehlt. Ohne startet das Spiel nicht.',
+	'steamUpload.check.steamApi.unused': '{system}: Das Programm benutzt keine Steam-Befehle. Das ist erlaubt.',
+	'steamUpload.check.licenses.missing': '{system}: Die Lizenztexte fehlen (Ordner licenses).',
+	'steamUpload.check.path.quote': 'steamcmd kann diesen Pfad nicht lesen, weil er Anführungszeichen oder Zeilenumbrüche enthält:\n{path}',
+	'steamUpload.check.icon.missing': 'Das Projekt hat kein Icon für das Programm.',
+	'steamUpload.check.version.missing': 'Das Projekt hat keine Versionsnummer. Mit ihr lassen sich Builds auseinanderhalten.',
+	'steamUpload.check.branch.live': 'Hochladen schaltet den Build auf dem Beta-Zweig „{branch}“ frei. Ihn bekommt nur, wer diesen Zweig wählt.',
+	'steamUpload.check.branch.none': 'Nach dem Hochladen bekommen Spieler den Build erst, wenn du ihn auf Valves Webseite freischaltest.',
+	'steamUpload.check.steamcmd.ok': 'steamcmd: {path}',
+	'steamUpload.check.steamcmd.missing': 'steamcmd wurde nicht gefunden. Es gehört zum Steamworks-SDK.',
+	'setting.steam.account':
+		'Name deines Steam-Kontos, zum Hochladen. Nach dem Passwort fragt steamcmd selbst; BLTZNXT speichert es nie. Leer: steamcmd fragt auch nach dem Namen.',
+
 	// ---- language-blitz ------------------------------------------------------
 	'edit.gotoDefinition': 'Gehe zur Definition',
 	'edit.gotoDefinition.none': 'Keine Deklaration von {name} gefunden.',

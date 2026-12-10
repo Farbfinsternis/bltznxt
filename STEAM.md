@@ -1,9 +1,51 @@
 # BLTZNXT — Steam (Konzept)
 
-Stand: 2026-12-07 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle Empfehlungen
+Stand: 2026-12-10 · **Konzept, Entscheidungen getroffen** (Fragenkatalog am Ende, alle Empfehlungen
 vom Nutzer übernommen 2026-12-07). Grundlage des „Steam
 Update“, Vorschlag 0.11.0. Baut auf dem Plugin-System ([PLUGINS.md](PLUGINS.md), Steam-Versuch PL5)
 und den Projekten der IDE auf ([ide/PLAN.md](ide/PLAN.md), P9 und P10).
+
+## Stand ST6 (2026-12-10) — Prüfung und Upload
+
+*Programm › Auf Steam hochladen* prüft das Projekt, baut den Spielordner neu und startet Valves `steamcmd` in
+einem eigenen Fenster. Dienst `ide/electron/services/steam-upload.js`, Erweiterung `ide/src/extensions/steam-upload`.
+
+- **Ablauf:** Zuerst kommen die Angaben des Projekts (App-ID, Depots). Fehlt dort etwas, wird nichts gebaut. Fehlt
+  `steamcmd`, fragt die IDE nach dem SDK-Ordner (dieselbe Einstellung `steam.sdkPath` wie beim Einrichten). Dann
+  entsteht der Spielordner dieses Systems neu (Dialog aus ST5, ohne Schlussmeldung), danach kommt die Prüfung,
+  dann Probelauf oder Upload. Der Probelauf steht vorn.
+- **Prüfung**, jede Zeile mit Zeichen (✓ • ! ✗) und Grund. ✗ blockiert, ! warnt nur:
+  - App-ID fehlt oder ist 480 (✗).
+  - `SteamInit` oder `SteamRestart` mit einer anderen Nummer als im Projekt (✗). Gelesen werden auch die
+    Include-Dateien, Kommentare und Texte nicht. Ohne Nummer nimmt das Programm die App-ID, die Steam übergibt.
+  - Je Depot: Der Spielordner stammt von BLTZNXT (Markierung aus ST5, also ohne Debugger gebaut), das Programm
+    liegt darin, keine `steam_appid.txt`, und `steam_api64.dll` bzw. `libsteam_api.so` ist da, wenn das Plugin dabei
+    ist. Dateien, die nach dem Erstellen dazukamen (Spielstände eines Probelaufs), blockieren, geänderte warnen,
+    fehlende Lizenztexte auch.
+  - Icon und Version fehlen: Warnung. Dazu ein Hinweis, ob der Build auf dem Beta-Zweig freigeschaltet wird oder
+    erst auf Valves Webseite.
+- **Depots:** eines je System. Der Ordner des eigenen Systems wird immer neu gebaut. Den des anderen baut man dort
+  und legt ihn daneben (`release/<Programm>-linux`). Liegt er da und stammt er von BLTZNXT, geht er mit; fehlt er,
+  ist das nur ein Hinweis. Ein fremder Ordner an seiner Stelle blockiert.
+- **Skripte** in `release/steampipe/`, auch ohne IDE benutzbar: `app_build_<App-ID>_preview.vdf` und
+  `app_build_<App-ID>_upload.vdf`, dazu `preview.bat` und `upload.bat` (Linux `.sh`) und ein README. Aufgebaut wie
+  Valves `simple_app_build.vdf`: ContentRoot ist der Ordner mit den Spielordnern, jedes Depot nimmt sich
+  `<Programm>-<System>\*`. `SetLive` steht nur bei einem Beta-Zweig im Upload, nie im Probelauf. steamcmd kennt kein
+  Escape: `"` in der Beschreibung wird zu `'`, ein Pfad mit `"` blockiert. Die Medienliste des Spielordners
+  übergeht `steampipe/`, dort legt steamcmd seine Protokolle und seinen Cache ab (`output`).
+- **Start:** unter Windows über `start` in einem neuen Konsolenfenster, unter Linux im ersten Terminal, das sich
+  findet (x-terminal-emulator, gnome-terminal, konsole, xfce4-terminal, xterm). Gibt es keines, nennt die IDE das
+  Skript. Der Kontoname kommt aus der Einstellung `steam.account` (nur Buchstaben, Ziffern und `_`), sonst fragt
+  das Skript. Nach Passwort und Steam-Guard-Code fragt steamcmd selbst. Am Ende bleibt das Fenster offen und
+  nennt den Exit-Code.
+
+**Geprüft:** 13 neue Unit-Tests unter Windows und Linux (WSL), darunter das Startskript mit einem Ersatz für
+steamcmd in einem Pfad mit Leerzeichen, `&` und `%`. Das Skript gegen Valves Beispiele aus dem SDK 1.65
+(`simple_app_build.vdf`, `app_build_1000.vdf`): Jeder Schlüssel kommt dort vor, die Depots sind gleich aufgebaut
+(der Test läuft mit `STEAMWORKS_SDK`). In der versteckten IDE unter Windows der ganze Weg mit echtem Compiler bis
+zum Start (`UI_ONLY=Project`). **Nicht geprüft:** ein Probelauf oder Upload mit echter App-ID (keine eigene,
+Frage 5), das echte Fenster von steamcmd (in den Tests ersetzt), das Terminal und der Menüpunkt unter Linux.
+steamcmd für Linux im SDK ist ein 32-Bit-Programm und braucht die passenden Bibliotheken des Systems.
 
 ## Stand ST5 (2026-12-07) — Spielordner
 
@@ -43,7 +85,7 @@ FreeType und HarfBuzz des Systems und eine glibc, die nicht älter ist als die d
 - **Geprüft wird beim Eintragen:** IDs sind Zahlen bis 2147483647, weil eine Blitz-Zahl 32 Bit hat. Der Zweig ist ein
   Wort und nicht `default`, denn den setzt man nur auf Valves Webseite.
 - **Projektseite:** die fünf Felder mit Erklärung, darüber ob das Plugin eingerichtet ist, mit Knopf zum Einrichten. Depots,
-  Beschreibung und Zweig benutzt erst der Upload (ST6).
+  Beschreibung und Zweig benutzt erst der Upload (ST6, siehe dort).
 - **F5:** Die IDE setzt für jedes gestartete Programm `BLTZNXT_STEAM_APPID` (App-ID des Projekts, sonst 0). Daran
   erkennt das Plugin den Lauf aus der IDE: `SteamRestart` liefert 0, ohne Steam zu fragen, denn Steam würde das
   installierte Spiel starten statt des Programms, an dem man arbeitet. `SteamInit` ohne Nummer nimmt die App-ID des

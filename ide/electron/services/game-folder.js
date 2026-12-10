@@ -33,6 +33,7 @@ const files = require('./files');
 const MARKER = '.bltzgame';
 const BUILD_RE = /\.bltzgame-(\d+)-[0-9a-f]+(-old)?$/; // Ordner zum Bauen: <Ziel>.bltzgame-<Prozess>-<Zufall>, beim Tauschen kurz der alte mit -old
 const LICENSES = 'licenses';
+const STEAMPIPE = 'steampipe'; // daneben: Skript und Ablage für den Upload zu Steam (STEAMPIPE_DIR in src/core/project.js)
 const TIME_SLACK = 2000; // FAT zählt Zeiten in Schritten von 2 s
 
 const isWindows = process.platform === 'win32';
@@ -229,7 +230,10 @@ function check({ target, root, files: entries, exe } = {}) {
 /** Spielordner (auch die anderer Systeme) und Ordner zum Bauen sind keine Medien. */
 const isGameFolder = (full) => BUILD_RE.test(full) || fs.existsSync(full + MARKER);
 
-const collectFor = (req) => collect(req.root, req.entries, (full) => key(full) === key(req.target) || isGameFolder(full));
+const collectFor = (req) => {
+	const steampipe = key(path.join(path.dirname(req.target), STEAMPIPE));
+	return collect(req.root, req.entries, (full) => key(full) === key(req.target) || key(full) === steampipe || isGameFolder(full));
+};
 
 /**
  * Die Vorschau.
@@ -388,4 +392,4 @@ async function finish(token, { compilerPath, source, trashOld = false } = {}) {
 	}
 }
 
-module.exports = { api: { plan, begin, finish, abort }, collect, inspect, MARKER };
+module.exports = { api: { plan, begin, finish, abort }, collect, inspect, readMarker, listTree, MARKER };

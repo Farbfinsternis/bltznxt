@@ -30,7 +30,8 @@ const services = {
 	themes: require('./services/themes'),
 	packages: require('./services/packages'),
 	steam: require('./services/steam'),
-	gameFolder: require('./services/game-folder')
+	gameFolder: require('./services/game-folder'),
+	steamUpload: require('./services/steam-upload')
 };
 
 /** Dienste, die nach dem Start weitere aufnehmen wollen (Erweiterungen im Main-Prozess, später). */

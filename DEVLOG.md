@@ -1,5 +1,26 @@
 # BlitzNext Developer Log
 
+## 2026-12-10 — Steam: check and upload from the IDE (package ST6)
+
+*Program › Upload to Steam...* takes a project to Steam with Valve's `steamcmd`. The concept is in
+[STEAM.md](STEAM.md) (German), "Stand ST6".
+
+- **Check first, every line with its reason.** No App ID or Valve's test app 480, a different number
+  in `SteamInit` or `SteamRestart` (`Include` files are read too), a game folder BLTZNXT did not
+  create, `steam_appid.txt` in it, a missing `steam_api64.dll` or `libsteam_api.so`, and files that
+  came into the folder after it was created (saved games of a test run) all block the upload. A
+  missing icon, version or license texts only warn.
+- **Always a fresh game folder.** The IDE builds the folder for its own system again, never with the
+  debugger. A folder for the other system, built there and put next to it, goes along.
+- **A trial run first.** The IDE writes SteamPipe scripts into `release/steampipe/`, shaped like
+  Valve's `simple_app_build.vdf`, and starts `steamcmd` in a window of its own. The trial run
+  (`"Preview" "1"`) uploads nothing. `steamcmd` asks for the password and the Steam Guard code
+  itself; BLTZNXT never sees them and remembers at most the account name. A build goes live only on
+  a beta branch, or when you set it live on Valve's website. The scripts also work without the IDE.
+
+Not tested with a real App ID: we have none. The script was compared with Valve's examples from
+SDK 1.65.
+
 ## 2026-12-07 — v0.10.0: The Debugger Update
 
 BlitzNext has a debugger, on Windows and Linux, built into the BLTZNXT IDE. And programs build in
