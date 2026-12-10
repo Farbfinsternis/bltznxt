@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="debugger-update.jpg" alt="BLTZNXT Debugger Update" width="720">
+  <img src="steam-update.jpg" alt="BLTZNXT Steam Update" width="720">
 </p>
 
 # BlitzNext
