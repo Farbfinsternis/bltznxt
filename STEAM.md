@@ -46,7 +46,7 @@ steamcmd in einem Pfad mit Leerzeichen, `&` und `%`. Das Skript gegen Valves Bei
 zum Start (`UI_ONLY=Project`). Unter Windows 11 der echte Start über den Dienst, mit `where.exe` als Ersatz für
 steamcmd: Das Fenster geht sichtbar auf (mit Windows Terminal als Standard als Tab dort), die Eingabe kommt aus
 dem Fenster, und am Ende wartet es auf eine Taste. Endet der Prozess, der startet, sofort danach, geht kein Fenster
-auf, weil Node seine Kindprozesse mitnimmt, bevor `start` läuft. Die IDE läuft weiter, für sie gilt das nicht.
+auf; vermutlich nimmt Node seine Kindprozesse mit, bevor `start` läuft. Die IDE läuft weiter, für sie gilt das nicht.
 **Nicht geprüft:** ein Probelauf oder Upload mit echter App-ID (keine eigene, Frage 5), steamcmd selbst im Fenster,
 das Terminal und der Menüpunkt unter Linux.
 steamcmd für Linux im SDK ist ein 32-Bit-Programm und braucht die passenden Bibliotheken des Systems.
