@@ -43,8 +43,12 @@ einem eigenen Fenster. Dienst `ide/electron/services/steam-upload.js`, Erweiteru
 steamcmd in einem Pfad mit Leerzeichen, `&` und `%`. Das Skript gegen Valves Beispiele aus dem SDK 1.65
 (`simple_app_build.vdf`, `app_build_1000.vdf`): Jeder Schlüssel kommt dort vor, die Depots sind gleich aufgebaut
 (der Test läuft mit `STEAMWORKS_SDK`). In der versteckten IDE unter Windows der ganze Weg mit echtem Compiler bis
-zum Start (`UI_ONLY=Project`). **Nicht geprüft:** ein Probelauf oder Upload mit echter App-ID (keine eigene,
-Frage 5), das echte Fenster von steamcmd (in den Tests ersetzt), das Terminal und der Menüpunkt unter Linux.
+zum Start (`UI_ONLY=Project`). Unter Windows 11 der echte Start über den Dienst, mit `where.exe` als Ersatz für
+steamcmd: Das Fenster geht sichtbar auf (mit Windows Terminal als Standard als Tab dort), die Eingabe kommt aus
+dem Fenster, und am Ende wartet es auf eine Taste. Endet der Prozess, der startet, sofort danach, geht kein Fenster
+auf, weil Node seine Kindprozesse mitnimmt, bevor `start` läuft. Die IDE läuft weiter, für sie gilt das nicht.
+**Nicht geprüft:** ein Probelauf oder Upload mit echter App-ID (keine eigene, Frage 5), steamcmd selbst im Fenster,
+das Terminal und der Menüpunkt unter Linux.
 steamcmd für Linux im SDK ist ein 32-Bit-Programm und braucht die passenden Bibliotheken des Systems.
 
 ## Stand ST5 (2026-12-07) — Spielordner
