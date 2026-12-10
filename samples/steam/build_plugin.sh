@@ -6,7 +6,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 sdk="${1:-${STEAMWORKS_SDK:-}}"
 if [ -z "$sdk" ]; then
-  for d in /f/dev/steamworks_sdk "$HOME/steamworks_sdk"; do
+  for d in /d/projects/dev/steamworks_sdk "$HOME/steamworks_sdk"; do
     if [ -f "$d/public/steam/steam_api.h" ]; then sdk="$d"; break; fi
   done
 fi
