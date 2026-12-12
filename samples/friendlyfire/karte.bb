@@ -27,6 +27,9 @@ End Type
 
 Global karte_wurzel
 Global karte_spawn          ; Entity des Startpunkts, 0 = keiner
+Const KARTE_SPAWNS_MAX = 16
+Global karte_spawns         ; Zahl aller Startpunkte (spawn, spawn.001 ...)
+Dim karte_spawn_e(KARTE_SPAWNS_MAX - 1) ; Startpunkte in Reihenfolge der Datei, fuer den Mehrspieler
 Global karte_col_zahl
 
 ; Der Name ohne Blenders ".001" und klein geschrieben.
@@ -41,6 +44,7 @@ Function Karte_Laden(datei$)
 	karte_wurzel = LoadAnimMesh(datei)
 	If karte_wurzel = 0 Then RuntimeError "Karte nicht lesbar: " + datei
 	karte_spawn = 0
+	karte_spawns = 0
 	karte_col_zahl = 0
 	Delete Each Marke
 	Karte_Knoten(karte_wurzel)
@@ -59,6 +63,10 @@ Function Karte_Knoten(e)
 		karte_col_zahl = karte_col_zahl + 1
 	ElseIf n = "spawn"
 		If karte_spawn = 0 Then karte_spawn = e
+		If karte_spawns < KARTE_SPAWNS_MAX
+			karte_spawn_e(karte_spawns) = e
+			karte_spawns = karte_spawns + 1
+		EndIf
 	ElseIf e <> karte_wurzel And CountSurfaces(e) = 0 And n <> ""
 		m.Marke = New Marke
 		m\name = n

@@ -17,7 +17,15 @@ rl.glb
     Netz vereinfacht (Blender), Textur verkleinert, Leuchten eingerechnet.
 
 arena.glb
-    Platzhalter aus werkzeug/arena.py.
+    Erzeugt mit werkzeug/arena.py. Eingebetteter Texturatlas aus
+    werkzeug/arena.png (KI-generiert mit OpenAI ImageGen).
+
+arena2.glb
+    Erzeugt mit werkzeug/arena2.py (zweite Karte, zwei Ebenen, acht
+    Startpunkte). Derselbe eingebettete Texturatlas werkzeug/arena.png.
 
 klang/*.wav
     Platzhalter aus werkzeug/klaenge.py.
+
+menue/titel.png
+    Eigener Schriftzug von Astra (OpenAI Codex), erzeugt mit werkzeug/titel.ps1 aus eigenen Polygonen ohne externe Schriftart.
