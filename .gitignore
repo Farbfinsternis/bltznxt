@@ -121,3 +121,6 @@ samples/bnb/shot*.bmp
 samples/bnb/bloxnballs.cfg
 samples/bnb/scores.dat
 samples/bnb/save.dat
+
+# Hilfe der IDE: vom Generator gebaut (ide/scripts/help/build.js)
+/ide/public/help/

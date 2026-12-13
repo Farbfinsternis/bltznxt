@@ -5,12 +5,16 @@
 	"main": "electron-main.js",
 	"scripts": {
 		"start": "electron .",
+		"predev": "node scripts/help/build.js",
 		"dev": "concurrently \"npm run vite\" \"npm run electron\"",
 		"vite": "vite",
 		"electron": "wait-on tcp:5173 && cross-env NODE_ENV=development electron .",
+		"prebuild": "node scripts/help/build.js",
 		"build": "vite build",
+		"help": "node scripts/help/build.js",
 		"test:smoke": "node test/smoke.js",
 		"test": "node --test \"test/unit/**/*.test.js\"",
+		"pretest:ui": "node scripts/help/build.js",
 		"test:ui": "vite build && electron test/ui-smoke.js",
 		"test:all": "npm test && npm run test:smoke && npm run test:ui"
 	},
