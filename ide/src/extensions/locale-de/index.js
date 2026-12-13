@@ -284,6 +284,7 @@ export const de = {
 	'edit.gotoDefinition': 'Gehe zur Definition',
 	'edit.gotoDefinition.none': 'Keine Deklaration von {name} gefunden.',
 	'edit.gotoDefinition.nothing': 'Hier steht kein Name.',
+	'language.hover.helpHint': 'F1: Hilfe',
 
 	// ---- debugger ------------------------------------------------------------
 	'menu.debug': 'Debuggen',

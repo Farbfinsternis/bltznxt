@@ -9,7 +9,7 @@
 // Das ist heute die einzige Sprache; eine weitere (etwa für Blitz-Includes
 // oder Shader) wäre eine weitere Erweiterung dieser Form.
 
-import { install, setCommands, setIncludePrograms } from './blitz3d.js';
+import { install, resolveAt, setCommands, setHelpLookup, setIncludePrograms, summaryOf } from './blitz3d.js';
 import { buildCaseMap, casingEdits } from './casing.js';
 import { createGoto } from './goto.js';
 import { scanProgram } from './intel.js';
@@ -107,6 +107,40 @@ export default {
 		ctx.subscriptions.add(() => goto.dispose());
 		ctx.subscriptions.add(install());
 
+		// Symbol an einer Stelle, für F1 und Statuszeile der Hilfe (HELP_PLAN.md, H2;
+		// Felder der Auflösung in resolve.js)
+		ctx.services.provide('blitzSymbols', {
+			/** @param {any} model  ein Monaco-Modell  @param {{ lineNumber: number, column: number }} position */
+			resolve: (model, position) => resolveAt(model, position),
+			/** Am Cursor des Editors: { uri, docId, resolution } oder null, wenn kein Text vorne ist */
+			atCursor() {
+				const editor = ctx.services.tryGet('editor')?.monaco?.editor;
+				const model = editor && editor.getModel();
+				const position = editor && editor.getPosition();
+				const doc = ctx.documents.active;
+				if (!model || !position || !doc || doc.kind === 'page') return null;
+				return { uri: doc.uri || '', docId: doc.id, resolution: resolveAt(model, position) };
+			},
+			/** Kurzbeschreibung aus dem Hilfe-Index zu einer Auflösung, "" ohne */
+			summary: (resolution) => summaryOf(resolution)
+		});
+
+		// Kurzbeschreibungen aus dem Hilfe-Index für Hover, Vorschläge und
+		// Parameterhilfe, sobald die Hilfe ihren Index anbietet
+		let helpIndex = null;
+		const connectHelp = () => {
+			if (helpIndex) setHelpLookup((name, plugin) => helpIndex.bySymbol(name, plugin), ctx.i18n.t('language.hover.helpHint'));
+		};
+		ctx.services.waitFor('helpIndex').then((idx) => {
+			helpIndex = idx;
+			connectHelp();
+		});
+		ctx.subscriptions.add(ctx.i18n.onDidChange(connectHelp));
+		ctx.subscriptions.add(() => {
+			helpIndex = null;
+			setHelpLookup(null);
+		});
+
 		/** klein -> Schreibweise; leer, solange kein Compiler geantwortet hat */
 		let caseMap = new Map();
 
@@ -131,7 +165,7 @@ export default {
 				const symbols = await ctx.services.get('toolchain').symbols(source);
 				if (mine !== seq) return; // eine neuere Anfrage ist unterwegs
 				const constants = symbols.constants || [];
-				const count = setCommands(symbols.commands, constants);
+				const count = setCommands(symbols.commands, constants, symbols.keywords);
 				caseMap = buildCaseMap([...symbols.keywords, ...symbols.commands.map((c) => c.name), ...constants.map((k) => k.name)]);
 				console.info(`[language-blitz] ${count} eingebaute Befehle, ${symbols.keywords.length} Schlüsselwörter geladen.`);
 			} catch (err) {
