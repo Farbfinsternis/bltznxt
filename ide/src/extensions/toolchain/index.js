@@ -14,6 +14,7 @@
 //   getInfo()            { available, path, source, version }
 //   listCommands()       [{ name, signature, params }]
 //   symbols()            { commands: [...], keywords: ['If', 'Then', ...] }
+//   context(source)      { status, origin, commands, keywords, constants, plugins, conflicts } (H0)
 //   plugins(source)      [{ name, version, dir, local, trusted, fingerprint }]
 //   trustPlugin(dir)     { ok, output } - blitzcc -trust-plugin (PL9)
 //   compile(file, opts)  siehe electron/services/toolchain.js
@@ -101,6 +102,18 @@ export default {
 			async symbols(source) {
 				if (!platform.hasBackend) return { commands: [], keywords: [] };
 				return platform.invoke('toolchain', 'listSymbols', { ...options(), source: source || undefined });
+			},
+			/**
+			 * Alles zu einer Quelldatei in einem Aufruf (HELP_PLAN.md, H0):
+			 * { status, origin, commands, keywords, constants, plugins, conflicts }.
+			 * Die Quelle kommt aus dem Dienst "sourceContext", damit sie zum Build passt.
+			 * @param {string} [source]
+			 */
+			async context(source) {
+				if (!platform.hasBackend) {
+					return { status: 'no-compiler', origin: { compiler: null, version: null, source: source || '' }, commands: [], keywords: [], constants: [], plugins: [], conflicts: [] };
+				}
+				return platform.invoke('toolchain', 'listContext', { ...options(), source: source || undefined });
 			},
 			/**
 			 * Die Plugins zu einer Quelldatei, mit `local` und `trusted` (PL9).

@@ -111,9 +111,13 @@ export default {
 		let caseMap = new Map();
 
 		// Plugins neben der Quelldatei gelten für dieses Programm (PLUGINS.md):
-		// die Liste hängt am Ordner der aktiven Datei und wird neu geholt, wenn
-		// er wechselt oder dort gespeichert wird (ein neu gebautes Plugin).
+		// die Liste hängt am Ordner der Datei, die gebaut wird — bei offenem
+		// Projekt dessen Hauptdatei, auch wenn eine Include-Datei im Unterordner
+		// vorne ist (core/source-context.js). Neu geholt, wenn der Ordner wechselt
+		// oder dort gespeichert wird (ein neu gebautes Plugin).
+		const sources = ctx.services.tryGet('sourceContext');
 		const activeSource = () => {
+			if (sources) return sources.get().source;
 			const d = ctx.documents.active;
 			return d && d.kind === 'file' && d.uri && /\.bb$/i.test(d.uri) ? d.uri : '';
 		};
@@ -141,7 +145,8 @@ export default {
 		const refreshIfMoved = () => {
 			if (dirOf(activeSource()) !== sourceDir) refresh();
 		};
-		for (const name of ['activated', 'opened', 'renamed']) ctx.subscriptions.add(ctx.documents.on(name, refreshIfMoved));
+		if (sources) ctx.subscriptions.add(sources.onDidChange(refreshIfMoved));
+		else for (const name of ['activated', 'opened', 'renamed']) ctx.subscriptions.add(ctx.documents.on(name, refreshIfMoved));
 		ctx.subscriptions.add(ctx.documents.on('saved', refresh));
 
 		// Include-Dateien für IntelliSense lesen, auch wenn sie nicht offen sind

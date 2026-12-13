@@ -153,7 +153,7 @@ async function getInfo({ compilerPath } = {}) {
 // Die Kommandoliste wird bewusst zur Laufzeit beim Compiler erfragt und nicht
 // in der IDE eingefroren — sonst veraltet die Autovervollständigung still,
 // sobald der Compiler neue Befehle bekommt.
-let commandCache = null; // { key, symbols }
+let commandCache = null; // { key, symbols, version }
 
 /**
  * Parameter aus einer Signatur im Blitz3D-Format: "x#,y#[,z#]" oder
@@ -255,23 +255,61 @@ function pluginStamp(compilerDir, dirs = [path.join(compilerDir, 'plugins'), pat
 	return parts.sort().join(',');
 }
 
-/** Plugin-Teil je Quellordner: { key, symbols } (PLUGINS.md, PL7) */
-let pluginCache = null;
+/**
+ * Plugin-Teil je Quellordner (PLUGINS.md, PL7): Schlüssel -> Kontext. Einige
+ * Einträge, damit der Wechsel zwischen zwei Projekten den Compiler nicht jedes
+ * Mal neu fragt; der älteste fällt heraus.
+ */
+const PLUGIN_CACHE_SIZE = 8;
+const pluginCache = new Map();
+
+/** Die Felder eines Plugins aus `-plugin-list`, die Oberfläche und Hilfe brauchen. */
+function pluginSummary(data) {
+	return (Array.isArray(data && data.plugins) ? data.plugins : []).map((p) => ({
+		name: String(p.name || ''),
+		version: String(p.version || ''),
+		dir: String(p.dir || ''),
+		local: p.local === true,
+		trusted: p.trusted !== false,
+		fingerprint: String(p.fingerprint || '')
+	}));
+}
+
+function parseJson(text) {
+	try {
+		return JSON.parse(String(text));
+	} catch {
+		return null;
+	}
+}
 
 /**
- * Befehle, Schlüsselwörter und Plugin-Konstanten für die Vervollständigung.
+ * Alles, was der Compiler über die Befehle eines Programms weiß, in einem
+ * Aufruf (HELP_PLAN.md, H0): Vervollständigung, Hilfe und Plugin-Zustand
+ * lesen daraus.
  *
  * `+k` nennt die eingebauten Befehle und die Plugins von BLTZNXT. Ein
  * Programm sieht dazu die Plugins in `plugins/` neben seiner Quelldatei; die
- * liefert `-plugin-list <source>`. Mit `source` (Pfad der aktiven Datei)
+ * liefert `-plugin-list <source>`. Mit `source` (die Datei, die gebaut wird)
  * kommen sie hinzu; ohne nur die von BLTZNXT.
  *
+ * status: 'ok'             alles gelesen
+ *         'no-plugin-list' älterer Compiler: nur `+k`, keine Kurzhilfe und Plugins
+ *         'no-compiler'    kein blitzcc gefunden oder `+k` schlug fehl
+ *
  * @param {{ compilerPath?: string, source?: string }} opts
- * @returns {Promise<{ commands: Array<object>, keywords: string[], constants?: Array<object> }>}
+ * @returns {Promise<{
+ *   status: string,
+ *   origin: { compiler: string|null, version: string|null, source: string },
+ *   commands: Array<object>, keywords: string[], constants: Array<object>,
+ *   plugins: Array<{ name: string, version: string, dir: string, local: boolean, trusted: boolean, fingerprint: string }>,
+ *   conflicts: Array<{ name: string, plugin: string, text: string }>
+ * }>}
  */
-async function listSymbols({ compilerPath, source } = {}) {
+async function listContext({ compilerPath, source } = {}) {
 	const found = resolveCompiler(compilerPath);
-	if (!found.available) return { commands: [], keywords: [] };
+	const empty = (status, origin) => ({ status, origin, commands: [], keywords: [], constants: [], plugins: [], conflicts: [] });
+	if (!found.available) return empty('no-compiler', { compiler: null, version: null, source: source || '' });
 
 	let key = found.path;
 	try {
@@ -282,22 +320,53 @@ async function listSymbols({ compilerPath, source } = {}) {
 	key += ':' + pluginStamp(path.dirname(found.path));
 	if (!commandCache || commandCache.key !== key) {
 		const res = await runCompiler(found.path, ['+k'], path.dirname(found.path));
-		if (res.exitCode !== 0) return { commands: [], keywords: [] };
-		commandCache = { key, symbols: parseSymbols(res.stdout) };
-		pluginCache = null;
+		if (res.exitCode !== 0) return empty('no-compiler', { compiler: found.path, version: null, source: source || '' });
+		const v = await runCompiler(found.path, ['-v'], path.dirname(found.path));
+		const m = /v?(\d+\.\d+\.\d+)/.exec(v.stdout);
+		commandCache = { key, symbols: parseSymbols(res.stdout), version: m ? m[1] : null };
+		pluginCache.clear();
 	}
+	const origin = { compiler: found.path, version: commandCache.version, source: source || '' };
 
 	const srcDir = source ? path.dirname(source) : '';
 	const pkey = key + '|' + srcDir + ':' + (srcDir ? pluginStamp(srcDir, [path.join(srcDir, 'plugins')]) : '');
-	if (pluginCache && pluginCache.key === pkey) return pluginCache.symbols;
+	const hit = pluginCache.get(pkey);
+	if (hit) {
+		pluginCache.delete(pkey); // zuletzt benutzt: ans Ende
+		pluginCache.set(pkey, hit);
+		return { ...hit, origin };
+	}
 
-	// Kurzhilfe und Konstanten der Plugins (PLUGINS.md, PL6). Ein älterer
-	// Compiler kennt -plugin-list nicht; dann bleibt es bei +k.
+	// Kurzhilfe, Konstanten und Zustand der Plugins (PLUGINS.md, PL6, PL9). Ein
+	// älterer Compiler kennt -plugin-list nicht; dann bleibt es bei +k.
 	const symbols = structuredClone(commandCache.symbols);
-	const plugins = await runCompiler(found.path, source ? ['-plugin-list', source] : ['-plugin-list'], path.dirname(found.path));
-	if (plugins.exitCode === 0) mergePlugins(symbols, plugins.stdout);
-	pluginCache = { key: pkey, symbols };
-	return symbols;
+	const res = await runCompiler(found.path, source ? ['-plugin-list', source] : ['-plugin-list'], path.dirname(found.path));
+	const data = res.exitCode === 0 ? parseJson(res.stdout) : null;
+	if (data) mergePlugins(symbols, data);
+	const context = {
+		status: data ? 'ok' : 'no-plugin-list',
+		origin,
+		commands: symbols.commands,
+		keywords: symbols.keywords,
+		constants: symbols.constants || [],
+		plugins: pluginSummary(data),
+		conflicts: symbols.conflicts || []
+	};
+	pluginCache.set(pkey, context);
+	while (pluginCache.size > PLUGIN_CACHE_SIZE) pluginCache.delete(pluginCache.keys().next().value);
+	return context;
+}
+
+/**
+ * Befehle, Schlüsselwörter und Plugin-Konstanten für die Vervollständigung
+ * (der Teil von listContext, den es vor der Hilfe schon gab).
+ *
+ * @param {{ compilerPath?: string, source?: string }} opts
+ * @returns {Promise<{ commands: Array<object>, keywords: string[], constants?: Array<object> }>}
+ */
+async function listSymbols(opts = {}) {
+	const { commands, keywords, constants } = await listContext(opts);
+	return { commands, keywords, constants };
 }
 
 /** "a%,b#?,c$?" (Parameter einer Plugin-Liste) -> "a,[b#][,c$]" wie `+k` */
@@ -320,24 +389,33 @@ function pluginSignature(params) {
  * Ergänzt die Symbole aus `+k` um das, was `blitzcc -plugin-list` über die
  * Plugins sagt: je Befehl die Kurzhilfe und das Plugin, dazu die Konstanten.
  * Befehle, die `+k` nicht kennt (Plugins neben der Quelldatei), kommen dazu;
- * einer mit Zusammenstoß nicht, wie bei `+k`.
- * @param {{ commands: Array<object>, keywords: string[], constants?: Array<object> }} symbols
- * @param {string} stdout  JSON von -plugin-list
+ * einer mit Zusammenstoß nicht, wie bei `+k` — er landet in `conflicts`, damit
+ * die Hilfe ihn erklären kann. Ein gleichnamiger Befehl aus `+k` (eingebaut
+ * oder aus einem anderen Plugin) bleibt dabei unverändert.
+ * @param {{ commands: Array<object>, keywords: string[], constants?: Array<object>, conflicts?: Array<object> }} symbols
+ * @param {string|object} stdout  JSON von -plugin-list, als Text oder schon gelesen
  */
 function mergePlugins(symbols, stdout) {
-	let data;
-	try {
-		data = JSON.parse(String(stdout));
-	} catch {
-		return symbols;
+	let data = stdout;
+	if (typeof stdout !== 'object' || stdout === null) {
+		try {
+			data = JSON.parse(String(stdout));
+		} catch {
+			return symbols;
+		}
 	}
 	const byName = new Map(symbols.commands.map((c) => [c.name.toLowerCase(), c]));
 	const constants = [];
+	const conflicts = [];
 	for (const p of Array.isArray(data.plugins) ? data.plugins : []) {
 		for (const c of p.commands || []) {
+			if (c.conflict) {
+				// Zusammenstoß: auch +k nennt ihn nicht
+				conflicts.push({ name: String(c.name), plugin: String(p.name), text: String(c.conflict) });
+				continue;
+			}
 			let cmd = byName.get(String(c.name).toLowerCase());
 			if (!cmd) {
-				if (c.conflict) continue; // Zusammenstoß: auch +k nennt ihn nicht
 				const signature = pluginSignature(c.params);
 				const ret = c.ret === '#' || c.ret === '$' ? c.ret : '';
 				cmd = { name: c.name, signature, params: blitzParams(signature), call: Boolean(c.ret), ret };
@@ -350,6 +428,7 @@ function mergePlugins(symbols, stdout) {
 		for (const k of p.constants || []) constants.push({ name: k.name, type: k.type, value: k.value, plugin: p.name });
 	}
 	symbols.constants = constants;
+	symbols.conflicts = conflicts;
 	return symbols;
 }
 
@@ -429,20 +508,9 @@ async function listPlugins({ compilerPath, source } = {}) {
 	const found = resolveCompiler(compilerPath);
 	if (!found.available) return [];
 	const res = await runCompiler(found.path, source ? ['-plugin-list', source] : ['-plugin-list'], path.dirname(found.path));
+	// bewusst ohne Cache: die Freigabe (trusted) kann sich außerhalb der IDE ändern
 	if (res.exitCode !== 0) return [];
-	try {
-		const data = JSON.parse(res.stdout);
-		return (Array.isArray(data.plugins) ? data.plugins : []).map((p) => ({
-			name: String(p.name || ''),
-			version: String(p.version || ''),
-			dir: String(p.dir || ''),
-			local: p.local === true,
-			trusted: p.trusted !== false,
-			fingerprint: String(p.fingerprint || '')
-		}));
-	} catch {
-		return [];
-	}
+	return pluginSummary(parseJson(res.stdout));
 }
 
 /**
@@ -457,11 +525,12 @@ async function trustPlugin({ compilerPath, dir } = {}) {
 	if (!found.available) return { ok: false, output: 'blitzcc not found' };
 	if (typeof dir !== 'string' || !dir) return { ok: false, output: 'no plugin folder' };
 	const res = await runCompiler(found.path, ['-trust-plugin', dir], path.dirname(found.path));
+	pluginCache.clear(); // "trusted" hat sich geändert
 	return { ok: res.exitCode === 0, output: (res.stdout + res.stderr).trim() };
 }
 
 // Die Methoden, die der Renderer über die Brücke aufrufen darf.
-const api = { getInfo, listCommands, listSymbols, listPlugins, trustPlugin, compile };
+const api = { getInfo, listCommands, listSymbols, listContext, listPlugins, trustPlugin, compile };
 
 module.exports = {
 	api,
@@ -470,6 +539,7 @@ module.exports = {
 	getInfo,
 	listCommands,
 	listSymbols,
+	listContext,
 	parseSymbols,
 	mergePlugins,
 	listPlugins,

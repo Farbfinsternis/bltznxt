@@ -72,3 +72,29 @@ test('Befehle eines Plugins neben der Quelldatei kommen dazu, wie +k sie zeigen 
 	same('MyPlugMix', 'MyPlugMix# ( a#[,b][,c$] )');
 	assert.strictEqual(s.commands.find((c) => c.name === 'MyPlugAdd').help, 'Adds two numbers');
 });
+
+test('Zusammenstöße landen in conflicts, der gleichnamige Befehl aus +k bleibt unverändert (H0)', () => {
+	const clash = JSON.stringify({
+		plugins: [{
+			name: 'clashy', version: '1.0.0', prefix: 'X', abi: 1, dir: 'z',
+			commands: [
+				{ name: 'Text', ret: '', params: 'a%', help: 'my own Text', conflict: 'Text is a built-in command' },
+				{ name: 'XOk', ret: '', params: '', help: 'fine', conflict: '' }
+			],
+			constants: []
+		}],
+		warnings: []
+	});
+	const s = mergePlugins(parseSymbols(plusK), clash);
+	const text = s.commands.find((c) => c.name === 'Text');
+	assert.strictEqual(text.plugin, undefined);
+	assert.strictEqual(text.help, undefined);
+	assert.deepStrictEqual(s.conflicts, [{ name: 'Text', plugin: 'clashy', text: 'Text is a built-in command' }]);
+	assert.strictEqual(s.commands.find((c) => c.name === 'XOk').plugin, 'clashy');
+});
+
+test('mergePlugins nimmt auch schon gelesenes JSON', () => {
+	const s = mergePlugins(parseSymbols(plusK), JSON.parse(list));
+	assert.strictEqual(s.commands.find((c) => c.name === 'TestPlugAdd').help, 'Adds two numbers');
+	assert.deepStrictEqual(s.conflicts, [{ name: 'TestPlugGone', plugin: 'bltztest', text: 'clash' }]);
+});

@@ -17,6 +17,7 @@ import { createSettings } from './core/settings.js';
 import { createState } from './core/state.js';
 import { createI18n } from './core/i18n.js';
 import { createDocuments } from './core/documents.js';
+import { createSourceContext } from './core/source-context.js';
 import { createKeybindings } from './core/keybindings.js';
 import { createExtensionHost } from './core/extensions.js';
 
@@ -49,6 +50,11 @@ export function createApp({ platform, extensions = [], schedule = setTimeout, ca
 		// Was jede Erweiterung im ctx sieht, ohne es sich per Dienst zu holen
 		extra: { documents, platform, keybindings, state }
 	});
+
+	// Zu welcher Quelldatei Vervollständigung, Hilfe und Plugin-Liste gehören:
+	// dieselbe, die der Build nimmt (core/source-context.js). Ein Kerndienst,
+	// damit keine Erweiterung dafür von "projects" abhängen muss.
+	services.provide('sourceContext', createSourceContext({ documents, events, projects: () => services.tryGet('projects') }));
 
 	// ---- Dokumentzustand als Kontext ---------------------------------------
 	//

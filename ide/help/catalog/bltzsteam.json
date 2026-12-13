@@ -1,0 +1,506 @@
+{
+	"format": 1,
+	"source": "sdk/steam/bltzsteam.cpp",
+	"sha256": "4192ea3a20b1d76bec770c674d04c25941a8272aeef52a7d1f362c062b91b95f",
+	"sdk": "v1.65",
+	"written": "2026-12-13",
+	"plugin": {
+		"bltzplug": 1,
+		"name": "bltzsteam",
+		"version": "0.6.0",
+		"prefix": "Steam",
+		"abi": 1,
+		"commands": [
+			{
+				"name": "SteamRestart",
+				"ret": "%",
+				"params": "appid%",
+				"help": "Before SteamInit: 1 if Steam starts the game again, then End the program"
+			},
+			{
+				"name": "SteamInit",
+				"ret": "%",
+				"params": "appid%=0",
+				"help": "Starts Steam, 1 if it runs; appid > 0 replaces steam_appid.txt"
+			},
+			{
+				"name": "SteamInitError",
+				"ret": "$",
+				"params": "",
+				"help": "Why Steam did not start, \"\" when it runs"
+			},
+			{
+				"name": "SteamRunning",
+				"ret": "%",
+				"params": "",
+				"help": "1 while Steam runs"
+			},
+			{
+				"name": "SteamShutdown",
+				"ret": "",
+				"params": "",
+				"help": "Shuts Steam down (also done at the end)"
+			},
+			{
+				"name": "SteamAppID",
+				"ret": "%",
+				"params": "",
+				"help": "The app ID of the game"
+			},
+			{
+				"name": "SteamUserName",
+				"ret": "$",
+				"params": "",
+				"help": "The player's persona name"
+			},
+			{
+				"name": "SteamUserID",
+				"ret": "$",
+				"params": "",
+				"help": "The player's Steam ID (64 bits, so a string)"
+			},
+			{
+				"name": "SteamLanguage",
+				"ret": "$",
+				"params": "",
+				"help": "Language of the game: \"english\", \"german\" ..."
+			},
+			{
+				"name": "SteamOwned",
+				"ret": "%",
+				"params": "appid%=0",
+				"help": "1 if the player owns the app; 0 = this game"
+			},
+			{
+				"name": "SteamDLCInstalled",
+				"ret": "%",
+				"params": "appid%",
+				"help": "1 if the DLC is owned and installed"
+			},
+			{
+				"name": "SteamBranch",
+				"ret": "$",
+				"params": "",
+				"help": "Name of the beta branch, \"\" on the default branch"
+			},
+			{
+				"name": "SteamBuildID",
+				"ret": "%",
+				"params": "",
+				"help": "Build number on Steam, 0 if not started from there"
+			},
+			{
+				"name": "SteamOverlayEnabled",
+				"ret": "%",
+				"params": "",
+				"help": "1 once the overlay has hooked the window"
+			},
+			{
+				"name": "SteamOverlay",
+				"ret": "",
+				"params": "dialog$=\"\"",
+				"help": "Opens the overlay: \"friends\", \"achievements\" ..."
+			},
+			{
+				"name": "SteamOverlayWeb",
+				"ret": "",
+				"params": "url$",
+				"help": "Opens a web page in the overlay (with https://)"
+			},
+			{
+				"name": "SteamOverlayStore",
+				"ret": "",
+				"params": "appid%=0",
+				"help": "Opens a store page in the overlay; 0 = this game"
+			},
+			{
+				"name": "SteamAchievementCount",
+				"ret": "%",
+				"params": "",
+				"help": "Number of achievements"
+			},
+			{
+				"name": "SteamAchievementName",
+				"ret": "$",
+				"params": "index%",
+				"help": "API name of an achievement, from 0"
+			},
+			{
+				"name": "SteamAchievementTitle",
+				"ret": "$",
+				"params": "name$",
+				"help": "Title shown to the player, in the game's language"
+			},
+			{
+				"name": "SteamAchievementText",
+				"ret": "$",
+				"params": "name$",
+				"help": "Description shown to the player"
+			},
+			{
+				"name": "SteamAchievement",
+				"ret": "%",
+				"params": "name$",
+				"help": "1 unlocked, 0 locked, -1 unknown"
+			},
+			{
+				"name": "SteamSetAchievement",
+				"ret": "%",
+				"params": "name$",
+				"help": "Unlocks an achievement; SteamStoreStats sends it"
+			},
+			{
+				"name": "SteamClearAchievement",
+				"ret": "%",
+				"params": "name$",
+				"help": "Locks an achievement again (for tests)"
+			},
+			{
+				"name": "SteamAchievementProgress",
+				"ret": "%",
+				"params": "name$,value%,max%",
+				"help": "Shows \"value of max\" to the player; does not unlock"
+			},
+			{
+				"name": "SteamStatType",
+				"ret": "%",
+				"params": "name$",
+				"help": "0 unknown, 1 integer, 2 float"
+			},
+			{
+				"name": "SteamStat",
+				"ret": "%",
+				"params": "name$",
+				"help": "Value of a stat as an integer"
+			},
+			{
+				"name": "SteamStatFloat",
+				"ret": "#",
+				"params": "name$",
+				"help": "Value of a stat as a float"
+			},
+			{
+				"name": "SteamSetStat",
+				"ret": "%",
+				"params": "name$,value%",
+				"help": "Sets a stat, 0 if Steam refuses; SteamStoreStats sends it"
+			},
+			{
+				"name": "SteamSetStatFloat",
+				"ret": "%",
+				"params": "name$,value#",
+				"help": "Sets a float stat, 0 if Steam refuses"
+			},
+			{
+				"name": "SteamStoreStats",
+				"ret": "%",
+				"params": "",
+				"help": "Sends stats and achievements to Steam"
+			},
+			{
+				"name": "SteamResetStats",
+				"ret": "%",
+				"params": "achievements%=0",
+				"help": "Sets all stats back, with 1 also the achievements (for tests)"
+			},
+			{
+				"name": "SteamCloudEnabled",
+				"ret": "%",
+				"params": "",
+				"help": "1 if the player and the game use the cloud"
+			},
+			{
+				"name": "SteamCloudSave",
+				"ret": "%",
+				"params": "file$,name$=\"\"",
+				"help": "Copies a file into the cloud, 1 if it worked"
+			},
+			{
+				"name": "SteamCloudLoad",
+				"ret": "%",
+				"params": "file$,name$=\"\"",
+				"help": "Copies a file from the cloud to the computer, 1 if it worked"
+			},
+			{
+				"name": "SteamCloudWriteBank",
+				"ret": "%",
+				"params": "name$,bank%",
+				"help": "Writes a bank into the cloud, 1 if it worked"
+			},
+			{
+				"name": "SteamCloudReadBank",
+				"ret": "%",
+				"params": "name$",
+				"help": "A new bank with a file from the cloud, 0 if there is none"
+			},
+			{
+				"name": "SteamCloudExists",
+				"ret": "%",
+				"params": "name$",
+				"help": "1 if the file is in the cloud"
+			},
+			{
+				"name": "SteamCloudSize",
+				"ret": "%",
+				"params": "name$",
+				"help": "Size of a file in the cloud in bytes"
+			},
+			{
+				"name": "SteamCloudDelete",
+				"ret": "%",
+				"params": "name$",
+				"help": "Deletes a file from the cloud"
+			},
+			{
+				"name": "SteamCloudCount",
+				"ret": "%",
+				"params": "",
+				"help": "Number of files in the cloud"
+			},
+			{
+				"name": "SteamCloudName",
+				"ret": "$",
+				"params": "index%",
+				"help": "Name of a file in the cloud, from 0"
+			},
+			{
+				"name": "SteamCloudTotal",
+				"ret": "%",
+				"params": "",
+				"help": "Space in the cloud in bytes"
+			},
+			{
+				"name": "SteamCloudFree",
+				"ret": "%",
+				"params": "",
+				"help": "Free space in the cloud in bytes"
+			},
+			{
+				"name": "SteamGetScores",
+				"ret": "%",
+				"params": "board$,mode%=0,count%=10,start%=1",
+				"help": "Asks for scores (SteamScores...); they come with SteamEventScores"
+			},
+			{
+				"name": "SteamSubmitScore",
+				"ret": "%",
+				"params": "board$,score%,force%=0",
+				"help": "Sends a score, only a better one counts; force 1 = always"
+			},
+			{
+				"name": "SteamScorePlayers",
+				"ret": "%",
+				"params": "board$",
+				"help": "Players on a leaderboard, known after its first event"
+			},
+			{
+				"name": "SteamScoreCount",
+				"ret": "%",
+				"params": "",
+				"help": "Number of scores that came with the current event"
+			},
+			{
+				"name": "SteamScoreRank",
+				"ret": "%",
+				"params": "index%",
+				"help": "Rank of a score of the current event, index from 0"
+			},
+			{
+				"name": "SteamScoreValue",
+				"ret": "%",
+				"params": "index%",
+				"help": "The score itself"
+			},
+			{
+				"name": "SteamScoreName",
+				"ret": "$",
+				"params": "index%",
+				"help": "Name of the player with this score"
+			},
+			{
+				"name": "SteamScoreUserID",
+				"ret": "$",
+				"params": "index%",
+				"help": "Steam ID of the player with this score"
+			},
+			{
+				"name": "SteamSetPresence",
+				"ret": "%",
+				"params": "key$,value$=\"\"",
+				"help": "What friends see, for example key \"status\"; \"\" deletes it"
+			},
+			{
+				"name": "SteamClearPresence",
+				"ret": "",
+				"params": "",
+				"help": "Deletes everything set with SteamSetPresence"
+			},
+			{
+				"name": "SteamHardware",
+				"ret": "%",
+				"params": "",
+				"help": "The Steam device (SteamHardware...), 0 on other computers"
+			},
+			{
+				"name": "SteamHardwareConfig",
+				"ret": "%",
+				"params": "",
+				"help": "Suggested graphics settings (SteamConfig...), 0 if none"
+			},
+			{
+				"name": "SteamProton",
+				"ret": "%",
+				"params": "",
+				"help": "1 if the Windows program runs on Linux through Proton"
+			},
+			{
+				"name": "SteamBigPicture",
+				"ret": "%",
+				"params": "",
+				"help": "1 if Steam is in Big Picture mode"
+			},
+			{
+				"name": "SteamKeyboard",
+				"ret": "%",
+				"params": "x%,y%,width%,height%,mode%=0",
+				"help": "Opens Steam's on-screen keyboard for a text field, 1 if shown"
+			},
+			{
+				"name": "SteamHideKeyboard",
+				"ret": "",
+				"params": "",
+				"help": "Closes the on-screen keyboard"
+			},
+			{
+				"name": "SteamNextEvent",
+				"ret": "%",
+				"params": "",
+				"help": "Kind of the next event (SteamEvent...), 0 if none"
+			},
+			{
+				"name": "SteamEventValue",
+				"ret": "%",
+				"params": "",
+				"help": "Value of the current event"
+			},
+			{
+				"name": "SteamEventText",
+				"ret": "$",
+				"params": "",
+				"help": "Text of the current event"
+			}
+		],
+		"constants": [
+			{
+				"name": "SteamEventOverlay",
+				"type": "%",
+				"value": 1
+			},
+			{
+				"name": "SteamEventStats",
+				"type": "%",
+				"value": 2
+			},
+			{
+				"name": "SteamEventStored",
+				"type": "%",
+				"value": 3
+			},
+			{
+				"name": "SteamEventAchievement",
+				"type": "%",
+				"value": 4
+			},
+			{
+				"name": "SteamEventQuit",
+				"type": "%",
+				"value": 5
+			},
+			{
+				"name": "SteamEventDLC",
+				"type": "%",
+				"value": 6
+			},
+			{
+				"name": "SteamEventScores",
+				"type": "%",
+				"value": 7
+			},
+			{
+				"name": "SteamEventScoreSent",
+				"type": "%",
+				"value": 8
+			},
+			{
+				"name": "SteamEventKeyboard",
+				"type": "%",
+				"value": 9
+			},
+			{
+				"name": "SteamScoresTop",
+				"type": "%",
+				"value": 0
+			},
+			{
+				"name": "SteamScoresAround",
+				"type": "%",
+				"value": 1
+			},
+			{
+				"name": "SteamScoresFriends",
+				"type": "%",
+				"value": 2
+			},
+			{
+				"name": "SteamHardwareDeck",
+				"type": "%",
+				"value": 1
+			},
+			{
+				"name": "SteamHardwareMachine",
+				"type": "%",
+				"value": 2
+			},
+			{
+				"name": "SteamHardwareFrame",
+				"type": "%",
+				"value": 3
+			},
+			{
+				"name": "SteamConfigLow",
+				"type": "%",
+				"value": 1
+			},
+			{
+				"name": "SteamConfigMedium",
+				"type": "%",
+				"value": 2
+			},
+			{
+				"name": "SteamConfigHigh",
+				"type": "%",
+				"value": 3
+			},
+			{
+				"name": "SteamConfigMax",
+				"type": "%",
+				"value": 4
+			},
+			{
+				"name": "SteamConfigDeck",
+				"type": "%",
+				"value": 5
+			},
+			{
+				"name": "SteamConfigMachine",
+				"type": "%",
+				"value": 6
+			},
+			{
+				"name": "SteamConfigFrame",
+				"type": "%",
+				"value": 7
+			}
+		]
+	}
+}
