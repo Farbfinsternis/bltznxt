@@ -21,6 +21,8 @@ const { readCatalogs } = require('./catalog');
 const IDE = path.resolve(__dirname, '..', '..');
 const REPO = path.resolve(IDE, '..');
 const FIRST_LANG = 'en';
+// Kennzeichen eines Ausgabeordners, den der Generator angelegt hat (mit der Liste seiner Dateien)
+const MARKER = '.bltznxt-help';
 const WEIGHT = { symbol: 10, title: 8, alias: 6, heading: 3, summary: 2 };
 const STOP = new Set(['the', 'and', 'for', 'from', 'with', 'that', 'this', 'are', 'its', 'into', 'returns', 'return', 'when', 'than', 'one', 'not']);
 
@@ -263,20 +265,85 @@ async function buildHelp(opts = {}) {
 
 	// ---- Schreiben --------------------------------------------------------------------------------
 	if (opts.write !== false) {
-		fs.rmSync(outDir, { recursive: true, force: true });
-		fs.mkdirSync(outDir, { recursive: true });
-		fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 1));
+		const written = [];
+		const put = (relPath, data) => {
+			const p = path.join(outDir, relPath);
+			fs.mkdirSync(path.dirname(p), { recursive: true });
+			fs.writeFileSync(p, data);
+			written.push(relPath.split(path.sep).join('/'));
+		};
+		prepareOut(outDir);
+		put('report.json', JSON.stringify(report, null, 1));
 		if (report.ok) {
-			fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
-			for (const [lang, ids] of byLang) {
-				fs.mkdirSync(path.join(outDir, lang), { recursive: true });
-				for (const [id, a] of ids) fs.writeFileSync(path.join(outDir, lang, id + '.html'), a.html + '\n');
-			}
+			put('index.json', JSON.stringify(index));
+			for (const [lang, ids] of byLang) for (const [id, a] of ids) put(path.join(lang, id + '.html'), a.html + '\n');
 			const examples = path.join(helpDir, 'examples');
-			if (fs.existsSync(examples)) fs.cpSync(examples, path.join(outDir, 'examples'), { recursive: true });
+			for (const file of walkAll(examples)) put(path.join('examples', path.relative(examples, file)), fs.readFileSync(file));
 		}
+		// zuletzt: was dem Generator gehört; nur das räumt der nächste Lauf weg
+		fs.writeFileSync(path.join(outDir, MARKER), JSON.stringify({ generator: 'bltznxt-help', files: written }, null, 1));
 	}
 	return { index, report };
+}
+
+/** Alle Dateien unter dir (für die Beispiele) */
+function walkAll(dir) {
+	let out = [];
+	let entries;
+	try {
+		entries = fs.readdirSync(dir, { withFileTypes: true });
+	} catch {
+		return out;
+	}
+	for (const e of entries) {
+		const p = path.join(dir, e.name);
+		if (e.isDirectory()) out = out.concat(walkAll(p));
+		else if (e.isFile()) out.push(p);
+	}
+	return out.sort();
+}
+
+/**
+ * Den Ausgabeordner vorbereiten, ohne fremde Daten anzufassen: Er muss fehlen,
+ * leer sein oder vom Generator stammen (MARKER). Dann werden nur die Dateien
+ * gelöscht, die der letzte Lauf dort angelegt hat, und Ordner, die dadurch leer
+ * werden. Alles andere bleibt; ein fremder Ordner wird abgelehnt.
+ */
+function prepareOut(outDir) {
+	const root = path.resolve(outDir);
+	let entries = null;
+	try {
+		entries = fs.readdirSync(root);
+	} catch (err) {
+		if (err.code !== 'ENOENT') throw err;
+	}
+	if (entries && entries.length) {
+		if (!entries.includes(MARKER)) {
+			throw new Error(`${outDir} is not empty and was not written by the help generator (no ${MARKER}); choose another --out`);
+		}
+		let files = [];
+		try {
+			files = JSON.parse(fs.readFileSync(path.join(root, MARKER), 'utf8')).files || [];
+		} catch {
+			files = [];
+		}
+		const dirs = new Set();
+		for (const f of files) {
+			const p = path.resolve(root, String(f));
+			if (!p.startsWith(root + path.sep)) continue; // nie außerhalb des Ordners
+			fs.rmSync(p, { force: true });
+			for (let d = path.dirname(p); d.startsWith(root + path.sep); d = path.dirname(d)) dirs.add(d);
+		}
+		for (const d of [...dirs].sort((a, b) => b.length - a.length)) {
+			try {
+				fs.rmdirSync(d); // nur, wenn leer
+			} catch {
+				/* enthält Fremdes: bleibt */
+			}
+		}
+		fs.rmSync(path.join(root, MARKER), { force: true });
+	}
+	fs.mkdirSync(root, { recursive: true });
 }
 
 function parseArgs(argv) {
@@ -302,7 +369,13 @@ async function main() {
 		console.error('usage: build.js [--compiler <blitzcc>] [--no-compiler] [--strict] [--out <dir>] [--help-dir <dir>]');
 		process.exit(2);
 	}
-	const { report } = await buildHelp(opts);
+	let report;
+	try {
+		({ report } = await buildHelp(opts));
+	} catch (err) {
+		console.error(`help: ${err.message}`);
+		process.exit(1);
+	}
 	const where = (e) => (e.file ? `${e.file}${e.line ? ':' + e.line : ''}: ` : '');
 	for (const e of report.errors) console.error(`${where(e)}error: ${e.message}`);
 	for (const w of opts.strict ? [] : report.warnings) console.warn(`${where(w)}warning: ${w.message}`);

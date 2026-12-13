@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { renderMarkdown } = require('../../scripts/help/markdown.js');
@@ -14,7 +15,8 @@ const { parseFrontMatter, readArticle } = require('../../scripts/help/content.js
 const { buildHelp } = require('../../scripts/help/build.js');
 const { readSourceTable, compareCatalog, signatureOf } = require('../../scripts/help/catalog.js');
 
-const IDE = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..');
+// fileURLToPath: ein Pfad mit Leerzeichen kommt sonst als %20 an
+const IDE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO = path.resolve(IDE, '..');
 
 // ---- Markdown ---------------------------------------------------------------------------------
@@ -216,4 +218,47 @@ test('Steam-Katalog: Signaturen wie +k', () => {
 	assert.equal(signatureOf('file$,name$="a,b"'), 'file$[,name$]');
 	assert.equal(signatureOf('board$,mode%=0,count%=10'), 'board$[,mode][,count]');
 	assert.equal(signatureOf(''), '');
+});
+
+test('Generator: ein fremder Ausgabeordner wird abgelehnt, nichts darin gelöscht', async () => {
+	const dir = helpDir({ 'en/a.md': article('command.text', 'Text') });
+	const out = path.join(dir, 'foreign');
+	fs.mkdirSync(path.join(out, 'sub'), { recursive: true });
+	fs.writeFileSync(path.join(out, 'keep.txt'), 'mine');
+	fs.writeFileSync(path.join(out, 'sub', 'keep2.txt'), 'mine too');
+	await assert.rejects(buildHelp({ helpDir: dir, outDir: out, snapshot }), /not written by the help generator/);
+	assert.equal(fs.readFileSync(path.join(out, 'keep.txt'), 'utf8'), 'mine');
+	assert.equal(fs.readFileSync(path.join(out, 'sub', 'keep2.txt'), 'utf8'), 'mine too');
+});
+
+test('Generator: ein neuer Lauf ersetzt nur eigene Dateien, Fremdes daneben bleibt', async () => {
+	const dir = helpDir({
+		'en/a.md': article('command.text', 'Text'),
+		'en/b.md': article('command.cls', 'Cls'),
+		'examples/deep/x.bb': 'Print 1'
+	});
+	const out = path.join(dir, 'out');
+	assert.equal((await buildHelp({ helpDir: dir, outDir: out, snapshot })).report.ok, true);
+	assert.ok(fs.existsSync(path.join(out, 'en', 'command.cls.html')));
+	assert.ok(fs.existsSync(path.join(out, 'examples', 'deep', 'x.bb')));
+	// jemand legt etwas in den Ausgabeordner, ein Artikel fällt weg
+	fs.writeFileSync(path.join(out, 'en', 'notes.txt'), 'foreign');
+	fs.rmSync(path.join(dir, 'en', 'b.md'));
+	assert.equal((await buildHelp({ helpDir: dir, outDir: out, snapshot })).report.ok, true);
+	assert.ok(!fs.existsSync(path.join(out, 'en', 'command.cls.html')), 'the stale article is gone');
+	assert.ok(fs.existsSync(path.join(out, 'en', 'command.text.html')));
+	assert.equal(fs.readFileSync(path.join(out, 'en', 'notes.txt'), 'utf8'), 'foreign');
+	const marker = JSON.parse(fs.readFileSync(path.join(out, '.bltznxt-help'), 'utf8'));
+	assert.ok(!marker.files.includes('en/notes.txt'));
+	assert.ok(marker.files.includes('examples/deep/x.bb'));
+});
+
+test('Generator: Einträge der Dateiliste außerhalb des Ordners werden nie gelöscht', async () => {
+	const dir = helpDir({ 'en/a.md': article('command.text', 'Text'), 'outside.txt': 'keep' });
+	const out = path.join(dir, 'out');
+	fs.mkdirSync(out);
+	fs.writeFileSync(path.join(out, '.bltznxt-help'), JSON.stringify({ files: ['../outside.txt', '../en/a.md'] }));
+	assert.equal((await buildHelp({ helpDir: dir, outDir: out, snapshot })).report.ok, true);
+	assert.equal(fs.readFileSync(path.join(dir, 'outside.txt'), 'utf8'), 'keep');
+	assert.ok(fs.existsSync(path.join(dir, 'en', 'a.md')));
 });
