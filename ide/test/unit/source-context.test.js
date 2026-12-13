@@ -34,10 +34,26 @@ test('ohne Projekt gilt die aktive .bb-Datei', () => {
 	assert.deepEqual(sc.get(), { source: '', origin: 'none', project: '' });
 	documents.open({ uri: 'C:/game/main.bb' });
 	assert.deepEqual(sc.get(), { source: 'C:/game/main.bb', origin: 'file', project: '' });
-	// eine andere Datei als .bb ist keine Quelle
+	// eine andere Datei als .bb oder eine namenlose vorne: keine Quelle, auch keine gemerkte
 	documents.open({ uri: 'C:/game/readme.txt' });
-	assert.equal(sc.get().source, 'C:/game/main.bb');
-	assert.equal(sc.get().origin, 'remembered');
+	assert.deepEqual(sc.get(), { source: '', origin: 'none', project: '' });
+	documents.open({});
+	assert.deepEqual(sc.get(), { source: '', origin: 'none', project: '' });
+	// eine Seite danach erbt wieder die letzte .bb-Datei
+	documents.open({ kind: 'page', page: 'help', label: 'Help' });
+	assert.deepEqual(sc.get(), { source: 'C:/game/main.bb', origin: 'remembered', project: '' });
+});
+
+test('die gemerkte Datei wird umbenannt, während die Hilfe vorne ist: der neue Pfad gilt', () => {
+	const { documents, sc, seen } = setup();
+	const main = documents.open({ uri: 'C:/game/main.bb' });
+	documents.open({ kind: 'page', page: 'help', label: 'Help' });
+	documents.move(main.id, 'C:/game/game.bb');
+	assert.deepEqual(sc.get(), { source: 'C:/game/game.bb', origin: 'remembered', project: '' });
+	assert.equal(seen.at(-1).source, 'C:/game/game.bb');
+	// umbenannt in etwas anderes als .bb: keine Quelle mehr
+	documents.move(main.id, 'C:/game/game.txt');
+	assert.deepEqual(sc.get(), { source: '', origin: 'none', project: '' });
 });
 
 test('mit Projekt gilt die Hauptdatei, auch wenn eine Include-Datei im Unterordner vorne ist', () => {

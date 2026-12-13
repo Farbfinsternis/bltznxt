@@ -12,7 +12,7 @@
 //                    origin: 'project'    Hauptdatei des offenen Projekts
 //                            'file'       die aktive .bb-Datei
 //                            'remembered' eine Seite (Hilfe, Einstellungen) ist vorne:
-//                                         die zuletzt aktive .bb-Datei
+//                                         die zuletzt aktive .bb-Datei, sofern noch offen
 //                            'none'       keine Quelle: nur die Plugins von BLTZNXT
 //   onDidChange(fn)  fn(ctx) nur, wenn sich source, origin oder project ändern
 //
@@ -24,7 +24,7 @@ const isSource = (doc) => Boolean(doc && doc.kind === 'file' && doc.uri && /\.bb
 
 /**
  * @param {{
- *   documents: { active: any, on(name: string, fn: Function): () => void },
+ *   documents: { active: any, list(): any[], on(name: string, fn: Function): () => void },
  *   events?: { on(name: string, fn: Function): () => void },
  *   projects?: () => ({ buildTarget(): ({ file: string, projectName?: string } | null) } | null | undefined)
  * }} deps  `projects` wird bei jedem Aufruf neu geholt: der Dienst kommt erst
@@ -32,13 +32,23 @@ const isSource = (doc) => Boolean(doc && doc.kind === 'file' && doc.uri && /\.bb
  */
 export function createSourceContext({ documents, events, projects = () => null }) {
 	const emitter = createEmitter();
-	/** zuletzt aktive Quelldatei, für Seiten wie die Hilfe */
-	let remembered = '';
+	/**
+	 * Id der zuletzt aktiven Quelldatei, für Seiten wie die Hilfe. Die Id, nicht
+	 * der Pfad: wird die Datei umbenannt, während die Hilfe vorne ist, gilt der
+	 * neue Pfad; wird sie geschlossen oder ist sie keine .bb mehr, gilt keiner.
+	 */
+	let rememberedId = null;
 	let last = { source: '', origin: 'none', project: '' };
+
+	const rememberedDoc = () => {
+		if (rememberedId === null) return null;
+		const doc = documents.list().find((d) => d.id === rememberedId) || null;
+		return isSource(doc) ? doc : null;
+	};
 
 	function compute() {
 		const active = documents.active;
-		if (isSource(active)) remembered = active.uri;
+		if (isSource(active)) rememberedId = active.id;
 		let target = null;
 		try {
 			target = projects()?.buildTarget() ?? null;
@@ -47,7 +57,10 @@ export function createSourceContext({ documents, events, projects = () => null }
 		}
 		if (target && target.file) return { source: target.file, origin: 'project', project: target.projectName || '' };
 		if (isSource(active)) return { source: active.uri, origin: 'file', project: '' };
-		if (active && remembered) return { source: remembered, origin: 'remembered', project: '' };
+		// Nur eine Seite (Hilfe, Einstellungen) erbt die letzte Quelle; eine
+		// namenlose Datei oder eine andere Datei als .bb vorne heißt: keine Quelle.
+		const doc = active && active.kind === 'page' ? rememberedDoc() : null;
+		if (doc) return { source: doc.uri, origin: 'remembered', project: '' };
 		return { source: '', origin: 'none', project: '' };
 	}
 
@@ -60,17 +73,8 @@ export function createSourceContext({ documents, events, projects = () => null }
 		emitter.emit('change', { ...next });
 	}
 
-	function forget(doc) {
-		// Eine geschlossene oder umbenannte Datei ist keine gültige Erinnerung mehr
-		if (doc && doc.uri && doc.uri === remembered && documents.active !== doc) remembered = '';
-	}
-
 	const offs = [];
-	for (const name of ['activated', 'opened', 'renamed']) offs.push(documents.on(name, update));
-	offs.push(documents.on('closed', (doc) => {
-		forget(doc);
-		update();
-	}));
+	for (const name of ['activated', 'opened', 'renamed', 'closed']) offs.push(documents.on(name, update));
 	if (events) offs.push(events.on('project:changed', update));
 
 	return {
