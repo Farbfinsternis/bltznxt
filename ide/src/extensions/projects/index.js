@@ -307,14 +307,19 @@ export default {
 		}
 		async function applyUpdate(change) {
 			if (!current) return ['no project'];
-			const next = change(structuredClone(current.project));
+			const target = current;
+			const next = change(structuredClone(target.project));
 			const problems = validateProject(next, t);
 			if (problems.length) return problems;
 			try {
-				await write(current.file, next);
+				await write(target.file, next);
 			} catch (err) {
 				return [err.message];
 			}
+			// Während des Schreibens kann das Projekt geschlossen oder ein anderes geöffnet worden
+			// sein: gespeichert ist die Änderung, aber das Projekt darf nicht wieder aufleben —
+			// sonst stünde es ohne Datei da (Titel mit Projekt, recordTabs scheitert an current.file).
+			if (!current || current.file !== target.file) return [];
 			current = { ...current, project: next };
 			sync();
 			return [];
