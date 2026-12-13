@@ -2,6 +2,7 @@ import * as monaco from 'monaco-editor';
 import { TOKEN_TYPES, scanDeclarations, mergeDeclarations, semanticTokens, encodeTokens } from './semantic.js';
 import { foldingRanges } from './structure.js';
 import { callAt, completionContext, functionAt, functionSignature, mergePrograms, paramLabel, resolveFieldType, scanProgram } from './intel.js';
+import { hoverParts, resolveSymbol } from './resolve.js';
 
 // Die Sprache wird nicht beim Import registriert, sondern in install() — die
 // Erweiterung "language-blitz" schaltet sich damit sauber an und ab.
@@ -35,6 +36,16 @@ const KEYWORDS = [
 let commands = [];
 /** Konstanten der Plugins aus `blitzcc -plugin-list` (PLUGINS.md, PL6). */
 let pluginConstants = [];
+/** Schlüsselwörter, wie der Compiler sie schreibt (+k); leer: KEYWORDS ohne Mehrwortformen */
+let compilerKeywords = [];
+/**
+ * Kurzbeschreibung aus dem Hilfe-Index (HELP_PLAN.md, H2): (name, plugin|null) ->
+ * { id, title, summary } | null. Gesetzt von der Erweiterung, sobald es den Dienst gibt.
+ * @type {((name: string, plugin: string|null) => any) | null}
+ */
+let helpLookup = null;
+/** Hinweis im Hover, wenn es einen Artikel gibt ("F1: Help"), übersetzt von der Erweiterung */
+let hoverHint = '';
 /** Solange nicht installiert, ist `setCommands` nur ein Merker. */
 let installed = false;
 /** @type {monaco.IDisposable | null} */
@@ -172,10 +183,77 @@ function pluginNote(plugin) {
 	return plugin ? `Plugin ${plugin}` : undefined;
 }
 
-/** Kurzhilfe eines Plugin-Befehls; eingebaute Befehle haben (noch) keine. */
+/** Kurzbeschreibung aus dem Hilfe-Index, "" ohne Index oder Artikel */
+function helpSummary(name, plugin) {
+	try {
+		return (helpLookup && helpLookup(name, plugin || null)?.summary) || '';
+	} catch {
+		return '';
+	}
+}
+
+/**
+ * Kurzbeschreibung eines Befehls für Vorschläge und Parameterhilfe: aus dem
+ * Hilfe-Index, sonst die Kurzhilfe des Plugins — dieselbe wie Hover und Statuszeile.
+ */
 function commandHelp(c) {
-	if (!c.plugin) return undefined;
-	return c.help ? `${c.help}\n\nPlugin ${c.plugin}` : pluginNote(c.plugin);
+	const text = helpSummary(c.name, c.plugin) || c.help || '';
+	if (!c.plugin) return text || undefined;
+	return text ? `${text}\n\nPlugin ${c.plugin}` : pluginNote(c.plugin);
+}
+
+/**
+ * Das Symbol an einer Stelle (resolve.js) mit dem, was der Editor gerade weiß:
+ * Befehle und Konstanten vom Compiler, eigene Deklarationen aus allen offenen
+ * Dateien und Includes.
+ * @param {monaco.editor.ITextModel} model
+ * @param {{ lineNumber: number, column: number }} position
+ */
+export function resolveAt(model, position) {
+	const programs = programsFor(model);
+	return resolveSymbol({
+		line: model.getLineContent(position.lineNumber),
+		lineNumber: position.lineNumber,
+		column: position.column,
+		program: programs[0],
+		programs: programs.slice(1),
+		commands,
+		keywords: compilerKeywords.length ? compilerKeywords : KEYWORDS.filter((k) => !k.includes(' ')),
+		constants: pluginConstants
+	});
+}
+
+/** Kurzbeschreibung zu einer Auflösung (für Hover und Statuszeile) */
+export function summaryOf(r) {
+	if (!r || !['command', 'keyword', 'constant'].includes(r.kind)) return '';
+	return helpSummary(r.name, r.plugin);
+}
+
+/**
+ * @param {((name: string, plugin: string|null) => any) | null} lookup
+ * @param {string} [hint]
+ */
+export function setHelpLookup(lookup, hint = '') {
+	helpLookup = typeof lookup === 'function' ? lookup : null;
+	hoverHint = hint;
+}
+
+// 4. Hover (HELP_PLAN.md, H2): Signatur und Kurzbeschreibung. Registriert beim
+// Installieren, also vor dem Wert-Hover des Debuggers (der kommt beim Anhängen
+// an den Editor); Monaco zeigt den neueren Anbieter zuerst, der Wert steht oben.
+function registerHover() {
+	return monaco.languages.registerHoverProvider(LANGUAGE_ID, {
+		provideHover(model, position) {
+			const r = resolveAt(model, position);
+			const parts = hoverParts(r, { summary: summaryOf(r) || null, hint: hoverHint });
+			if (!parts) return null;
+			const { lineNumber, startColumn, endColumn } = r.range;
+			return {
+				range: new monaco.Range(lineNumber, startColumn, lineNumber, endColumn),
+				contents: parts.map((value) => ({ value }))
+			};
+		}
+	});
 }
 
 /** Pflichtparameter als Tabstops, optionale ("[glob]") weggelassen. */
@@ -342,10 +420,12 @@ function registerSignatureHelp() {
  *
  * @param {Array<{name: string, signature: string, params: string[], plugin?: string, help?: string}>} list
  * @param {Array<{name: string, type: string, value: string, plugin: string}>} [constants]  der Plugins
+ * @param {string[]} [keywords]  Schlüsselwörter aus +k (für Hover und F1)
  */
-export function setCommands(list, constants = []) {
+export function setCommands(list, constants = [], keywords = []) {
 	commands = Array.isArray(list) ? list : [];
 	pluginConstants = Array.isArray(constants) ? constants : [];
+	compilerKeywords = Array.isArray(keywords) ? keywords : [];
 	registerTokens();
 	semanticChanged.fire();
 	return commands.length;
@@ -361,6 +441,7 @@ export function install() {
 	registerTokens();
 	const completions = registerCompletions();
 	const signatureHelp = registerSignatureHelp();
+	const hover = registerHover();
 	const folding = registerFolding();
 	const symbols = registerSymbols();
 	const semantic = registerSemanticTokens();
@@ -396,6 +477,7 @@ export function install() {
 		declCache.clear();
 		completions.dispose();
 		signatureHelp.dispose();
+		hover.dispose();
 		folding.dispose();
 		symbols.dispose();
 		programCache.clear();
