@@ -287,8 +287,26 @@ inline int   bb_Rand(int from, int to) {
 inline int   bb_Rand(int from)               { return bb_Rand(from, 1); }
 
 // ---- Min / Max ----
+//
+// Keine Befehle des Originals (BLTZNXT, seit 0.3.8). Gemischte Typen rechnen
+// wie die Arithmetik: ist eine Seite Float, ist es das Ergebnis auch
+// (Max(1, 2.5) = 2.5). Vorher hatten beide Parameter denselben Typ T, und
+// Max(1, 2.5) scheiterte erst im C++-Compiler (BUG-248). bb_Ext (Sin & Co.)
+// und double (Literal-Arithmetik) sind in Blitz ein Float; zwei Strings
+// vergleichen wie "<". Bei Gleichstand gewinnt der erste Wert.
 
-template<typename T> inline T bb_Min(T a, T b) { return a < b ? a : b; }
-template<typename T> inline T bb_Max(T a, T b) { return a > b ? a : b; }
+template <class T> struct bb_mm_ty_ { using type = T; };
+template <> struct bb_mm_ty_<bb_Ext> { using type = float; };
+template <> struct bb_mm_ty_<double> { using type = float; };
+template <class A, class B>
+using bb_mm_ = std::common_type_t<typename bb_mm_ty_<A>::type, typename bb_mm_ty_<B>::type>;
+template <class A, class B> inline bb_mm_<A, B> bb_Min(const A &a, const B &b) {
+  const bb_mm_<A, B> x = a, y = b;
+  return y < x ? y : x;
+}
+template <class A, class B> inline bb_mm_<A, B> bb_Max(const A &a, const B &b) {
+  const bb_mm_<A, B> x = a, y = b;
+  return y > x ? y : x;
+}
 
 #endif // BLITZNEXT_BB_MATH_H
