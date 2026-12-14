@@ -1,5 +1,40 @@
 # BlitzNext Developer Log
 
+## 2026-12-14 — Core reference: input, 2D, sound, files; `Print` draws into the window (BUG-252), `DeleteDir` keeps full folders (BUG-257), more fixes found while documenting
+
+- **210 more articles:** `commands/input` (keyboard, mouse, joystick, with tables of key codes
+  and character codes), `commands/2d/graphics` (modes, buffers, drawing, pixels, gamma, display
+  modes and drivers), `commands/2d/images`, `commands/2d/text`, `commands/2d/movies`,
+  `commands/audio` (with 3D sound) and `commands/files`. Every example compiles; text programs
+  ran. Facts were measured against Blitz3D where BLTZNXT's own code left a doubt, which found the
+  bugs below.
+- **BUG-252:** after `Graphics`, `Print`, `Write`, `Locate` and `Input` went only to the
+  console. As in Blitz3D they now write into the window: the front buffer with the current font
+  and colour, from a text cursor of their own that `Origin`, `Viewport` and `SetBuffer` do not
+  move; at the bottom the picture scrolls up and the new line is filled with the `ClsColor`.
+  `Input` edits the line in the window, with a blinking cursor and key repeat. The output also
+  still goes to the console, so redirected output and the tests are unchanged. Tests that printed
+  between pixel measurements now print at the end.
+- **BUG-253:** `CountGfxDrivers` and `GfxDriverName` listed SDL's video drivers ("windows",
+  "offscreen", "dummy"). Now, as in Blitz3D, driver 1 is "Primary Display Driver", followed by one
+  entry for each display connected to the desktop, named after its graphics card; on Linux after
+  the display.
+- **BUG-254:** `CopyPixel` on unlocked buffers did nothing; it now locks for itself, like
+  `ReadPixel`. `GraphicsDepth` in a window gives 32, the depth of the desktop, whatever was asked
+  for. `ReadPixel` outside the screen gives `$FF000000`.
+- **BUG-255:** `GrabImage` always read the screen, ignored `Origin` and the handle of the image,
+  and turned pixels outside the screen black. It now copies from the current buffer, also an
+  image buffer, with `Origin` and handle, and leaves pixels outside unchanged.
+- **BUG-256:** only 63 sounds could be loaded and 31 channels play at once; every further
+  `LoadSound` returned 0 without a message. Now 4095 sounds and 255 channels.
+- **BUG-257:** `DeleteDir` deleted a folder with everything in it. As in Blitz3D it now deletes
+  an empty folder only; a folder with content stays.
+- **BUG-258:** `Eof` right after writing at the end of a file returned 0 instead of 1, and reading
+  right after writing in an `OpenFile` stream gave undefined values. Switching between reading and
+  writing now repositions the file first, as C requires.
+- **BUG-259:** `ScaleEntity` with `global` set the local scale. As in Blitz3D it now divides by
+  the scale of the parents, axis by axis, so the entity gets the given size in the world.
+
 ## 2026-12-14 — Core reference: time, system, banks, debug; dialogs as in BlitzPlus (BUG-249), `CommandLine` keeps quotes (BUG-250)
 
 - **37 more articles** under `ide/help/en/commands/basics/`: `time` (`MilliSecs`, timers,

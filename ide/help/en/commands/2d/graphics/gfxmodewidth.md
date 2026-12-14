@@ -1,0 +1,33 @@
+---
+id: command.gfxmodewidth
+kind: command
+title: GfxModeWidth
+symbol: GfxModeWidth
+category: commands/2d/graphics
+summary: Returns the width of a full screen mode.
+compat: original
+see: [command.countgfxmodes, command.gfxmodeexists]
+aliases: [display mode, resolution]
+---
+
+## Syntax
+
+```blitz
+value = GfxModeWidth(mode)
+```
+
+## Parameters
+
+| Parameter | Description |
+|---|---|
+| mode | Mode number from 1 to `CountGfxModes()`. |
+
+## Returns
+
+The width of the mode; 0 for a number outside the list.
+
+## Example
+
+```blitz
+Print "First mode: " + GfxModeWidth(1) + " x " + GfxModeHeight(1) + " x " + GfxModeDepth(1)
+```
