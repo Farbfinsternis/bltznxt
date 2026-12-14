@@ -633,9 +633,9 @@ bbString bb_GetEnv(const bbString &key);
 void bb_SetEnv(const bbString &key, const bbString &val);
 bbString bb_SystemProperty(const bbString &prop);
 int bb_CallDLL(const bbString &dll, const bbString &func, int /*in_bank*/ = 0, int /*out_bank*/ = 0);
-void bb_Notify(const bbString &msg);
-bool bb_Confirm(const bbString &msg);
-bool bb_Proceed(const bbString &msg);
+void bb_Notify(const bbString &msg, int serious = 0);
+int bb_Confirm(const bbString &msg, int serious = 0);
+int bb_Proceed(const bbString &msg, int serious = 0);
 
 // ---- bb_terrain.h ----
 int bb_CreateTerrain(int grid_size, int parent = 0);

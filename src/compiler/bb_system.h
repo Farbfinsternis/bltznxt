@@ -192,14 +192,36 @@ void bb_AppTitle(const bbString &title, const bbString &close_prompt) {
   if (bb_title_update_hook_) bb_title_update_hook_(title.c_str());
 }
 
-// Returns argv[1..] joined by spaces, as Blitz3D CommandLine() does.
+// CommandLine wie im Original: lpCmdLine von WinMain, also die Befehlszeile
+// ab dem ersten Zeichen nach dem Programmnamen, so wie sie getippt wurde -
+// Anfuehrungszeichen bleiben stehen. Gemessen 2026-12-14 an Blitz3D:
+// `prog one "two words"` gibt `one "two words"`. Bis BUG-250 setzte BLTZNXT
+// argv[1..] mit Leerzeichen zusammen und verlor die Anfuehrungszeichen, ein
+// Programm konnte "two words" nicht mehr von zwei Angaben unterscheiden.
+// Linux kennt keine Befehlszeile, nur argv: Angaben mit Leerraum oder leere
+// bekommen dort Anfuehrungszeichen, damit das Ergebnis dasselbe ist.
 bbString bb_CommandLine() {
+#ifdef _WIN32
+  const char *p = GetCommandLineA();
+  if (*p == '"') {
+    ++p;
+    while (*p && *p != '"') ++p;
+    if (*p) ++p;
+  } else {
+    while (static_cast<unsigned char>(*p) > ' ') ++p;
+  }
+  while (*p && static_cast<unsigned char>(*p) <= ' ') ++p;
+  return bbString(p);
+#else
   bbString result;
   for (int i = 1; i < bb_argc_; ++i) {
     if (i > 1) result += " ";
-    result += bb_arg_text_(bb_argv_[i]);   // unter Linux UTF-8 -> Windows-1252
+    const bbString a = bb_arg_text_(bb_argv_[i]);   // UTF-8 -> Windows-1252
+    if (a.empty() || a.find_first_of(" \t") != bbString::npos) result += "\"" + a + "\"";
+    else result += a;
   }
   return result;
+#endif
 }
 
 // Runs an external program via the OS shell.
@@ -440,23 +462,30 @@ int bb_CallDLL(const bbString &dll, const bbString &func,
   return 0;
 }
 
-// ---- Message Dialogs (Blitz2D) ----
-// Notify: info box (OK only).
-// Confirm: Yes/No — returns true if Yes.
-// Proceed: OK/Cancel — returns true if OK.
+// ---- Message Dialogs (BlitzPlus) ----
+//
+// Wie BlitzPlus (gui/gui.cpp, win32gui/win32gui.cpp; sys_link.cpp:
+// "Notify$text%serious=0", "%Confirm$text%serious=0", "%Proceed$text%serious=0"):
+//   Notify   OK                    -> nichts
+//   Confirm  OK / Abbrechen        -> 1 / 0
+//   Proceed  Ja / Nein / Abbrechen -> 1 / 0 / -1
+// serious <> 0 zeigt das Warnsymbol statt des Info-Symbols. Bis BUG-249 waren
+// Confirm (Ja/Nein) und Proceed (OK/Abbrechen) vertauscht, Proceed konnte
+// kein -1 liefern und serious fehlte.
 
 #ifdef _WIN32
-void bb_Notify(const bbString &msg) {
-  MessageBoxA(nullptr, msg.c_str(), bb_app_title_.c_str(),
-              MB_OK | MB_ICONINFORMATION);
+inline int bb_msgbox_(const bbString &msg, int serious, UINT buttons) {
+  return MessageBoxA(static_cast<HWND>(bb_window_hwnd_()), msg.c_str(), bb_app_title_.c_str(),
+                     buttons | (serious ? MB_ICONWARNING : MB_ICONINFORMATION) |
+                         MB_APPLMODAL | MB_TOPMOST);
 }
-bool bb_Confirm(const bbString &msg) {
-  return MessageBoxA(nullptr, msg.c_str(), bb_app_title_.c_str(),
-                     MB_YESNO | MB_ICONQUESTION) == IDYES;
+void bb_Notify(const bbString &msg, int serious) { bb_msgbox_(msg, serious, MB_OK); }
+int bb_Confirm(const bbString &msg, int serious) {
+  return bb_msgbox_(msg, serious, MB_OKCANCEL) == IDOK ? 1 : 0;
 }
-bool bb_Proceed(const bbString &msg) {
-  return MessageBoxA(nullptr, msg.c_str(), bb_app_title_.c_str(),
-                     MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
+int bb_Proceed(const bbString &msg, int serious) {
+  const int n = bb_msgbox_(msg, serious, MB_YESNOCANCEL);
+  return n == IDYES ? 1 : n == IDNO ? 0 : -1;
 }
 #else
 // Linux: Dialoge ueber SDL (X11/Wayland). Geht keiner auf (kein Bildschirm),
@@ -488,14 +517,17 @@ inline int bb_msgbox_(const bbString &msg, Uint32 icon,
   }
   return id;
 }
-void bb_Notify(const bbString &msg) {
-  bb_msgbox_(msg, SDL_MESSAGEBOX_INFORMATION, {{"OK", 1}});
+inline Uint32 bb_msgbox_icon_(int serious) {
+  return serious ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION;
 }
-bool bb_Confirm(const bbString &msg) {
-  return bb_msgbox_(msg, SDL_MESSAGEBOX_INFORMATION, {{"Yes", 1}, {"No", 0}}) == 1;
+void bb_Notify(const bbString &msg, int serious) {
+  bb_msgbox_(msg, bb_msgbox_icon_(serious), {{"OK", 1}});
 }
-bool bb_Proceed(const bbString &msg) {
-  return bb_msgbox_(msg, SDL_MESSAGEBOX_INFORMATION, {{"OK", 1}, {"Cancel", 0}}) == 1;
+int bb_Confirm(const bbString &msg, int serious) {
+  return bb_msgbox_(msg, bb_msgbox_icon_(serious), {{"OK", 1}, {"Cancel", 0}});
+}
+int bb_Proceed(const bbString &msg, int serious) {
+  return bb_msgbox_(msg, bb_msgbox_icon_(serious), {{"Yes", 1}, {"No", 0}, {"Cancel", -1}});
 }
 #endif
 

@@ -67,7 +67,10 @@ for f in tests/test_*.bb; do
             # Optional Umgebungsvariablen nur fuer diesen Test: .env, je Zeile NAME=WERT
             run_env=()
             [ -f "tests/${name}.env" ] && mapfile -t run_env < <(tr -d '\r' < "tests/${name}.env")
-            actual=$(env "${run_env[@]}" bin/"${name}$EXE" </dev/null 2>bin/"${name}".stderr)
+            # Optional Programmargumente: .args, je Zeile ein Argument (darf Leerzeichen enthalten)
+            run_args=()
+            [ -f "tests/${name}.args" ] && mapfile -t run_args < <(tr -d '\r' < "tests/${name}.args")
+            actual=$(env "${run_env[@]}" bin/"${name}$EXE" "${run_args[@]}" </dev/null 2>bin/"${name}".stderr)
             expected=$(expected_text "tests/${name}.expected")
             # Optional auch die Laufzeitmeldung: .expected_stderr haelt fest,
             # was auf stderr steht, ohne die [GL]-/[shader]-Diagnosezeilen
