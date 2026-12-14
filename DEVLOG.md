@@ -1,5 +1,22 @@
 # BlitzNext Developer Log
 
+## 2026-12-14 — Core reference: time, system, banks, debug; dialogs as in BlitzPlus (BUG-249), `CommandLine` keeps quotes (BUG-250)
+
+- **37 more articles** under `ide/help/en/commands/basics/`: `time` (`MilliSecs`, timers,
+  `CurrentDate` ...), `system` (`AppTitle`, `CommandLine`, `SystemProperty`, `ExecFile`, the
+  dialogs ...), `banks` (all bank commands) and `debug` (`DebugLog`, `Stop`, `RuntimeStats`).
+  Text programs among the examples ran; examples with a window or a dialog were compiled only.
+- **BUG-249:** `Notify`, `Confirm` and `Proceed` come from BlitzPlus and now work as there:
+  an optional `serious` parameter shows the warning symbol, `Confirm` asks with OK and Cancel
+  (1/0), `Proceed` with Yes, No and Cancel (1/0/-1). Before, `Confirm` showed Yes/No, `Proceed`
+  OK/Cancel, and a second parameter did not compile.
+- **BUG-250:** `CommandLine()` returns the command line as typed, quotation marks included, as
+  in Blitz3D: `prog one "two words"` gives `one "two words"`, not `one two words`. On Linux the
+  arguments are joined with quotes around those that contain spaces. `tests/run_tests.sh` reads
+  program arguments for a test from a `.args` file.
+- **Help tools:** `check-examples.js` skips a plugin example when the plugin is not set up, and
+  starts no program with a dialog or `ExecFile`.
+
 ## 2026-12-14 — Core reference started: math and strings, tools for H4; `Max(1, 2.5)` compiles (BUG-248)
 
 The built-in help gets its core reference (package H4 in `ide/HELP_PLAN.md`): one checked article

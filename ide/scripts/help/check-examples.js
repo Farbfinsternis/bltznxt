@@ -83,7 +83,7 @@ function front(text) {
 }
 
 // Programme, die --run nicht startet: Fenster, Warten auf Eingabe, Netz
-const INTERACTIVE = /\b(Graphics3?D?|WaitKey|WaitMouse|Input|KeyHit|KeyDown|MouseHit|StartNetGame|HostNetGame|JoinNetGame|CreateTCPServer|OpenTCPStream|CreateUDPStream)\b/i;
+const INTERACTIVE = /\b(Graphics3?D?|WaitKey|WaitMouse|Input|KeyHit|KeyDown|MouseHit|Notify|Confirm|Proceed|ExecFile|StartNetGame|HostNetGame|JoinNetGame|CreateTCPServer|OpenTCPStream|CreateUDPStream)\b/i;
 
 /**
  * Übersetzt ein Beispiel (`-c`); mit run übersetzt es ganz und startet
@@ -138,6 +138,7 @@ function main() {
 	const failures = [];
 	let checked = 0;
 	const rel = (p) => path.relative(REPO, p).split(path.sep).join('/');
+	const skipped = [];
 	try {
 		for (const file of walk(helpDir, '.md')) {
 			if (path.dirname(file) === helpDir) continue; // SCHEMA.md, WORKLIST.md
@@ -151,6 +152,11 @@ function main() {
 				if (b.section !== 'Example' || b.lang !== 'blitz') continue;
 				checked++;
 				const r = check(compiler, b.code, tmp, `${fm.id || 'example'}-${b.line}`, run);
+				// Ein Plugin-Beispiel braucht das eingerichtete Plugin (Steam: das SDK des Nutzers)
+				if (r.error && fm.plugin && /unknown function or command/.test(r.error)) {
+					skipped.push(`${rel(file)}:${b.line}: plugin ${fm.plugin} not set up`);
+					continue;
+				}
 				if (r.error) failures.push(`${rel(file)}:${b.line}: ${r.error.split('\n').slice(0, 3).join(' / ')}`);
 				else if (run) console.log(`--- ${rel(file)}:${b.line}\n${String(r.output).replace(/\r/g, '').trimEnd()}`);
 			}
@@ -165,8 +171,9 @@ function main() {
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
 	}
+	for (const s of skipped) console.warn(`skipped: ${s}`);
 	for (const f of failures) console.error(f);
-	console.log(`examples: ${checked} checked, ${failures.length} failed`);
+	console.log(`examples: ${checked} checked, ${failures.length} failed, ${skipped.length} skipped`);
 	process.exit(failures.length ? 1 : 0);
 }
 
