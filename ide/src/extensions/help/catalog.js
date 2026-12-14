@@ -20,7 +20,7 @@ export function catalog(index, language) {
 }
 
 export function search(items, query) {
-	const words = query.toLowerCase().replace(/[$#%]/g, '').trim().split(/\s+/).filter(Boolean);
+	const words = query.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
 	const hits = [];
 	for (const item of items.values()) {
 		let score = 0;

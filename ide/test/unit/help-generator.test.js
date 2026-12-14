@@ -2,6 +2,7 @@
 // Front Matter, Querbezüge, Abdeckung und der Steam-Katalog ohne SDK.
 
 import test from 'node:test';
+import { catalog, search } from '../../src/extensions/help/catalog.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -143,6 +144,55 @@ test('Generator: Index mit Symbolen, Baum, Suche und Sprachrückfall', async () 
 	assert.ok(index.search.de.some(([t, id]) => t === 'schreibt' && id === 'command.text'));
 	assert.deepEqual(report.coverage.commands, { total: 2, documented: 2, missing: [] });
 	assert.deepEqual(report.coverage.keywords.missing, ['If']);
+});
+
+test('Volltext: Tabellen, Beispielcode, Typzeichen und übersetzte Texte ohne HTML oder Linkziele', async () => {
+	const dir = helpDir({
+		'en/a.md': article('command.text', 'Text') + '\n| Term | Note |\n| --- | --- |\n| Pixel | Sample |\n\n[Guide](https://hidden.example)\n\n```blitz\nPrint title$\n```\n',
+		'en/b.md': article('command.cls', 'Cls') + '\nPixel and Text.\n',
+		'de/a.md': article('command.text', 'Text') + '\nGröße wählen.\n'
+	});
+	const { index, report } = await buildHelp({ helpDir: dir, write: false, snapshot });
+	assert.deepEqual(report.errors, []);
+	const items = catalog(JSON.parse(JSON.stringify(index)), 'de');
+	const hits = q => search(items, q).map(item => item.title);
+	assert.deepEqual(hits('pixel TITLE$'), ['Text']);
+	assert.deepEqual(hits('Größe'), ['Text']);
+	assert.deepEqual(hits('Text'), ['Text', 'Cls']);
+	assert.deepEqual(hits('hidden'), []);
+	assert.deepEqual(hits('thead'), []);
+	assert.deepEqual(hits('data-lang'), []);
+});
+
+test('Abdeckung zählt nur die richtige Symbolart und Herkunft, auch bei Konstanten', async () => {
+	const dir = helpDir({
+		'en/a.md': article('command.text', 'Text', 'plugin: other\n'),
+		'en/b.md': article('command.cls', 'Cls').replace('kind: command', 'kind: keyword'),
+		'en/c.md': article('constant.demo', 'Demo', 'plugin: demo\n').replace('kind: command', 'kind: constant')
+	});
+	const { report } = await buildHelp({ helpDir: dir, write: false, snapshot: {
+		...snapshot, constants: [{ name: 'Demo', plugin: 'demo' }, { name: 'Unknown', plugin: 'demo' }]
+	} });
+	assert.equal(report.ok, true);
+	assert.equal(report.compiler, snapshot.compiler);
+	assert.deepEqual(report.coverage.commands.missing, ['Text', 'Cls']);
+	assert.deepEqual(report.coverage.constants, { total: 2, documented: 1, missing: ['Unknown'] });
+	assert.equal(report.warnings.filter(w => w.message.includes('should be a command')).length, 2);
+});
+
+test('Generator: leere Quelle, vertauschte Übersetzung und nicht auslieferbare Beispiele', async () => {
+	const dir = helpDir({
+		'en/a.md': article('command.text', 'Text', 'example: examples/../note.bb\nsamples: [samples/../README.md]\n'),
+		'de/a.md': article('command.text', 'Cls', 'example: examples/sub\n'),
+		'examples/sub/demo.bb': 'End',
+		'note.bb': 'End'
+	});
+	const { report } = await buildHelp({ helpDir: dir, write: false, snapshot: null });
+	assert.equal(report.errors.filter(e => e.message.includes('example not found')).length, 2);
+	assert.ok(report.errors.some(e => e.message.includes('sample not found')));
+	assert.ok(report.errors.some(e => e.message.includes('symbol differs')));
+	const empty = await buildHelp({ helpDir: helpDir({}), write: false, snapshot: null });
+	assert.equal(empty.report.ok, false);
 });
 
 test('Generator: doppelte IDs und Symbole, unbekannte Verweise, fehlende Beispiele', async () => {
