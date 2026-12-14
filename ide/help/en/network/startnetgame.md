@@ -7,6 +7,7 @@ category: commands/networking/multiplayer
 summary: Search for a multiplayer game and join it, or host a new game if no join succeeds.
 compat: changed
 aliases: [DirectPlay, LAN, UDP, host, join]
+see: [topic.network.multiplayer, command.findnetgames, command.hostnetgame, command.joinnetgame, topic.network.diagnostics]
 samples: [samples/netchat/netchat.bb]
 ---
 
@@ -24,7 +25,7 @@ result = StartNetGame()
 | 1 | This program joined an existing game. |
 | 2 | This program is hosting a new game. |
 
-By default the call searches the LAN and waits for discovery to finish. To offer a choice of sessions, call `FindNetGames` and use `JoinNetGame` or `HostNetGame` instead. An explicit external join target takes precedence over discovery and does not fall back to hosting.
+By default the call searches the LAN and any configured list server. To offer a choice of sessions, call `FindNetGames` and use `JoinNetGame` or `HostNetGame` instead. An explicit external join target takes precedence over discovery and does not fall back to hosting.
 
 ## Errors
 
@@ -41,10 +42,14 @@ Run this program on two computers on the same LAN. Wait until the first displays
 ```blitz
 Graphics 640,480,0,2
 NetGameApp "help-demo"
+NetGameServer ""
+NetGameUPnP 0
+NetGameStun ""
 result = StartNetGame()
 If result = 0 Then RuntimeError "Could not start a game"
 If result = 2 Then Print "Hosting" Else Print "Joined"
 player = CreateNetPlayer("Player")
+If player = 0 Then RuntimeError "Cannot create player"
 While Not KeyHit(1)
     While RecvNetMsg()
         Print "Message type " + NetMsgType()
