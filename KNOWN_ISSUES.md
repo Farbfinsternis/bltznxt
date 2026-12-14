@@ -116,6 +116,15 @@ These are not bugs but decisions, and they will stay:
   punching through public STUN servers when a list server is set; `JoinNetGame` also takes IPv6 addresses,
   with a port in brackets (`"[2a03:ed00::1]:2350"`). All differences and the new commands for
   finding games are in [NETWORKING.md](NETWORKING.md).
+- **`MilliSecs()` counts from the start of the program, not from the start of the computer.**
+  Blitz3D returns the computer's uptime as a 32-bit number, which turns negative after 24.8
+  days and flips every deadline check like `If MilliSecs() < until` for weeks. BlitzNext
+  starts at a value taken from the uptime (0 to 3.1 days, so `SeedRnd MilliSecs()` still
+  differs on every start) and counts from there. It turns negative only after the same program
+  has run for at least 21.7 days without a break. Differences (`MilliSecs() - t0`) stay right
+  across the wrap, as in Blitz3D; `If MilliSecs() - until < 0` is the check that survives it.
+  To test a program at the wrap, set the environment variable `BLTZNXT_MILLISECS_START`, for
+  example to `2147480000`: `MilliSecs()` then turns negative after 3.6 seconds. (BUG-247)
 
 The full reasoning is in [ROADMAP3D.md](ROADMAP3D.md), section
 "Richtlinie: Was exakt stimmen muss und was besser werden darf".

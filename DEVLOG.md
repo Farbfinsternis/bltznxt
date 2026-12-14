@@ -1,5 +1,21 @@
 # BlitzNext Developer Log
 
+## 2026-12-14 — `MilliSecs()` no longer turns negative after 24.8 days of uptime (BUG-247)
+
+A user's computer had been running for almost 25 days, and `MilliSecs()` returned negative values.
+Since BUG-234 it returned the uptime as a 32-bit number, exactly like Blitz3D's `timeGetTime()`, and
+that wraps past 2^31 ms. Differences survived the wrap, but every check against a deadline
+(`If MilliSecs() < until`) flipped: old deadlines lay in the future again for weeks.
+
+- **`MilliSecs()` now counts from the program start**, beginning at the uptime modulo 2^28 (0 to 3.1
+  days). It is still a 32-bit value and still different on every start, so `SeedRnd MilliSecs()`
+  keeps working (BUG-234). It turns negative only after the same program has run 21.7 days or more.
+- **`BLTZNXT_MILLISECS_START`** sets the start value, to test a program at the wrap.
+- **Tests:** `test_bug247_millisecs_umlauf` starts 648 ms before the wrap and checks the start
+  value, a difference and a deadline across it. `tests/run_tests.sh` reads per-test environment
+  variables from a `.env` file next to the test. `test_bug234_millisecs_systemzeit` now checks the
+  new range.
+
 ## 2026-12-10 — Steam: check and upload from the IDE (package ST6)
 
 *Program › Upload to Steam...* takes a project to Steam with Valve's `steamcmd`. The concept is in

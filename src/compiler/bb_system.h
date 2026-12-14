@@ -28,29 +28,44 @@ inline int    bb_argc_ = 0;
 inline char** bb_argv_ = nullptr;
 
 #ifdef _WIN32
-  #include <mmsystem.h>  // timeGetTime (winmm, von blitzcc gelinkt)
+  #include <mmsystem.h>  // timeBeginPeriod (winmm, von blitzcc gelinkt)
 #endif
 
 // ---- Time Functions ----
 
-// BUG-234: Millisekunden seit dem Systemstart wie im Original (timeGetTime,
-// gemessen 2026-11-16: das Original lieferte die Laufzeit des Rechners), nicht
-// seit Programmstart. Sonst bekam SeedRnd MilliSecs() am Programmanfang bei
-// jedem Start fast denselben Wert. Wie im Original ein 32-Bit-Wert, der nach
-// 24,8 Tagen Laufzeit negativ wird und nach 49,7 Tagen umlaeuft; Abstaende
-// (MilliSecs() - t0) stimmen trotzdem.
+// BUG-247: MilliSecs = Startwert + Laufzeit des Programms.
+//
+// Das Original gibt timeGetTime() zurueck, die Laufzeit des Rechners als
+// 32-Bit-Wert: nach 24,8 Tagen Betrieb wird sie negativ. Abstaende
+// (MilliSecs() - t0) ueberstehen das (-fwrapv), Vergleiche mit Fristen
+// (If MilliSecs() < bis) nicht: jede alte Frist liegt dann wieder in der
+// Zukunft. Deshalb zaehlt die Uhr ab dem Programmstart, beginnend bei der
+// Laufzeit des Rechners modulo 2^28 (0 bis 3,1 Tage). Negativ wird sie erst,
+// wenn dasselbe Programm mindestens 21,7 Tage am Stueck laeuft.
+//
+// Der Startwert haengt weiter von der Systemzeit ab (BUG-234): sonst bekaeme
+// SeedRnd MilliSecs() am Programmanfang bei jedem Start fast denselben Wert.
+//
+// BLTZNXT_MILLISECS_START setzt den Startwert, um ein Programm am Umlauf zu
+// pruefen (z.B. 2147480000: nach 3,6 s wird MilliSecs negativ).
 //
 // Haelt der Debugger das Programm an, steht die Uhr mit (DEBUGGER.md, Frage 6):
 // sonst machte ein Spiel, das mit Zeitabstaenden rechnet, danach einen Satz.
+inline const std::chrono::steady_clock::time_point bb_ms_start_ =
+  std::chrono::steady_clock::now();
+inline const long long bb_ms_base_ = [] {
+  if (const char *e = std::getenv("BLTZNXT_MILLISECS_START"); e && *e)
+    return std::strtoll(e, nullptr, 10);
+  // steady_clock zaehlt unter Windows (QPC) und Linux seit dem Systemstart
+  return static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count() & ((1LL << 28) - 1));
+}();
+
 int bb_MilliSecs() {
-#ifdef _WIN32
-  return static_cast<int>(timeGetTime() - static_cast<DWORD>(bb_halted_ms_));
-#else
-  // steady_clock zaehlt unter Linux seit dem Systemstart
-  return static_cast<int>(static_cast<uint32_t>(
-    std::chrono::duration_cast<std::chrono::milliseconds>(
-      std::chrono::steady_clock::now().time_since_epoch()).count() - bb_halted_ms_));
-#endif
+  const long long ran = std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now() - bb_ms_start_).count();
+  // 32 Bit wie im Original; der Umlauf ist gewollt, Abstaende stimmen weiter
+  return static_cast<int>(static_cast<uint32_t>(bb_ms_base_ + ran - bb_halted_ms_));
 }
 
 // Die Uhr fuer Timer und Delay, ohne die Zeit im Debugger

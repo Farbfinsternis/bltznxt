@@ -124,8 +124,8 @@ inline int bb_tcp_read_(int handle, void* buf, int size) {
   if (p->e) return 0;
   char* b = static_cast<char*>(buf);
   char* l = b + size;
-  // Eigene Uhr statt MilliSecs: das ist seit BUG-234 die 32-Bit-Systemzeit
-  // und laeuft um; die Frist darf darueber nicht verloren gehen.
+  // Eigene Uhr statt MilliSecs: das ist ein 32-Bit-Wert und kann umlaufen
+  // (BUG-234, BUG-247); die Frist darf darueber nicht verloren gehen.
   using bb_tcp_clock_ = std::chrono::steady_clock;
   const auto tout = bb_tcp_clock_::now() + std::chrono::milliseconds(bb_tcp_read_timeout_);
   while (b < l) {

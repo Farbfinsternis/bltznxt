@@ -64,7 +64,10 @@ for f in tests/test_*.bb; do
     if "$BLITZCC" $DBG "$f" -o bin/"$name" -q 2>/dev/null; then
         # Optionaler Output-Vergleich wenn .expected existiert
         if [ -f "tests/${name}.expected" ]; then
-            actual=$(bin/"${name}$EXE" </dev/null 2>bin/"${name}".stderr)
+            # Optional Umgebungsvariablen nur fuer diesen Test: .env, je Zeile NAME=WERT
+            run_env=()
+            [ -f "tests/${name}.env" ] && mapfile -t run_env < <(tr -d '\r' < "tests/${name}.env")
+            actual=$(env "${run_env[@]}" bin/"${name}$EXE" </dev/null 2>bin/"${name}".stderr)
             expected=$(expected_text "tests/${name}.expected")
             # Optional auch die Laufzeitmeldung: .expected_stderr haelt fest,
             # was auf stderr steht, ohne die [GL]-/[shader]-Diagnosezeilen
