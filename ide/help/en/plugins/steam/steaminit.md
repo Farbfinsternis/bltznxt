@@ -8,6 +8,7 @@ plugin: bltzsteam
 summary: Connect the running program to Steam and check whether Steam services are available.
 compat: new
 aliases: [Steamworks, App ID, Spacewar, bltzsteam]
+see: [topic.steam.setup, topic.steam.events, plugin.bltzsteam.steaminiterror, plugin.bltzsteam.steamrestart]
 samples: [samples/steam/steam480.bb]
 ---
 
