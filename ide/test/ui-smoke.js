@@ -103,6 +103,65 @@ const dialogOpen = (win) => js(win, `document.querySelector('.dialog') !== null`
 const setEditorText = (win, text) =>
 	js(win, `window.__ide.app.services.get('editor').monaco.editor.getModel().setValue(${JSON.stringify(text)})`);
 
+async function scenarioHelp() {
+	const { win, errors, started } = await openWindow(fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt help ')), { offscreen: Boolean(process.env.UI_SHOT) });
+	try {
+		check('Hilfe: IDE geladen', started);
+		const source = await js(win, "window.__ide.app.documents.open({text:'Print 42'}).id");
+		await js(win, `document.querySelector('.menu-title[data-menu="help"]').click()`);
+		await js(win, `document.querySelector('[data-command="help.open"]').click()`);
+		const has = selector => waitFor(win, '!!document.querySelector(' + JSON.stringify('.help-view ' + selector) + ')', 3000);
+		const click = selector => js(win, 'document.querySelector(' + JSON.stringify('.help-view ' + selector) + ').click()');
+		const ready = await has('nav [data-article="command.loadmesh"]');
+		check('Hilfe: Offline-Index', ready, errors.join(' | '));
+		if (!ready) return;
+		const search = "document.querySelector('.help-view aside input')";
+		const article = "document.querySelector('.help-view article')";
+		const press = key => js(win, "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: " + JSON.stringify(key) + " }))");
+		await js(win, search + ".value = 'GLB'; " + search + ".dispatchEvent(new Event('input'))");
+		await click('header button:nth-child(3)');
+		await click('header button[title="Back"]');
+		check('Hilfe: Zurück stellt die Suche wieder her', await js(win, search + ".value === 'GLB' && document.querySelectorAll('.help-view nav button').length === 1"));
+		await js(win, search + '.focus()');
+		await press('Enter');
+		check('Hilfe: LoadMesh mit Beispiel', await has('article #example'));
+		if (process.env.UI_SHOT) {
+			await sleep(250);
+			fs.writeFileSync(path.join(process.env.UI_SHOT, 'help.png'), (await win.webContents.capturePage()).toPNG());
+		}
+		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }))`);
+		check('Hilfe: Strg+F sucht im Artikel', await js(win, `document.activeElement.matches('.help-view header input')`));
+		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+		await press('Escape');
+		check('Hilfe: Esc leert erst die Suche', await js(win, search + ".value === '' && window.__ide.app.documents.active.page === 'help'"));
+		const background = "getComputedStyle(document.querySelector('.help-view')).backgroundColor";
+		const dark = await js(win, background);
+		await js(win, "window.__ide.app.settings.set('workbench.theme', 'light')");
+		check('Hilfe: helles Theme im offenen Reiter', await waitFor(win, background + ' !== ' + JSON.stringify(dark), 1500));
+		await js(win, article + ".scrollTop = 180");
+		await click('nav [data-article="command.startnetgame"]');
+		check('Hilfe: Netzwerk', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('DirectPlay')`));
+		await click('header button[title="Back"]');
+		check('Hilfe: Zurück', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('crate.glb')`));
+		check('Hilfe: Scrollposition wiederhergestellt', await js(win, article + ".scrollTop === 180"));
+		await click('header button[title="Forward"]');
+		check('Hilfe: Vor', await has('article #returns'));
+		await press('Escape');
+		check('Hilfe: zurück zum unveränderten Quelltext', await js(win, 'window.__ide.app.documents.active.id === ' + source + " && window.__ide.app.documents.active.text === 'Print 42'"));
+		await js(win, "void window.__ide.app.run('help.open', 'plugin.bltzsteam.steaminit'); 0");
+		check('Hilfe: Steam ohne SDK', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('SteamInit(480)')`));
+		await js(win, `window.__ide.app.settings.set('workbench.language', 'de')`);
+		check('Hilfe: Englischer Artikel bei deutscher Oberfläche', await has('header button[title="Zurück"]') &&
+			await has('article[lang="en"] #example'));
+		await click('article .help-actions button:nth-child(2)');
+		check('Hilfe: Beispiel in neuem Reiter', await js(win, `window.__ide.app.documents.active.text.includes('SteamInit(480)') &&
+			window.__ide.app.documents.list().filter(d => d.page === 'help').length === 1`));
+		check('Hilfe: keine Konsolenfehler', !errors.length, errors.join(' | '));
+	} finally {
+		win.destroy();
+	}
+}
+
 async function scenarioNormal() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	const { win, errors, started } = await openWindow(dir);
@@ -2207,6 +2266,7 @@ app.whenReady().then(async () => {
 	const only = (process.env.UI_ONLY || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 	const scenarios = {
 		Normal: scenarioNormal,
+		Help: scenarioHelp,
 		LaunchFilesAndAbschalten: scenarioLaunchFilesAndAbschalten,
 		Editor: scenarioEditor,
 		Build: scenarioBuild,

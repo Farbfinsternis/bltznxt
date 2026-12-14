@@ -83,9 +83,10 @@ mkdir -p "$OUT"
 # The version is part of the built renderer ("About"): build it fresh
 if [ "$BUILD" = 1 ]; then
     log "... vite build (ide)"
-    (cd "$ROOT/ide" && npx vite build --logLevel warn)
+    (cd "$ROOT/ide" && npm run build -- --logLevel warn)
 fi
-[ -f "$ROOT/ide/dist/index.html" ] || fail "ide/dist missing - run 'npx vite build' in ide/"
+[ -f "$ROOT/ide/dist/help/index.json" ] || fail "offline help missing - run 'npm run build' in ide/"
+[ -f "$ROOT/ide/dist/index.html" ] || fail "ide/dist missing - run 'npm run build' in ide/"
 
 log "... compiler"
 mkdir -p "$OUT/bin" "$OUT/src/compiler"

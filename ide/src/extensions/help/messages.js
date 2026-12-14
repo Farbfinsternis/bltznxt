@@ -1,0 +1,33 @@
+export default {
+	en: {
+		'help.missing': 'Help files unavailable. Rebuild with npm run help or reinstall the IDE.',
+		'help.related': 'See also',
+		'help.loading': 'Loading help…',
+		'help.copy': 'Copy',
+		'help.copied': 'Copied',
+		'help.title': 'Help',
+		'help.open': 'BLTZNXT Help',
+		'help.back': 'Back',
+		'help.forward': 'Forward',
+		'help.home': 'Home',
+		'help.search': 'Search help',
+		'help.find': 'Find in article',
+		'help.empty': 'No matching articles',
+		'help.example': 'Open in editor',
+		'help.commands': 'Command reference',
+		'help.plugins': 'Plugins',
+		'help.language': 'English',
+		'help.start': 'Choose a command or search by name or topic.',
+		'help.extended': 'Extended',
+		'help.changed': 'Changed',
+		'help.plugin': 'Plugin',
+		'help.unknown': 'Availability unknown',
+		'help.absent': 'Not installed for this program',
+		'help.blocked': 'Approval required',
+		'help.conflict': 'Command conflict',
+		'help.available': 'Available',
+		'help.meshes': 'Meshes',
+		'help.networking': 'Networking',
+		'help.multiplayer': 'Multiplayer'
+	}
+};

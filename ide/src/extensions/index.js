@@ -8,6 +8,7 @@
 // dieselbe Form an; für die Paritätsphase (PLAN.md, P1–P5) kommen die
 // eingebauten Funktionen als weitere Einträge dazu.
 
+import help from './help/index.js';
 import workbench from './workbench/index.js';
 import toolchain from './toolchain/index.js';
 import languageBlitz from './language-blitz/index.js';
@@ -26,4 +27,4 @@ import gameFolder from './game-folder/index.js';
 import steamUpload from './steam-upload/index.js';
 import localeDe from './locale-de/index.js';
 
-export const builtinExtensions = [workbench, themes, toolchain, languageBlitz, editor, outline, files, buildRun, debuggerExtension, explorer, settingsPage, projects, localeDe, packages, steam, gameFolder, steamUpload];
+export const builtinExtensions = [workbench, help, themes, toolchain, languageBlitz, editor, outline, files, buildRun, debuggerExtension, explorer, settingsPage, projects, localeDe, packages, steam, gameFolder, steamUpload];
