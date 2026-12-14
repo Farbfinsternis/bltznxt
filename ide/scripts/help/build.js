@@ -23,9 +23,7 @@ const REPO = path.resolve(IDE, '..');
 const FIRST_LANG = 'en';
 // Kennzeichen eines Ausgabeordners, den der Generator angelegt hat (mit der Liste seiner Dateien)
 const MARKER = '.bltznxt-help';
-const WEIGHT = { symbol: 10, title: 8, alias: 6, heading: 3, summary: 2 };
-const STOP = new Set(['the', 'and', 'for', 'from', 'with', 'that', 'this', 'are', 'its', 'into', 'returns', 'return', 'when', 'than', 'one', 'not']);
-
+const WEIGHT = { symbol: 10, title: 8, alias: 6, heading: 3, summary: 2, body: 1 };
 function walk(dir) {
 	let out = [];
 	let entries;
@@ -56,10 +54,25 @@ function languages(helpDir) {
 }
 
 function words(text) {
-	return String(text)
-		.toLowerCase()
-		.split(/[^a-z0-9äöüß]+/)
-		.filter((w) => w.length >= 3 && !STOP.has(w));
+	return text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+}
+
+// Only visible text from the generator's HTML, including tables and code.
+function bodyWords(html) {
+	return words(html.replace(/<[^>]*>|&(?:amp|lt|gt|quot);/g, ' '));
+}
+
+// A reference must resolve to a file that will actually ship under its root.
+function validFile(base, file, folder) {
+	const parts = file.split('/');
+	if (parts[0] !== folder || parts.some(p => !p || p === '.' || p === '..' || /[\\:\0]/.test(p))) return false;
+	let current = base;
+	for (const [i, part] of parts.entries()) {
+		current = path.join(current, part);
+		const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+		if (!stat || (i === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())) return false;
+	}
+	return true;
 }
 
 /**
@@ -129,50 +142,66 @@ async function buildHelp(opts = {}) {
 		}
 	}
 	const first = byLang.get(FIRST_LANG);
+	if (!first.size) errors.push({ file: rel(helpDir), line: 0, message: 'no English articles found' });
 
 	// ---- Querbezüge ------------------------------------------------------------------------------
 	for (const [lang, ids] of byLang) {
 		for (const a of ids.values()) {
 			if (lang !== FIRST_LANG && !first.has(a.data.id)) errors.push({ file: a.file, line: 1, message: `no English article with id "${a.data.id}"` });
+			const original = first.get(a.data.id);
+			if (lang !== FIRST_LANG && original) {
+				for (const key of ['kind', 'symbol', 'plugin']) {
+					if (a.data[key] !== original.data[key]) errors.push({ file: a.file, line: 1, message: key + ' differs from ' + original.file });
+				}
+			}
 			for (const id of a.data.see) if (!first.has(id)) errors.push({ file: a.file, line: 1, message: `see: unknown id "${id}"` });
 			for (const l of a.links) {
 				const target = ids.get(l.id) || first.get(l.id);
 				if (!target) errors.push({ file: a.file, line: l.line, message: `link to unknown id "${l.id}"` });
 				else if (l.anchor && !target.headings.some((h) => h.anchor === l.anchor)) errors.push({ file: a.file, line: l.line, message: `link to unknown heading "${l.id}#${l.anchor}"` });
 			}
-			if (a.data.example && !fs.existsSync(path.join(helpDir, a.data.example))) errors.push({ file: a.file, line: 1, message: `example not found: ${a.data.example}` });
-			for (const s of a.data.samples) if (!fs.existsSync(path.join(REPO, s))) errors.push({ file: a.file, line: 1, message: `sample not found: ${s}` });
+			if (a.data.example && !validFile(helpDir, a.data.example, 'examples')) errors.push({ file: a.file, line: 1, message: `example not found: ${a.data.example}` });
+			for (const s of a.data.samples) if (!validFile(REPO, s, 'samples')) errors.push({ file: a.file, line: 1, message: `sample not found: ${s}` });
 		}
 	}
 
 	// ---- Schnappschuss und Abdeckung --------------------------------------------------------------
 	const catalogs = readCatalogs(path.join(helpDir, 'catalog'), { errors, warnings, repo: REPO });
 	let snapshot = opts.snapshot === undefined ? await compilerSnapshot(opts.compilerPath).catch(() => null) : opts.snapshot;
-	if (!snapshot) warnings.push({ file: '', line: 0, message: 'no compiler: index without symbol snapshot and coverage (pass --compiler)' });
+	if (!snapshot) warnings.push({ file: '', line: 0, message: 'no compiler: only catalog symbols are available for coverage (pass --compiler)' });
 	const compilerAnswered = Boolean(snapshot);
 	snapshot = addCatalogs(snapshot, catalogs);
 
-	const documented = new Set([...first.values()].filter((a) => a.data.symbol).map((a) => a.data.symbol.toLowerCase()));
-	const coverage = { commands: { total: 0, documented: 0, missing: [] }, keywords: { total: 0, documented: 0, missing: [] }, plugins: {} };
-	if (compilerAnswered) {
-		for (const c of snapshot.commands) {
-			const bucket = c.plugin ? (coverage.plugins[c.plugin] ||= { total: 0, documented: 0, missing: [] }) : coverage.commands;
-			bucket.total++;
-			if (documented.has(c.name.toLowerCase())) bucket.documented++;
-			else bucket.missing.push(c.name);
+	const bucket = () => ({ total: 0, documented: 0, missing: [] });
+	const coverage = { commands: bucket(), keywords: bucket(), constants: bucket(), plugins: Object.create(null) };
+	const known = new Map();
+	function count(kind, name, plugin, group) {
+		const key = name.toLowerCase();
+		known.set(key, { kind, plugin: plugin || null });
+		group.total++;
+		const article = bySymbol.get(key);
+		if (article?.kind === kind && (article.plugin || null) === (plugin || null)) group.documented++;
+		else group.missing.push(name);
+	}
+	const bySymbol = new Map();
+	for (const { data } of first.values()) if (data.symbol) bySymbol.set(data.symbol.toLowerCase(), data);
+	for (const c of snapshot.commands) {
+		count('command', c.name, c.plugin, c.plugin ? (coverage.plugins[c.plugin] ||= bucket()) : coverage.commands);
+	}
+	for (const k of snapshot.keywords) count('keyword', k, null, coverage.keywords);
+	for (const c of snapshot.constants) count('constant', c.name, c.plugin, coverage.constants);
+	for (const a of first.values()) {
+		const { symbol, kind, plugin } = a.data;
+		if (!symbol) continue;
+		const expected = known.get(symbol.toLowerCase());
+		if (!expected && compilerAnswered) {
+			warnings.push({ file: a.file, line: 1, message: 'the compiler does not know symbol "' + symbol + '"' });
+		} else if (expected && (expected.kind !== kind || expected.plugin !== (plugin || null))) {
+			warnings.push({ file: a.file, line: 1, message: symbol + ' should be a ' + expected.kind + ' from ' + (expected.plugin || 'the core language') });
 		}
-		for (const k of snapshot.keywords) {
-			coverage.keywords.total++;
-			if (documented.has(k.toLowerCase())) coverage.keywords.documented++;
-			else coverage.keywords.missing.push(k);
-		}
-		const known = new Set([...snapshot.commands.map((c) => c.name), ...snapshot.keywords, ...snapshot.constants.map((k) => k.name)].map((n) => n.toLowerCase()));
-		for (const a of first.values()) {
-			if (a.data.symbol && !known.has(a.data.symbol.toLowerCase())) warnings.push({ file: a.file, line: 1, message: `the compiler does not know symbol "${a.data.symbol}"` });
-		}
-		for (const [name, b] of [['commands', coverage.commands], ['keywords', coverage.keywords], ...Object.entries(coverage.plugins)]) {
-			if (b.missing.length) warnings.push({ file: '', line: 0, message: `coverage ${name}: ${b.documented}/${b.total} documented` });
-		}
+	}
+	for (const [name, b] of [['commands', coverage.commands], ['keywords', coverage.keywords], ['constants', coverage.constants], ...Object.entries(coverage.plugins)]) {
+		if (b.missing.length) warnings.push({ file: '', line: 0, message: 'coverage ' + name + ': ' + b.documented + '/' + b.total + ' documented' });
 	}
 
 	// ---- Index ------------------------------------------------------------------------------------
@@ -219,6 +248,7 @@ async function buildHelp(opts = {}) {
 			}
 			for (const h of a.headings) for (const w of words(h.text)) add(w, id, WEIGHT.heading);
 			for (const w of words(d.summary)) add(w, id, WEIGHT.summary);
+			for (const w of new Set(bodyWords(a.html))) add(w, id, WEIGHT.body);
 		}
 		search[lang] = [...terms.values()].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : y[2] - x[2]));
 	}
@@ -256,6 +286,7 @@ async function buildHelp(opts = {}) {
 		for (const w of warnings) if (w.level !== 'info') errors.push({ ...w, message: w.message + ' (strict)' });
 	}
 	const report = {
+		compiler: snapshot.compiler || null,
 		ok: errors.length === 0,
 		articles: Object.fromEntries(langs.map((l) => [l, byLang.get(l).size])),
 		errors,

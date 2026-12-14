@@ -58,6 +58,10 @@ aliases: [glb, gltf, load model]
 | `aliases` | optional | Extra search terms: old names, misspellings, words a user might type (`DirectPlay`, `userlib`). |
 
 Unknown keys are an error, so typos do not silently lose data.
+Translations share the English article's `kind`, `symbol` and `plugin`.
+Use forward slashes for file references. Each `example` must name a regular
+file under `ide/help/examples/` and each `samples` entry a regular file under
+`samples/`. Paths cannot contain parent segments or symbolic links.
 
 ## Body
 
@@ -141,7 +145,11 @@ ide/public/help/
   English and says so.
 - `symbols` maps the lower-case symbol to the ID: the lookup for F1 and hover.
 - `search` lists `[term, id, weight]` per language: symbol 10, title 8, alias 6,
-  heading 3, word of the summary 2. The help tab ranks with it, no full text at runtime.
+  heading 3, summary 2, body 1. The generator indexes visible words in paragraphs,
+  tables and code blocks once per article at their highest weight. It excludes HTML
+  tags and link destinations. The help tab matches all query words, ignores case
+  and type signs, and ranks exact terms above prefixes and substrings at equal
+  weight. German searches also use English terms.
 - `snapshot` is what the compiler said when the index was built (`+k`, `-plugin-list`
   without a source, plus the Steam catalog). The IDE uses it only when no compiler
   answers; then it shows "from help index <version>".
@@ -153,6 +161,17 @@ ide/public/help/
 
 ## Checks
 
+From `ide/`, run `npm run help` to refresh the index and `public/help/report.json`.
+Use `npm run help -- --compiler <path>` to select a compiler. To check a draft
+without replacing the development index, pass `--out <new-directory>`.
+
+The report records the compiler version, article counts per language, diagnostics
+and coverage. Each coverage group lists `total`, `documented` and `missing`.
+Core commands, keywords and constants have separate groups. Plugin commands
+are grouped by plugin under `coverage.plugins`. Constants include plugin constants.
+A match requires the same case-insensitive symbol name, kind and plugin.
+Without a compiler, only bundled catalogs contribute to coverage.
+
 Errors (the generator exits with 1):
 
 - Front matter missing, unknown key, missing required key, invalid `id` or `kind`
@@ -160,10 +179,11 @@ Errors (the generator exits with 1):
 - An ID in `see` or in a `help:` link that does not exist
 - `example` or `samples` path that does not exist
 - Markdown outside the subset
-- A German article whose `id` has no English article
+- No English articles, a missing English original or inconsistent translation metadata
 
 Warnings (in `report.json`, error only with `--strict`):
 
-- A built-in command or keyword of the compiler without an article (coverage)
+- A command, keyword or constant without a matching article (coverage)
+- A symbol whose kind or plugin differs from the compiler or catalog
 - `compat` other than `original` without `## Differences to Blitz3D`
 - An article for a symbol the compiler does not know (removed or misspelled)

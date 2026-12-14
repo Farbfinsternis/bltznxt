@@ -221,10 +221,10 @@ async function scenarioHelp() {
 		const search = "document.querySelector('.help-view aside input')";
 		const article = "document.querySelector('.help-view article')";
 		const press = key => js(win, "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: " + JSON.stringify(key) + " }))");
-		await js(win, search + ".value = 'GLB'; " + search + ".dispatchEvent(new Event('input'))");
+		await js(win, search + ".value = 'crate.glb pivot'; " + search + ".dispatchEvent(new Event('input'))");
 		await click('header button:nth-child(3)');
 		await click('header button[title="Back"]');
-		check('Hilfe: Zurück stellt die Suche wieder her', await js(win, search + ".value === 'GLB' && document.querySelectorAll('.help-view nav button').length === 1"));
+		check('Hilfe: Zurück stellt die Suche wieder her', await js(win, search + ".value === 'crate.glb pivot' && document.querySelector('.help-view nav button')?.dataset.article === 'command.loadmesh'"));
 		await js(win, search + '.focus()');
 		await press('Enter');
 		check('Hilfe: LoadMesh mit Beispiel', await has('article #example'));
