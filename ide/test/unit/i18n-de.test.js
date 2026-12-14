@@ -28,6 +28,7 @@ import gameFolder from '../../src/extensions/game-folder/index.js';
 import steamUpload from '../../src/extensions/steam-upload/index.js';
 import toolchain from '../../src/extensions/toolchain/index.js';
 // editor und workbench laden Monaco bzw. package.json: ihre Texte liegen deshalb in messages.js
+import helpMessages from '../../src/extensions/help/messages.js';
 import editorMessages from '../../src/extensions/editor/messages.js';
 import workbenchMessages from '../../src/extensions/workbench/messages.js';
 import languageMessages from '../../src/extensions/language-blitz/messages.js';
@@ -41,7 +42,7 @@ const SRC = path.join(here, '..', '..', 'src');
 const tables = [
 	buildRun.messages, explorer.messages, files.messages, outlineMessages, projects.messages,
 	settingsPage.messages, themes.messages, toolchain.messages, steam.messages, gameFolder.messages, steamUpload.messages, editorMessages, workbenchMessages,
-	packagesMessages, debuggerMessages, languageMessages, { en: PACKAGE_PROBLEM_MESSAGES }
+	helpMessages, packagesMessages, debuggerMessages, languageMessages, { en: PACKAGE_PROBLEM_MESSAGES }
 ];
 /** @type {Record<string, string>} */
 const en = Object.assign({}, ...tables.map((m) => m.en));

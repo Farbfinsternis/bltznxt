@@ -199,6 +199,8 @@ def add_ide(out):
     app = ide / "resources" / "app"
     if not (ROOT / "ide" / "dist" / "index.html").exists():
         raise SystemExit("ide/dist fehlt - erst 'npm run build' in ide/")
+    if not (ROOT / "ide" / "dist" / "help" / "index.json").is_file():
+        raise SystemExit("ide/dist/help fehlt - erst 'npm run build' in ide/")
     copy_tree(ROOT / "ide" / "dist", app / "dist")
     copy_tree(ROOT / "ide" / "electron", app / "electron")
     copy_file(ROOT / "ide" / "electron-main.js", app / "electron-main.js")

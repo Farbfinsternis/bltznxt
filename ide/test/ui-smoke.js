@@ -103,6 +103,168 @@ const dialogOpen = (win) => js(win, `document.querySelector('.dialog') !== null`
 const setEditorText = (win, text) =>
 	js(win, `window.__ide.app.services.get('editor').monaco.editor.getModel().setValue(${JSON.stringify(text)})`);
 
+async function scenarioQuickHelp() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt quick help '));
+	const { win, errors } = await openWindow(dir, { offscreen: Boolean(process.env.UI_SHOT) });
+	try {
+		const app = 'window.__ide.app';
+		const editor = app + ".services.get('editor').monaco.editor";
+		const doc = await js(win, `${app}.documents.open({text:'mesh = LoadMesh("test.glb")\\nPrint missingName\\nGlobal Mine\\n; LoadMesh\\nSteamInit(480)'}).id`);
+		const status = `document.querySelector('[data-status="help.quick"]')?.textContent || ''`;
+		const move = (lineNumber, column) => js(win, `${editor}.focus(); ${editor}.setPosition({ lineNumber: ${lineNumber}, column: ${column} }); 0`);
+		const f1 = () => js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+			key: 'F1', code: 'F1', keyCode: 112, bubbles: true, cancelable: true
+		}))`);
+		const ready = await waitFor(win, `${app}.services.get('helpIndex').bySymbol('LoadMesh') && ${app}.services.has('blitzSymbols') && ${app}.services.get('toolchain').info`, 3500);
+		check('F1: Index und Symbolauflösung bereit', ready, errors.join(' | '));
+		if (!ready) return;
+		await move(1, 10);
+		const compiler = await js(win, `${app}.services.get('toolchain').info.available`);
+		if (compiler) await waitFor(win, `${app}.services.get('blitzSymbols').atCursor().resolution.kind === 'command'`, 3000);
+		await f1();
+		const first = await js(win, status);
+		check('F1: Kurztext statt Palette', first.includes('LoadMesh') && first.includes('single mesh') && (!compiler || first.includes('file$')), first);
+		if (process.env.UI_SHOT) {
+			await sleep(250);
+			fs.writeFileSync(path.join(process.env.UI_SHOT, 'quick-help.png'), (await win.webContents.capturePage()).toPNG());
+		}
+		await js(win, `${editor}.trigger('test', 'editor.action.showHover', null); 0`);
+		check('F1: Hover zeigt denselben Kurztext', await waitFor(win,
+			`[...document.querySelectorAll('.monaco-hover')].some(h => h.textContent.includes('single mesh'))`, 2500));
+		if (process.env.UI_SHOT) {
+			await sleep(250);
+			fs.writeFileSync(path.join(process.env.UI_SHOT, 'quick-hover.png'), (await win.webContents.capturePage()).toPNG());
+		}
+		await move(2, 8);
+		check('F1: Cursorwechsel löscht den Hinweis', !(await js(win, status)));
+		await move(1, 11);
+		await f1();
+		await move(1, 12);
+		await f1();
+		check('F1: zweiter Druck im gleichen Wort öffnet den Artikel', await waitFor(win,
+			`${app}.documents.active.page === 'help' && document.querySelector('.help-view article #example')`, 2500));
+		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+		check('F1: Esc kehrt in den Quelltext zurück', await waitFor(win, `${app}.documents.active.id === ${doc} && ${editor}.hasTextFocus()`, 1500));
+		await move(5, 3);
+		await f1();
+		await f1();
+		check('F1: SteamInit ist auch ohne Plugin dokumentiert', await waitFor(win,
+			`${app}.documents.active.page === 'help' && document.querySelector('.help-view article')?.textContent.includes('SteamInit(480)')`, 1500));
+		await js(win, `${app}.documents.activate(${doc})`);
+		await move(2, 10);
+		await f1();
+		check('F1: unbekanntes Wort führt zur Suche', await waitFor(win, `document.querySelector('.help-view aside input').value === 'missingName'`, 1500));
+		await js(win, `${app}.documents.activate(${doc})`);
+		await move(3, 10);
+		await f1();
+		await f1();
+		check('F1: eigene Variable bleibt im Editor', await js(win, `${app}.documents.active.id === ${doc} && (${status}).includes('Mine')`));
+		await move(4, 6);
+		await f1();
+		check('F1: Kommentar führt zur Startseite', await waitFor(win, `${app}.documents.active.page === 'help' && !!document.querySelector('.help-entry')`, 1500));
+		await js(win, `${app}.documents.activate(${doc})`);
+		await move(1, 10);
+		await f1();
+		await js(win, `${app}.settings.set('workbench.language', 'de')`);
+		await f1();
+		check('F1: Sprachwechsel beginnt die Folge neu', await waitFor(win,
+			`${app}.documents.active.id === ${doc} && (${status}).includes('F1 für Artikel')`, 1500));
+
+		// Zwei Projektordner bei unverändertem Cursor. Die zweite Toolchain-Antwort
+		// bleibt absichtlich aus, bis der Zustand dazwischen geprüft ist.
+		await move(5, 3);
+		await js(win, `(() => {
+			const app = window.__ide.app;
+			const a = ${JSON.stringify(path.join(dir, 'A', 'main.bb'))};
+			const b = ${JSON.stringify(path.join(dir, 'B', 'main.bb'))};
+			const projects = app.services.get('projects');
+			const toolchain = app.services.get('toolchain');
+			toolchain.symbols = file => file === a
+				? Promise.resolve({ commands: [{ name: 'SteamInit', plugin: 'bltzsteam', signature: '[appid]', params: ['[appid]'], call: true }], keywords: [] })
+				: new Promise(resolve => { window.finishSymbols = () => resolve({ commands: [], keywords: [] }); });
+			projects.buildTarget = () => ({ file: a });
+			app.services.get('sourceContext').refresh();
+			window.switchProject = () => {
+				projects.buildTarget = () => ({ file: b });
+				app.services.get('sourceContext').refresh();
+			};
+		})()`);
+		const symbol = app + ".services.get('blitzSymbols').atCursor().resolution";
+		check('F1: Plugin in Projekt A', await waitFor(win, symbol + ".plugin === 'bltzsteam'", 1500));
+		await f1();
+		check('F1: Plugin-Signatur in A', (await js(win, status)).includes('[appid]'));
+		await js(win, 'window.switchProject()');
+		check('F1: beim Wechsel nach B sofort ohne Plugin aus A', await js(win, `!${symbol}.plugin && !(${status})`));
+		await js(win, 'window.finishSymbols()');
+		await f1();
+		check('F1: in B nur Dokumentation', await js(win, `(${status}).includes('Nur Dokumentation') && ${app}.documents.active.id === ${doc}`));
+		await key(win, { key: 'P', ctrlKey: true, shiftKey: true });
+		check('F1: Strg+Umschalt+P öffnet die Palette', await waitFor(win, `document.activeElement.matches('.quick-input-widget input[role="combobox"]') && document.activeElement.getClientRects().length > 0`, 2000));
+		check('F1: keine Konsolenfehler', !errors.length, errors.join(' | '));
+	} finally {
+		win.destroy();
+	}
+}
+
+async function scenarioHelp() {
+	const { win, errors, started } = await openWindow(fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt help ')), { offscreen: Boolean(process.env.UI_SHOT) });
+	try {
+		check('Hilfe: IDE geladen', started);
+		const source = await js(win, "window.__ide.app.documents.open({text:'Print 42'}).id");
+		await js(win, `document.querySelector('.menu-title[data-menu="help"]').click()`);
+		await js(win, `document.querySelector('[data-command="help.open"]').click()`);
+		const has = selector => waitFor(win, '!!document.querySelector(' + JSON.stringify('.help-view ' + selector) + ')', 3000);
+		const click = selector => js(win, 'document.querySelector(' + JSON.stringify('.help-view ' + selector) + ').click()');
+		const ready = await has('nav [data-article="command.loadmesh"]');
+		check('Hilfe: Offline-Index', ready, errors.join(' | '));
+		if (!ready) return;
+		const search = "document.querySelector('.help-view aside input')";
+		const article = "document.querySelector('.help-view article')";
+		const press = key => js(win, "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: " + JSON.stringify(key) + " }))");
+		await js(win, search + ".value = 'GLB'; " + search + ".dispatchEvent(new Event('input'))");
+		await click('header button:nth-child(3)');
+		await click('header button[title="Back"]');
+		check('Hilfe: Zurück stellt die Suche wieder her', await js(win, search + ".value === 'GLB' && document.querySelectorAll('.help-view nav button').length === 1"));
+		await js(win, search + '.focus()');
+		await press('Enter');
+		check('Hilfe: LoadMesh mit Beispiel', await has('article #example'));
+		if (process.env.UI_SHOT) {
+			await sleep(250);
+			fs.writeFileSync(path.join(process.env.UI_SHOT, 'help.png'), (await win.webContents.capturePage()).toPNG());
+		}
+		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }))`);
+		check('Hilfe: Strg+F sucht im Artikel', await js(win, `document.activeElement.matches('.help-view header input')`));
+		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+		await press('Escape');
+		check('Hilfe: Esc leert erst die Suche', await js(win, search + ".value === '' && window.__ide.app.documents.active.page === 'help'"));
+		const background = "getComputedStyle(document.querySelector('.help-view')).backgroundColor";
+		const dark = await js(win, background);
+		await js(win, "window.__ide.app.settings.set('workbench.theme', 'light')");
+		check('Hilfe: helles Theme im offenen Reiter', await waitFor(win, background + ' !== ' + JSON.stringify(dark), 1500));
+		await js(win, article + ".scrollTop = 180");
+		await click('nav [data-article="command.startnetgame"]');
+		check('Hilfe: Netzwerk', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('DirectPlay')`));
+		await click('header button[title="Back"]');
+		check('Hilfe: Zurück', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('crate.glb')`));
+		check('Hilfe: Scrollposition wiederhergestellt', await js(win, article + ".scrollTop === 180"));
+		await click('header button[title="Forward"]');
+		check('Hilfe: Vor', await has('article #returns'));
+		await press('Escape');
+		check('Hilfe: zurück zum unveränderten Quelltext', await js(win, 'window.__ide.app.documents.active.id === ' + source + " && window.__ide.app.documents.active.text === 'Print 42'"));
+		await js(win, "void window.__ide.app.run('help.open', 'plugin.bltzsteam.steaminit'); 0");
+		check('Hilfe: Steam ohne SDK', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('SteamInit(480)')`));
+		await js(win, `window.__ide.app.settings.set('workbench.language', 'de')`);
+		check('Hilfe: Englischer Artikel bei deutscher Oberfläche', await has('header button[title="Zurück"]') &&
+			await has('article[lang="en"] #example'));
+		await click('article .help-actions button:nth-child(2)');
+		check('Hilfe: Beispiel in neuem Reiter', await js(win, `window.__ide.app.documents.active.text.includes('SteamInit(480)') &&
+			window.__ide.app.documents.list().filter(d => d.page === 'help').length === 1`));
+		check('Hilfe: keine Konsolenfehler', !errors.length, errors.join(' | '));
+	} finally {
+		win.destroy();
+	}
+}
+
 async function scenarioNormal() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt-ui-'));
 	const { win, errors, started } = await openWindow(dir);
@@ -2207,6 +2369,8 @@ app.whenReady().then(async () => {
 	const only = (process.env.UI_ONLY || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 	const scenarios = {
 		Normal: scenarioNormal,
+		Help: scenarioHelp,
+		QuickHelp: scenarioQuickHelp,
 		LaunchFilesAndAbschalten: scenarioLaunchFilesAndAbschalten,
 		Editor: scenarioEditor,
 		Build: scenarioBuild,
