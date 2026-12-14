@@ -179,8 +179,16 @@ async function scenarioQuickHelp() {
 			const b = ${JSON.stringify(path.join(dir, 'B', 'main.bb'))};
 			const projects = app.services.get('projects');
 			const toolchain = app.services.get('toolchain');
-			toolchain.symbols = file => file === a
-				? Promise.resolve({ commands: [{ name: 'SteamInit', plugin: 'bltzsteam', signature: '[appid]', params: ['[appid]'], call: true }], keywords: [] })
+			toolchain.context = file => file === a
+				? Promise.resolve({
+					status: 'ok', keywords: [],
+					plugins: [{ name: 'bltzsteam', version: '0.6', trusted: true }, { name: 'demo', local: true, version: '1.2', trusted: false }],
+					conflicts: [{ name: 'LoadMesh', plugin: 'demo', text: 'Built-in command' }],
+					commands: [
+						{ name: 'SteamInit', plugin: 'bltzsteam', signature: '[appid]', params: ['[appid]'], call: true },
+						{ name: 'DemoAdd', plugin: 'demo', signature: 'a,b', params: ['a','b'], call: true, help: '<em>Demo</em>' }
+					]
+				})
 				: new Promise(resolve => { window.finishSymbols = () => resolve({ commands: [], keywords: [] }); });
 			projects.buildTarget = () => ({ file: a });
 			app.services.get('sourceContext').refresh();
@@ -191,10 +199,19 @@ async function scenarioQuickHelp() {
 		})()`);
 		const symbol = app + ".services.get('blitzSymbols').atCursor().resolution";
 		check('F1: Plugin in Projekt A', await waitFor(win, symbol + ".plugin === 'bltzsteam'", 1500));
+		await js(win, "void window.__ide.app.run('help.open', '@plugin:demo'); 0");
+		check('Plugins: Konflikt in A', await waitFor(win,
+			`document.querySelector('.help-view [data-plugin-status="conflict"]') && document.querySelector('.help-view article').textContent.includes('Built-in command')`, 1500));
+		await js(win, `document.querySelector('.help-view article [data-article="@symbol:demo:demoadd"]').click()`);
+		check('Plugins: nicht freigegeben, Beschreibung als Text', await js(win,
+			`!!document.querySelector('.help-view [data-plugin-status="blocked"]') && document.querySelector('.help-view article').textContent.includes('<em>Demo</em>') && !document.querySelector('.help-view article em')`));
+		await js(win, `${app}.documents.activate(${doc})`);
+		await move(5, 3);
 		await f1();
 		check('F1: Plugin-Signatur in A', (await js(win, status)).includes('[appid]'));
 		await js(win, 'window.switchProject()');
 		check('F1: beim Wechsel nach B sofort ohne Plugin aus A', await js(win, `!${symbol}.plugin && !(${status})`));
+		check('Plugins: kein Eintrag aus A in B', await js(win, `!${app}.services.get('helpIndex').items.has('@plugin:demo')`));
 		await js(win, 'window.finishSymbols()');
 		await f1();
 		check('F1: in B nur Dokumentation', await js(win, `(${status}).includes('Nur Dokumentation') && ${app}.documents.active.id === ${doc}`));
@@ -259,6 +276,16 @@ async function scenarioHelp() {
 		await click('article .help-actions button:nth-child(2)');
 		check('Hilfe: Beispiel in neuem Reiter', await js(win, `window.__ide.app.documents.active.text.includes('SteamInit(480)') &&
 			window.__ide.app.documents.list().filter(d => d.page === 'help').length === 1`));
+		await js(win, "void window.__ide.app.run('help.open', ''); 0");
+		await click('header button:nth-child(4)');
+		await click('article [data-article="@plugin:bltzsteam"]');
+		check('Plugins: Steam-Katalog und Konstanten', await has('article [data-plugin-status]') &&
+			await waitFor(win, article + ".textContent.includes('SteamEventOverlay')"));
+		await click('article [data-article="plugin.bltzsteam.steaminit"]');
+		check('Plugins: vorhandener SteamInit-Artikel', await has('article #example'));
+		await click('article [data-article="topic.plugins.migration"]');
+		check('Plugins: Migration von UserLibs und CallDLL', await waitFor(win,
+			article + ".textContent.includes('CallDLL') && " + article + ".textContent.includes('UserLibs')"));
 		check('Hilfe: keine Konsolenfehler', !errors.length, errors.join(' | '));
 	} finally {
 		win.destroy();

@@ -12,6 +12,7 @@
 	gap: 6px;
 }
 .help-view header {
+	flex-wrap: wrap;
 	grid-column: 1 / -1;
 	padding: 6px 12px;
 	border-bottom: 1px solid var(--border);
@@ -107,6 +108,8 @@
 	margin: 8px 0;
 }
 .help-actions { justify-content: flex-end; font-size: .9em; }
+.help-view [data-plugin-status="available"] { border: 1px solid var(--accent); }
+.help-view [data-plugin-status="conflict"], .help-view [data-plugin-status="blocked"] { border: 1px solid currentColor; }
 .help-entry { padding: 18px 0; border-top: 1px solid var(--border); }
 .help-entry:first-of-type { margin-top: 24px; }
 .help-entry button, .help-view .help-inline {

@@ -1,5 +1,5 @@
 import { h } from '../../shell/dom.js';
-import { search, visit, pluginStatus } from './catalog.js';
+import { search, visit } from './catalog.js';
 
 async function read(path) {
 	const response = await fetch('help/' + path);
@@ -22,7 +22,7 @@ export function mountHelp(root, ctx, state) {
 	const forward = button('→', () => move(1), { title: t('help.forward'), 'aria-label': t('help.forward') });
 	const home = button(t('help.home'), () => go(''));
 	const frame = h('section', { class: 'help-view' },
-		h('header', {}, back, forward, home, crumb, find),
+		h('header', {}, back, forward, home, button(t('help.plugins'), () => go('@plugins')), crumb, find),
 		h('aside', {}, searchBox, list), body);
 	root.replaceChildren(frame);
 
@@ -94,18 +94,34 @@ export function mountHelp(root, ctx, state) {
 		}
 	}
 
-	const sources = ctx.services.tryGet('sourceContext');
-	let statusRequest = 0;
-	async function refreshPlugin() {
-		const badge = body.querySelector('[data-plugin-status]');
-		const item = items?.get(current().id);
-		if (!badge || !item?.plugin) return;
-		const request = ++statusRequest;
-		badge.textContent = t('help.unknown');
-		try {
-			const context = await ctx.services.tryGet('toolchain')?.context?.(sources?.get().source || '');
-			if (request === statusRequest && badge.isConnected) badge.textContent = t('help.' + pluginStatus(item, context));
-		} catch { /* Offline articles stay readable. */ }
+	// Plugin descriptions are plain text. Never interpret a manifest as HTML or a URL.
+	function renderPlugin(item, content) {
+		content.replaceChildren();
+		if (item.id === '@plugins') {
+			for (const group of items.values()) {
+				if (group.kind !== 'plugin') continue;
+				content.append(h('div', { class: 'help-entry' }, link(group), h('p', { text: group.summary })));
+			}
+			return;
+		}
+		const group = item.overview ? items.get(item.overview) : item;
+		const versions = [];
+		if (group.bundled) versions.push(t('help.catalog') + ' ' + group.bundled.version);
+		if (group.installed) versions.push(t(group.installed.local ? 'help.projectPlugin' : 'help.globalPlugin') + ' ' + group.installed.version);
+		content.append(h('p', { class: 'help-path', text: versions.join(' · ') }));
+		if (item.symbol) {
+			content.append(h('pre', {}, h('code', { text: item.signature })));
+			return;
+		}
+		for (const [kind, label] of [['conflict', 'help.conflicts'], ['command', 'help.commands'], ['constant', 'help.constants']]) {
+			const rows = item.members.filter(m => (m.conflict ? 'conflict' : m.kind) === kind);
+			if (!rows.length) continue;
+			content.append(h('h2', { text: t(label) + ' (' + rows.length + ')' }));
+			for (const row of rows) {
+				const detail = row.conflict || (row.status === 'unlisted' ? t('help.unlisted') : row.summary);
+				content.append(h('div', { class: 'help-entry' }, link(row), h('p', { text: detail })));
+			}
+		}
 	}
 
 	async function render() {
@@ -136,28 +152,21 @@ export function mountHelp(root, ctx, state) {
 			if (['changed', 'extended', 'plugin'].includes(tag)) title.append(h('small', { text: t('help.' + tag) }));
 			if (item.lang !== ctx.i18n.language) title.append(h('small', { text: t('help.language') }));
 			const content = h('div', { text: t('help.loading') });
-			if (item.plugin) title.append(h('small', { 'data-plugin-status': true }));
-			body.append(title, h('p', { class: 'help-summary', text: item.summary }), content);
-			if (item.plugin) refreshPlugin();
+			if (item.plugin) title.append(h('small', { 'data-plugin-status': item.status || 'unknown', text: t('help.' + (item.status || 'unknown')) }));
+			body.append(title);
+			if (item.kind !== 'plugin' && item.summary !== item.signature) body.append(h('p', { class: 'help-summary', text: item.summary }));
+			if (item.conflict && !item.generated) body.append(h('p', { text: item.conflict }));
+			body.append(content);
 			try {
-				const html = await (await read(item.lang + '/' + item.id + '.html')).text();
+				if (item.generated) renderPlugin(item, content);
+				else await renderArticle(item, content, ticket);
 				if (disposed || ticket !== activeRequest) return;
-				// Only local fragments sanitized by the built-in documentation generator.
-				const template = h('template');
-				template.innerHTML = html;
-				content.replaceChildren(template.content);
-				for (const a of content.querySelectorAll('a[data-help]')) {
-					const target = items.get(a.dataset.help);
-					if (target) a.replaceWith(button(a.textContent, () => go(target.id, a.dataset.anchor), { class: 'help-inline' }));
-				}
-				// External destinations stay selectable as text inside Electron.
-				for (const a of content.querySelectorAll('a[href]')) a.replaceWith(a.textContent + ' (' + a.href + ')');
-				addExampleActions(content);
-				const related = (item.see || []).map(id => items.get(id)).filter(Boolean);
-				if (related.length) body.append(h('h2', { text: t('help.related') }), ...related.map(link));
 			} catch {
-				if (ticket === activeRequest) content.textContent = t('help.missing');
+				if (ticket !== activeRequest || disposed) return;
+				content.textContent = t('help.missing');
 			}
+			const related = (item.see || []).map(id => items.get(id)).filter(Boolean);
+			if (related.length) body.append(h('h2', { text: t('help.related') }), ...related.map(link));
 		}
 		body.scrollTop = entry.top;
 		displayed = entry;
@@ -165,6 +174,22 @@ export function mountHelp(root, ctx, state) {
 			body.querySelector('#' + CSS.escape(entry.anchor))?.scrollIntoView();
 			entry.anchor = '';
 		}
+	}
+
+	async function renderArticle(item, content, ticket) {
+		const html = await (await read(item.lang + '/' + item.id + '.html')).text();
+		if (disposed || ticket !== activeRequest) return;
+		// Only local fragments sanitized by the built-in documentation generator.
+		const template = h('template');
+		template.innerHTML = html;
+		content.replaceChildren(template.content);
+		for (const a of content.querySelectorAll('a[data-help]')) {
+			const target = items.get(a.dataset.help);
+			if (target) a.replaceWith(button(a.textContent, () => go(target.id, a.dataset.anchor), { class: 'help-inline' }));
+		}
+		// External destinations stay selectable as text inside Electron.
+		for (const a of content.querySelectorAll('a[href]')) a.replaceWith(a.textContent + ' (' + a.href + ')');
+		addExampleActions(content);
 	}
 
 	body.onscroll = rememberScroll;
@@ -240,14 +265,13 @@ export function mountHelp(root, ctx, state) {
 				if (!disposed && ctx.documents.active === doc) searchBox.focus();
 			});
 			if (!items) load();
-			else refreshPlugin();
+			else if (items !== index.items) updateItems();
 		}
 	}
 	async function load() {
 		const ticket = ++activeRequest;
 		body.textContent = t('help.loading');
 		try {
-			const index = ctx.services.get('helpIndex');
 			await index.ready;
 			if (disposed || ticket !== activeRequest) return;
 			items = index.items;
@@ -262,12 +286,19 @@ export function mountHelp(root, ctx, state) {
 		searchBox.focus();
 	};
 	const off = ctx.documents.on('activated', activate);
-	const offSource = sources?.onDidChange(refreshPlugin);
+	const index = ctx.services.get('helpIndex');
+	function updateItems() {
+		if (!items || ctx.documents.active?.page !== 'help') return;
+		rememberScroll();
+		items = index.items;
+		render();
+	}
+	const offIndex = index.onDidChange(updateItems);
 	activate(ctx.documents.active);
 	return () => {
 		disposed = true;
 		off();
-		offSource?.();
+		offIndex();
 		root.replaceChildren();
 	};
 }

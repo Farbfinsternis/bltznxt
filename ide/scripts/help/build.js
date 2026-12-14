@@ -85,10 +85,11 @@ async function compilerSnapshot(compilerPath) {
 	if (ctx.status === 'no-compiler') return null;
 	return {
 		compiler: ctx.origin.version,
-		commands: ctx.commands.map((c) => ({ name: c.name, signature: c.signature, plugin: c.plugin || null, ...(c.help ? { help: c.help } : {}) })),
+		// Installed plugins belong to the developer's machine. Package only checked catalogs.
+		commands: ctx.commands.filter(c => !c.plugin).map(c => ({ name: c.name, signature: c.signature, plugin: null })),
 		keywords: ctx.keywords,
-		constants: ctx.constants.map((k) => ({ name: k.name, value: k.value, plugin: k.plugin || null })),
-		plugins: ctx.plugins.map((p) => ({ name: p.name, version: p.version, source: 'compiler' }))
+		constants: [],
+		plugins: []
 	};
 }
 
