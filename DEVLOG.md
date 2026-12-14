@@ -1,5 +1,23 @@
 # BlitzNext Developer Log
 
+## 2026-12-14 — Core reference started: math and strings, tools for H4; `Max(1, 2.5)` compiles (BUG-248)
+
+The built-in help gets its core reference (package H4 in `ide/HELP_PLAN.md`): one checked article
+for each of the 570 built-in commands and 59 keywords.
+
+- **35 articles** under `ide/help/en/commands/basics/`: all math commands (`Sin` to `RndSeed`,
+  `Min`, `Max`) and all string commands (`Len` to `Bin`). Each was checked against the runtime
+  (`bb_math.h`, `bb_string.h`), and every example compiles and runs.
+- **`ide/scripts/help/inventory.js`** writes `ide/help/WORKLIST.md`: every symbol with its
+  signature in BLTZNXT and Blitz3D, a suggested category and `compat`, the runtime file and
+  whether it has an article. The comparison needs a Blitz3D installation (`--original`).
+- **`ide/scripts/help/check-examples.js`** compiles every `## Example` block with `blitzcc -c`;
+  `--run` also runs text programs and shows their output. `SCHEMA.md` now says that every block
+  in that section must compile on its own.
+- **BUG-248:** `Max` and `Min` (BLTZNXT's own commands) took two values of the same type only.
+  `Max(1, 2.5)` failed in the C++ compiler instead of returning 2.5. Mixed integer and float now
+  give a float, like arithmetic. Test `test_bug248_min_max_gemischt`.
+
 ## 2026-12-14 — `MilliSecs()` no longer turns negative after 24.8 days of uptime (BUG-247)
 
 A user's computer had been running for almost 25 days, and `MilliSecs()` returned negative values.

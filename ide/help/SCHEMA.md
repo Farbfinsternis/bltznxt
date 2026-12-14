@@ -70,7 +70,9 @@ and leave out what does not apply:
 3. `## Returns`
 4. `## Errors`: what fails and how (`0`, runtime error message).
 5. `## Differences to Blitz3D`: required when `compat` is not `original`.
-6. `## Example`: a short excerpt; the complete program goes into `example`.
+6. `## Example`: a short program. Every `blitz` block in this section must compile
+   on its own; `ide/scripts/help/check-examples.js` checks that. Excerpts go into
+   other sections, a longer program into `example`.
 7. `## See also` is generated from `see`, do not write it.
 
 ## Markdown subset
