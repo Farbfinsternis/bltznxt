@@ -1,5 +1,17 @@
 export default {
 	en: {
+		'help.quick': 'Quick Help',
+		'help.palette': 'Command Palette…',
+		'help.line': 'line {line}',
+		'help.more': 'F1 for article',
+		'help.lookup': 'F1 to search',
+		'help.offline': 'Documentation only',
+		'help.kind.function': 'Function',
+		'help.kind.label': 'Label',
+		'help.kind.constant': 'Constant',
+		'help.kind.variable': 'Variable',
+		'help.kind.field': 'Field',
+		'help.kind.type': 'Type',
 		'help.missing': 'Help files unavailable. Rebuild with npm run help or reinstall the IDE.',
 		'help.related': 'See also',
 		'help.loading': 'Loading help…',

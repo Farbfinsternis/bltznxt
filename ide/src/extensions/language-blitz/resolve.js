@@ -89,12 +89,12 @@ export function resolveSymbol({ line, lineNumber, column, program = null, progra
 	const find = (list) => (list || []).find((e) => e.name.toLowerCase() === key) || null;
 
 	// Zusammenhang vor dem Namen
-	if (prevChar === '\\') return { ...base, kind: 'field', name, source: 'user' };
+	if (prevChar === '\\' || prevWord === 'field') return { ...base, kind: 'field', name, source: 'user' };
 	if (/^\s*\.\s*$/.test(before)) {
 		const label = find(merged.labels);
 		return { ...base, kind: 'label', name: label ? label.name : name, source: 'user', ...(label ? { line: label.line } : {}) };
 	}
-	if (prevChar === '.' || TYPE_AFTER.has(prevWord)) {
+	if (prevChar === '.' || prevWord === 'type' || TYPE_AFTER.has(prevWord)) {
 		const type = find(merged.types);
 		return { ...base, kind: 'type', name: type ? type.name : name, source: 'user', ...(type ? { line: type.line } : {}) };
 	}
@@ -118,6 +118,9 @@ export function resolveSymbol({ line, lineNumber, column, program = null, progra
 		find(merged.globals) ||
 		find(merged.arrays) ||
 		find(merged.constants);
+	// Klammern gehören auch zu Dim-Feldern, selbst am Anweisungsanfang.
+	const indexed = /^\s*\(/.test(after) && find(merged.arrays);
+	if (indexed) return { ...base, kind: 'variable', name: indexed.name, source: 'user', line: indexed.line };
 	if (own && !(command && callLike) && !keyword) {
 		const kind = merged.constants.includes(own) ? 'constant' : 'variable';
 		return { ...base, kind, name: own.name, source: 'user', ...(own.line ? { line: own.line } : {}) };

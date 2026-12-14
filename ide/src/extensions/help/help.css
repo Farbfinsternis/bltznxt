@@ -126,3 +126,11 @@
 	.help-view header input { width: 35%; }
 	.help-view header { padding: 4px; }
 }
+
+.status-left:has([data-status="help.quick"]) { min-width: 0; }
+.status-item[data-status="help.quick"] {
+	min-width: 0;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}

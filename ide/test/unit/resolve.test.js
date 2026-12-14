@@ -85,6 +85,13 @@ test('lokale Namen gleich einem Befehl bekommen keine Befehlsseite', () => {
 	assert.equal(at('Function A()\nPrint te|xt\nEnd Function', 2).kind, 'command');
 });
 
+test('Deklarationen und Arrayzugriffe mit Befehlsnamen bleiben eigene Symbole', () => {
+	assert.equal(one('Type Load|Mesh').kind, 'type');
+	assert.equal(one('Field Lo|adMesh$').kind, 'field');
+	assert.equal(one('Dim Load|Mesh(10)').kind, 'variable');
+	assert.equal(at('Dim LoadMesh(10)\nPrint Load|Mesh(1)', 2).kind, 'variable');
+});
+
 test('Felder, Types und Labels nach ihrem Zusammenhang', () => {
 	const src = ['Type Player', '  Field text$', 'End Type', 'p.Player = New Play|er', 'p\\te|xt = "x"', 'For q.Player = Each Pl|ayer', 'Goto sta|rt', '.st|art'].join('\n');
 	assert.deepEqual([at(src, 4).kind, at(src, 4).line], ['type', 1]);

@@ -46,6 +46,7 @@ let compilerKeywords = [];
 let helpLookup = null;
 /** Hinweis im Hover, wenn es einen Artikel gibt ("F1: Help"), übersetzt von der Erweiterung */
 let hoverHint = '';
+let offlineHint = '';
 /** Solange nicht installiert, ist `setCommands` nur ein Merker. */
 let installed = false;
 /** @type {monaco.IDisposable | null} */
@@ -225,7 +226,7 @@ export function resolveAt(model, position) {
 
 /** Kurzbeschreibung zu einer Auflösung (für Hover und Statuszeile) */
 export function summaryOf(r) {
-	if (!r || !['command', 'keyword', 'constant'].includes(r.kind)) return '';
+	if (!r || r.source === 'user' || !['command', 'keyword', 'constant'].includes(r.kind)) return '';
 	return helpSummary(r.name, r.plugin);
 }
 
@@ -233,9 +234,10 @@ export function summaryOf(r) {
  * @param {((name: string, plugin: string|null) => any) | null} lookup
  * @param {string} [hint]
  */
-export function setHelpLookup(lookup, hint = '') {
+export function setHelpLookup(lookup, hint = '', offline = '') {
 	helpLookup = typeof lookup === 'function' ? lookup : null;
 	hoverHint = hint;
+	offlineHint = offline;
 }
 
 // 4. Hover (HELP_PLAN.md, H2): Signatur und Kurzbeschreibung. Registriert beim
@@ -245,7 +247,13 @@ function registerHover() {
 	return monaco.languages.registerHoverProvider(LANGUAGE_ID, {
 		provideHover(model, position) {
 			const r = resolveAt(model, position);
-			const parts = hoverParts(r, { summary: summaryOf(r) || null, hint: hoverHint });
+			// An offline article may describe a plugin that is absent in this project.
+			// Leave resolution unchanged for completion, builds and the debugger.
+			const article = r.kind === 'unknown' && helpLookup?.(r.name, undefined);
+			const parts = article
+				? hoverParts({ ...r, kind: 'command', displaySignature: article.displaySignature || article.title },
+					{ summary: article.summary, hint: offlineHint })
+				: hoverParts(r, { summary: summaryOf(r) || null, hint: hoverHint });
 			if (!parts) return null;
 			const { lineNumber, startColumn, endColumn } = r.range;
 			return {
@@ -390,6 +398,7 @@ function registerSignatureHelp() {
 				params = own.params.map(paramLabel);
 				close = ')';
 			} else {
+				if (call.paren && all.arrays.some(a => a.name.toLowerCase() === key)) return null;
 				const c = commands.find((x) => x.name.toLowerCase() === key);
 				if (!c) return null;
 				// Ein Befehl mit Klammern geschrieben ("Text(1, 2)") bekommt seine Signatur trotzdem

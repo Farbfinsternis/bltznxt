@@ -1,5 +1,10 @@
 import { createHelpIndex } from '../../src/extensions/help/help-index.js';
+import { createQuickHelp } from '../../src/extensions/help/quick.js';
 import { createI18n } from '../../src/core/i18n.js';
+import { createEmitter, createDisposables } from '../../src/core/events.js';
+import { createServices } from '../../src/core/services.js';
+import messages from '../../src/extensions/help/messages.js';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog, search, visit, pluginStatus } from '../../src/extensions/help/catalog.js';
@@ -83,9 +88,64 @@ test('Shared help index loads once, matches the plugin and changes language sync
 	assert.equal(changes, 2);
 });
 
+test('Offline signatures stay in documentation and require matching plugin identity', async () => {
+	const saved = { name: 'SteamInit', signature: '[appid]', plugin: 'bltzsteam' };
+	const read = async () => ({ ...sample, snapshot: { commands: [saved] } });
+	const index = createHelpIndex(createI18n(), read);
+	await index.ready;
+	assert.equal(index.bySymbol('steaminit%').displaySignature, 'SteamInit [appid]');
+	assert.equal(index.bySymbol('SteamInit', 'bltzsteam').displaySignature, undefined);
+	assert.equal(index.bySymbol('SteamInit', null), null);
+	const other = createHelpIndex(createI18n(), async () => ({
+		...sample, snapshot: { commands: [{ ...saved, plugin: 'other' }] }
+	}));
+	await other.ready;
+	assert.equal(other.bySymbol('SteamInit').displaySignature, undefined);
+	index.dispose();
+	other.dispose();
+});
+
 test('A missing help package does not break synchronous lookups', async () => {
 	const index = createHelpIndex(createI18n(), async () => { throw new Error('offline'); });
 	await index.ready;
 	assert.equal(index.bySymbol('Print'), null);
+	index.dispose();
+});
+
+test('F1 respects project changes, plugin identity, user declarations and hidden toolbars', async () => {
+	const i18n = createI18n();
+	i18n.add(messages);
+	const index = createHelpIndex(i18n, async () => sample);
+	const services = createServices(), events = createEmitter(), subscriptions = createDisposables();
+	const opened = [];
+	const r = { name: 'SteamInit', source: 'plugin', kind: 'command', plugin: 'bltzsteam', displaySignature: 'SteamInit([appid])' };
+	let text = '', visible = true;
+	services.provide('blitzSymbols', { atCursor: () => ({ uri: 'demo.bb', resolution: r }) });
+	services.provide('sourceContext', { onDidChange: fn => events.on('source', fn) });
+	services.provide('statusbar', { setText: (_, s) => { text = s; }, clear: () => { text = ''; } });
+	const run = createQuickHelp({ services, events, documents: events, i18n, subscriptions,
+		settings: { get: () => visible }, context: { get: () => true } }, index, (...args) => opened.push(args));
+	await run();
+	assert.match(text, /SteamInit\(\[appid\]\).*Connect to Steam/);
+	events.emit('source');
+	assert.equal(text, '');
+	await run();
+	assert.equal(opened.length, 0);
+	await run();
+	assert.deepEqual(opened.pop(), ['plugin.steam.init']);
+	r.plugin = 'another';
+	await run();
+	await run();
+	assert.deepEqual(opened.pop(), ['', 'SteamInit']);
+	Object.assign(r, { source: 'user', kind: 'constant', line: 42 });
+	await run();
+	await run();
+	assert.match(text, /Constant, line 42/);
+	assert.equal(opened.length, 0);
+	visible = false;
+	Object.assign(r, { source: null, kind: 'unknown', plugin: null });
+	await run();
+	assert.deepEqual(opened.pop(), ['plugin.steam.init']);
+	subscriptions.dispose();
 	index.dispose();
 });

@@ -129,7 +129,9 @@ export default {
 		// Parameterhilfe, sobald die Hilfe ihren Index anbietet
 		let helpIndex = null;
 		const connectHelp = () => {
-			if (helpIndex) setHelpLookup((name, plugin) => helpIndex.bySymbol(name, plugin), ctx.i18n.t('language.hover.helpHint'));
+			if (!helpIndex) return;
+			const hint = ctx.i18n.t('language.hover.helpHint');
+			setHelpLookup((name, plugin) => helpIndex.bySymbol(name, plugin), hint, hint + ' · ' + ctx.i18n.t('help.offline'));
 		};
 		ctx.services.waitFor('helpIndex').then((idx) => {
 			helpIndex = idx;
@@ -156,26 +158,39 @@ export default {
 			return d && d.kind === 'file' && d.uri && /\.bb$/i.test(d.uri) ? d.uri : '';
 		};
 		let sourceDir = null;
+		let core = null;
+		function publish({ commands, constants = [], keywords }) {
+			setCommands(commands, constants, keywords);
+			caseMap = buildCaseMap([...keywords, ...commands.map(c => c.name), ...constants.map(k => k.name)]);
+		}
 		let seq = 0;
 		const refresh = async () => {
 			const source = activeSource();
+			// Bis zur Antwort dürfen weder F1 noch Monaco Plugins des alten Ordners anbieten.
+			if (core && sourceDir !== dirOf(source)) publish(core);
 			sourceDir = dirOf(source);
 			const mine = ++seq;
 			try {
 				const symbols = await ctx.services.get('toolchain').symbols(source);
 				if (mine !== seq) return; // eine neuere Anfrage ist unterwegs
-				const constants = symbols.constants || [];
-				const count = setCommands(symbols.commands, constants, symbols.keywords);
-				caseMap = buildCaseMap([...symbols.keywords, ...symbols.commands.map((c) => c.name), ...constants.map((k) => k.name)]);
+				core = { commands: symbols.commands.filter(c => !c.plugin), keywords: symbols.keywords };
+				publish(symbols);
+				const count = symbols.commands.length;
 				console.info(`[language-blitz] ${count} eingebaute Befehle, ${symbols.keywords.length} Schlüsselwörter geladen.`);
 			} catch (err) {
+				if (mine !== seq) return;
+				publish(core || { commands: [], keywords: [] });
 				console.warn('[language-blitz] Befehlsliste nicht verfügbar:', err.message);
 			}
 		};
 
 		// Nicht abwarten: die Aktivierung soll nicht am Compiler hängen.
 		refresh();
-		ctx.subscriptions.add(ctx.events.on('toolchain:changed', refresh));
+		ctx.subscriptions.add(ctx.events.on('toolchain:changed', () => {
+			core = null;
+			publish({ commands: [], keywords: [] });
+			refresh();
+		}));
 		const refreshIfMoved = () => {
 			if (dirOf(activeSource()) !== sourceDir) refresh();
 		};

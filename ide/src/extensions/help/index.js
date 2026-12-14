@@ -2,6 +2,8 @@ import './help.css';
 import messages from './messages.js';
 import { mountHelp } from './page.js';
 import { createHelpIndex } from './help-index.js';
+import { createQuickHelp } from './quick.js';
+
 export default {
 	id: 'help',
 	dependsOn: ['workbench'],
@@ -15,12 +17,23 @@ export default {
 			ctx.documents.open({ kind: 'page', page: 'help', label: 'help.title' });
 			state.show?.(id, query);
 		};
+		const quick = createQuickHelp(ctx, index, open);
 		return {
 			commands: [
-				{ id: 'help.open', title: 'help.open', run: open }
+				{ id: 'help.open', title: 'help.open', run: open },
+				{ id: 'help.quick', title: 'help.quick', run: quick },
+				{ id: 'help.palette', title: 'help.palette', enabledWhen: 'document.active',
+					run: () => ctx.services.get('editor').trigger('editor.action.quickCommand') }
 			],
+			keybindings: [
+				{ command: 'help.quick', key: 'F1' },
+				{ command: 'help.palette', key: 'Ctrl+Shift+P' }
+			],
+			statusItems: [{ id: 'help.quick', align: 'left', priority: 100 }],
 			menus: [
-				{ menu: 'help', command: 'help.open', group: '1_reference', order: 1 }
+				{ menu: 'help', command: 'help.open', group: '1_reference', order: 1 },
+				{ menu: 'help', command: 'help.quick', group: '1_reference', order: 2 },
+				{ menu: 'help', command: 'help.palette', group: '2_tools' }
 			],
 			views: [{
 				id: 'help.page', location: 'editor', when: "page.id == 'help'",
