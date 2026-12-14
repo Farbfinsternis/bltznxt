@@ -10,10 +10,14 @@
 ; sind die Dateien byteweise gleich.
 
 Graphics3D 320,240,0,2
+; Erst messen, dann ausgeben: Print zeichnet seit BUG-252 wie im Original in
+; das Fenster und veraenderte sonst die gemessenen Pixel.
+Dim zeilen$(100)
+Global zeilen_n = 0
 
 Function Pruefe(name$)
 	f = ReadFile(name$)
-	If f = 0 Then Print name$ + ": fehlt" : Return
+	If f = 0 Then Merke name$ + ": fehlt" : Return
 	n = FileSize(name$)
 	b1 = ReadByte(f) : b2 = ReadByte(f)
 	groesse = ReadInt(f) : ReadInt(f) : offset = ReadInt(f)
@@ -25,7 +29,7 @@ Function Pruefe(name$)
 		summe = (summe * 31 + ReadByte(f)) And $FFFFFF
 	Next
 	CloseFile f
-	Print name$ + ": " + n + " " + Chr(b1) + Chr(b2) + " " + groesse + " " + offset + " " + kopf + " " + breite + "x" + hoehe + " " + ebenen + " " + bits + " summe " + summe
+	Merke name$ + ": " + n + " " + Chr(b1) + Chr(b2) + " " + groesse + " " + offset + " " + kopf + " " + breite + "x" + hoehe + " " + ebenen + " " + bits + " summe " + summe
 	DeleteFile name$
 End Function
 
@@ -34,12 +38,12 @@ ClsColor 10,20,30 : Cls
 Color 255,0,0 : Rect 10,10,50,40
 Color 1,2,3 : Plot 319,239
 Color 250,128,7 : Plot 0,0
-Print "ungesperrt: " + SaveBuffer(BackBuffer(),"__bug167_a.png")
+Merke "ungesperrt: " + SaveBuffer(BackBuffer(),"__bug167_a.png")
 Pruefe("__bug167_a.png")
 
 LockBuffer BackBuffer()
 WritePixelFast 5,5,$FF00FF
-Print "gesperrt: " + SaveBuffer(BackBuffer(),"__bug167_b.bmp")
+Merke "gesperrt: " + SaveBuffer(BackBuffer(),"__bug167_b.bmp")
 UnlockBuffer BackBuffer()
 Pruefe("__bug167_b.bmp")
 
@@ -49,8 +53,12 @@ ClsColor 200,100,50 : Cls
 Color 0,0,0 : Rect 3,4,10,5
 Color 255,255,255 : Plot 36,20
 SetBuffer BackBuffer()
-Print "saveimage: " + SaveImage(img,"__bug167_c.bmp")
+Merke "saveimage: " + SaveImage(img,"__bug167_c.bmp")
 Pruefe("__bug167_c.bmp")
 
-Print "falscher pfad: " + SaveBuffer(BackBuffer(),"__gibtsnicht\x.bmp")
-End
+Merke "falscher pfad: " + SaveBuffer(BackBuffer(),"__gibtsnicht\x.bmp")
+For i_ = 0 To zeilen_n - 1 : Print zeilen(i_) : Next
+
+Function Merke(s$)
+	zeilen(zeilen_n) = s : zeilen_n = zeilen_n + 1
+End Function

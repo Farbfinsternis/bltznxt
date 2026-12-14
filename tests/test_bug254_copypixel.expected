@@ -1,0 +1,6 @@
+depth0=32
+after unlock=FFAABBCC
+copy=FFAABBCC
+copy2=FF112233
+outside=FF000000 FF000000
+depth16=32

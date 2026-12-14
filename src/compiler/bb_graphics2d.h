@@ -191,7 +191,9 @@ void bb_Graphics(int width, int height, int depth, int mode) {
   // Store requested parameters unconditionally so query functions always work.
   bb_gfx_width_  = width;
   bb_gfx_height_ = height;
-  bb_gfx_depth_  = depth;
+  // Im Fenster meldet das Original die Farbtiefe des Desktops, 32, gleich
+  // was verlangt war; 0 heisst ebenfalls 32 (gemessen 2026-12-14, BUG-254).
+  bb_gfx_depth_  = (m.full && depth > 0) ? depth : 32;
   bb_gfx_rate_   = 0;
   bb_gfx_fullscreen_ = m.full;   // BUG-178
   bb_vsync_mode_ = -1;
@@ -1157,23 +1159,206 @@ static constexpr uint8_t bb_font8x8_[128][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
 };
 
-// ---- Write(val) ----
+// ---- Print, Write, Input und Locate im Grafikmodus (BUG-252) ----
 //
-// Prints val to stdout without a trailing newline (unlike Print).
-// Accepts any printable type — same template strategy as bb_Print.
+// Wie bbgraphics.cpp des Originals (startPrinting/endPrinting): mit offenem
+// Grafikfenster schreiben Print und Write an die Schreibmarke in den
+// Frontpuffer - gleich welcher Puffer gesetzt ist, ohne Origin und Viewport,
+// in Color und mit der aktuellen Schrift. Reicht die naechste Zeile ueber den
+// unteren Rand, rollt der Inhalt um den Rest nach oben, und die frei
+// gewordene Flaeche bekommt die ClsColor. Input zeigt die Eingabe dort mit
+// einem blinkenden Block. Bis BUG-252 ging das alles nur auf stdout, im
+// Fenster stand nichts. Die Ausgabe auf stdout bleibt (Terminal, Tests).
+// Graphics, Graphics3D und EndGraphics setzen die Marke auf 0,0.
+
+inline int bb_curs_x_ = 0, bb_curs_y_ = 0;
+
+struct bb_print_state_ {
+  int buf, ox, oy;
+  bool vpa;
+  SDL_Rect vp;
+};
+
+// Rechteck des Bildschirms an eine andere Stelle kopieren (erst lesen, dann
+// schreiben: Quelle und Ziel duerfen sich ueberlappen).
+inline void bb_print_blit_(const SDL_Rect &src, int dx, int dy) {
+  SDL_Surface *s = SDL_RenderReadPixels(bb_renderer_, &src);
+  if (!s) return;
+  SDL_Texture *t = SDL_CreateTextureFromSurface(bb_renderer_, s);
+  SDL_DestroySurface(s);
+  if (!t) return;
+  SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+  SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
+  const SDL_FRect d = { (float)dx, (float)dy, (float)src.w, (float)src.h };
+  SDL_RenderTexture(bb_renderer_, t, nullptr, &d);
+  SDL_DestroyTexture(t);
+}
+
+inline bool bb_print_begin_(bb_print_state_ &st) {
+  if (!bb_renderer_ || !bb_window_) return false;
+  st = { bb_active_buffer_, bb_origin_x_, bb_origin_y_, bb_viewport_active_, bb_viewport_rect_ };
+  bb_active_buffer_ = BB_FRONT_BUFFER_H;
+  bb_origin_x_ = bb_origin_y_ = 0;
+  bb_viewport_active_ = false;
+  bb_target_screen_();
+  bb_apply_viewport_();
+  const int w = bb_gfx_width_, h = bb_gfx_height_, fh = bb_FontHeight();
+  const int dy = bb_curs_y_ + fh - h;
+  if (dy > 0) {
+    bb_curs_y_ = h - fh;
+    if (h - dy > 0) bb_print_blit_({ 0, dy, w, h - dy }, 0, 0);
+    SDL_SetRenderDrawColor(bb_renderer_, bb_cls_r_, bb_cls_g_, bb_cls_b_, 255);
+    const SDL_FRect r = { 0.0f, (float)(h - dy), (float)w, (float)dy };
+    SDL_RenderFillRect(bb_renderer_, &r);
+  }
+  bb_front_mark_(BB_FRONT_BUFFER_H);
+  return true;
+}
+
+inline void bb_print_end_(const bb_print_state_ &st) {
+  bb_active_buffer_ = st.buf;
+  bb_origin_x_ = st.ox;
+  bb_origin_y_ = st.oy;
+  bb_viewport_active_ = st.vpa;
+  bb_viewport_rect_ = st.vp;
+  bb_apply_viewport_();
+  bb_PollEvents();   // wie gx_runtime->idle() in endPrinting
+}
+
+// Print (newline) und Write; bb_console_out_ (bb_runtime.h) ruft das bei
+// offenem Fenster zusaetzlich zur Ausgabe auf stdout.
+inline void bb_gfx_print_(const bbString &s, bool newline) {
+  bb_print_state_ st;
+  if (!bb_print_begin_(st)) return;
+  bb_Text(bb_curs_x_, bb_curs_y_, s, 0, 0);
+  if (newline) {
+    bb_curs_x_ = 0;
+    bb_curs_y_ += bb_FontHeight();
+  } else {
+    bb_curs_x_ += bb_StringWidth(s);
+  }
+  bb_print_end_(st);
+}
+
+// Input im Fenster wie bbInput: Prompt an der Marke, dann die Zeile
+// bearbeiten mit Links/Rechts, Pos1/Ende, Entf und Ruecktaste; Escape leert
+// die Zeile, Enter beendet sie. Eine gehaltene Taste wiederholt nach 280 ms,
+// dann alle 40 ms; der Block blinkt alle 320 ms. Ohne Fenster: false.
+inline bool bb_gfx_input_(const bbString &prompt, bbString &out) {
+  bb_print_state_ st;
+  if (!bb_print_begin_(st)) return false;
+  const int w = bb_gfx_width_, fh = bb_FontHeight(), y = bb_curs_y_;
+  bb_Text(bb_curs_x_, y, prompt, 0, 0);
+  bb_curs_x_ += bb_StringWidth(prompt);
+  // Hintergrund der Zeile samt Prompt: darauf wird die Eingabe je Schritt
+  // neu gezeichnet (p_canvas im Original)
+  const SDL_Rect line = { 0, y, w, fh };
+  SDL_Surface *bgs = SDL_RenderReadPixels(bb_renderer_, &line);
+  SDL_Texture *bg = bgs ? SDL_CreateTextureFromSurface(bb_renderer_, bgs) : nullptr;
+  if (bgs) SDL_DestroySurface(bgs);
+  if (bg) {
+    SDL_SetTextureBlendMode(bg, SDL_BLENDMODE_NONE);
+    SDL_SetTextureScaleMode(bg, SDL_SCALEMODE_NEAREST);
+  }
+  const Uint8 cr = bb_draw_r_, cg = bb_draw_g_, cb = bb_draw_b_;
+  std::string str;
+  size_t curs = 0;
+  auto draw = [&](bool block) {
+    if (bg) {
+      const SDL_FRect d = { 0.0f, (float)y, (float)w, (float)fh };
+      SDL_RenderTexture(bb_renderer_, bg, nullptr, &d);
+    }
+    bb_Text(bb_curs_x_, y, str, 0, 0);
+    if (block) {
+      const int cx = bb_curs_x_ + bb_StringWidth(str.substr(0, curs));
+      const int cw = bb_StringWidth(curs < str.size() ? str.substr(curs, 1) : std::string("X"));
+      bb_draw_r_ = (Uint8)(255 - bb_cls_r_); bb_draw_g_ = (Uint8)(255 - bb_cls_g_); bb_draw_b_ = (Uint8)(255 - bb_cls_b_);
+      bb_Rect(cx, y, cw, fh, 1);
+      bb_draw_r_ = bb_cls_r_; bb_draw_g_ = bb_cls_g_; bb_draw_b_ = bb_cls_b_;
+      if (curs < str.size()) bb_Text(cx, y, str.substr(curs, 1), 0, 0);
+      bb_draw_r_ = cr; bb_draw_g_ = cg; bb_draw_b_ = cb;
+    }
+    bb_front_mark_(BB_FRONT_BUFFER_H);
+  };
+  int last_key = 0, rep_delay = 280;
+  Uint64 last_time = 0;
+  for (bool go = true; go;) {
+    int key = 0;
+    const Uint64 start = SDL_GetTicks();
+    Sint64 shown = -1;
+    while (bb_window_) {
+      const Uint64 t = SDL_GetTicks();
+      const Sint64 n = (Sint64)((t - start) / 320);
+      if (n != shown) {
+        shown = n;
+        draw(!(n & 1));
+      }
+      if (bb_key_queue_head_ != bb_key_queue_tail_) {
+        const int sc = (int)bb_key_queue_buf_[bb_key_queue_head_];
+        bb_key_queue_head_ = (bb_key_queue_head_ + 1) % BB_KEY_QUEUE_CAP;
+        const int dik = (sc > 0 && sc < 512) ? bb_sdl_to_blitz_[(size_t)sc] : 0;
+        if (const int a = bb_key_to_ascii_(dik)) {
+          rep_delay = 280;
+          last_key = dik;
+          last_time = t;
+          key = a;
+          break;
+        }
+        continue;
+      }
+      if (last_key && bb_KeyDown(last_key)) {
+        if (t - last_time > (Uint64)rep_delay) {
+          if (const int a = bb_key_to_ascii_(last_key)) {
+            last_time += rep_delay;
+            rep_delay = 40;
+            key = a;
+            break;
+          }
+        }
+      } else {
+        last_key = 0;
+      }
+      bb_plugin_tick_();   // Hook `frame` der Plugins (PLUGINS.md)
+      SDL_Delay(20);
+      bb_PollEvents();
+    }
+    switch (key) {
+      case 0:  go = false; str.clear(); curs = 0; break;   // Fenster zu
+      case 8:  if (curs) { str.erase(curs - 1, 1); --curs; } break;
+      case 27: str.clear(); curs = 0; break;
+      case 4:  if (curs < str.size()) str.erase(curs, 1); break;   // Entf
+      case 1:  curs = 0; break;                                     // Pos1
+      case 2:  curs = str.size(); break;                            // Ende
+      case 31: if (curs) --curs; break;                             // links
+      case 30: if (curs < str.size()) ++curs; break;                // rechts
+      case 13: go = false; break;
+      default:
+        if (key >= 32 && key != 127) {
+          str.insert(curs, 1, (char)key);
+          ++curs;
+        }
+    }
+  }
+  if (bb_window_) draw(false);
+  if (bg) SDL_DestroyTexture(bg);
+  bb_curs_x_ = 0;
+  bb_curs_y_ = y + fh;
+  bb_print_end_(st);
+  out = str;
+  return true;
+}
 
 // Das Template bb_Write steht in bb_api.h (wie bb_Print)
 // Wie Print: eine Kommazahl wird wie mit Str() geschrieben (BUG-68).
-void bb_Write(float val)  { bb_console_ensure_(); std::cout << bb_Str((double)val) << std::flush; }
-void bb_Write(double val) { bb_console_ensure_(); std::cout << bb_Str(val) << std::flush; }
-void bb_Write(const bb_Ext &val) { bb_console_ensure_(); std::cout << bb_Str(static_cast<double>(val.v)) << std::flush; }
+void bb_Write(float val)  { bb_console_out_(bb_Str((double)val), false, false); }
+void bb_Write(double val) { bb_console_out_(bb_Str(val), false, false); }
+void bb_Write(const bb_Ext &val) { bb_console_out_(bb_Str(static_cast<double>(val.v)), false, false); }
 
 // ---- Locate(x, y) ----
 //
-// Positions the console text cursor at column x, row y (0-based).
-// Uses ANSI escape codes which work on modern terminals (including
-// Windows 10+ with Virtual Terminal Processing).
-// Emits nothing when stdout is not a terminal (e.g. headless test runs).
+// Mit Grafikfenster: Schreibmarke fuer Print, Write und Input in Pixeln, auf
+// die Groesse des Bildschirms begrenzt wie bbLocate. Ohne Fenster (Text vor
+// Graphics in der Konsole): Spalte x, Zeile y per ANSI-Folge, nur im Terminal.
 
 #ifdef _WIN32
 #  include <io.h>
@@ -1184,6 +1369,11 @@ void bb_Write(const bb_Ext &val) { bb_console_ensure_(); std::cout << bb_Str(sta
 #endif
 
 void bb_Locate(int x, int y) {
+    if (bb_window_) {
+        bb_curs_x_ = x < 0 ? 0 : (x > bb_gfx_width_ ? bb_gfx_width_ : x);
+        bb_curs_y_ = y < 0 ? 0 : (y > bb_gfx_height_ ? bb_gfx_height_ : y);
+        return;
+    }
     if (!bb_isatty_stdout_) return;
     std::cout << "\x1b[" << (y + 1) << ";" << (x + 1) << "H" << std::flush;
 }
@@ -1667,6 +1857,7 @@ inline void bb_gfx_reset_draw_state_(int buffer) {
     bb_active_buffer_ = buffer;
     bb_origin_x_ = bb_origin_y_ = 0;
     bb_viewport_active_ = false;
+    bb_curs_x_ = bb_curs_y_ = 0;   // Schreibmarke von Print (BUG-252)
 }
 
 // ---- FreeFont(handle) ----

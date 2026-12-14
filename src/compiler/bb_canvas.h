@@ -368,6 +368,26 @@ inline void bb_canvas_blit_(bb_Canvas_& d, int x, int y, const bb_Canvas_& s,
   }
 }
 
+// bbGrabImage: x,y plus Origin der Quelle minus Griffpunkt des Frames, der
+// Viewport des Frames wird das ganze Bild, dann blit(0,0,...) wie CopyRect
+// (Origin des Ziels, Griffpunkt der Quelle gelten dort) - BUG-255.
+inline void bb_canvas_grab_(int handle, int x, int y, int frame) {
+  const int src = bb_active_buffer_;
+  const int dst = bb_ImageBuffer(handle, frame);
+  const bb_FrameData_* fd = bb_img_frame_(handle, frame);
+  if (!dst || !fd) return;
+  if (bb_buf_is_screen_(src)) {
+    x += bb_origin_x_; y += bb_origin_y_;
+  } else {
+    auto it = bb_canvas_st_.find(src);
+    if (it != bb_canvas_st_.end() && it->second.init) { x += it->second.ox; y += it->second.oy; }
+  }
+  x -= fd->handle_x; y -= fd->handle_y;
+  const int w = bb_images_[handle].width, h = bb_images_[handle].height;
+  bb_canvas_state_(dst, w, h).vp = { 0, 0, w, h };
+  bb_canvas_copyrect_(x, y, w, h, 0, 0, src, dst);
+}
+
 inline bool bb_canvas_draw_image_(int handle, int x, int y, int frame,
                                   int sx, int sy, int sw, int sh, bool whole, bool solid) {
   if (bb_buf_is_screen_(bb_active_buffer_)) { bb_front_mark_(bb_active_buffer_); return false; }

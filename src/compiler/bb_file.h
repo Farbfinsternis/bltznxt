@@ -37,6 +37,18 @@ inline int (*bb_sock_avail_hook_)(int)                   = nullptr;
 inline int (*bb_sock_eof_hook_)(int)                     = nullptr;
 inline bool (*bb_sock_exists_hook_)(int)                 = nullptr;   // gehoert das Handle einem Socket?
 
+// Zwischen Schreiben und Lesen auf demselben FILE* verlangt C ein fseek; ein
+// bbStream des Originals (filebuf) braucht das nicht. Ohne lieferte
+// OpenFile : WriteByte : ReadByte Unsinn, und Eof direkt nach dem Schreiben
+// meldete 0 statt 1 (BUG-258). Gemerkt wird die letzte Richtung je Handle;
+// nur ein Wechsel kostet das fseek, Lese- und Schreibschleifen nicht.
+inline std::unordered_map<int, char> bb_file_last_op_;
+inline void bb_file_turn_(int handle, FILE* f, char op) {
+  char& last = bb_file_last_op_[handle];
+  if (last && last != op) std::fseek(f, 0, SEEK_CUR);
+  last = op;
+}
+
 // Ist das Handle eine offene Datei oder ein offener Socket-Stream?
 inline bool bb_stream_exists_(int handle) {
   if (bb_file_handles_.count(handle)) return true;
@@ -51,6 +63,7 @@ inline int bb_stream_read_(int handle, void* buf, int n) {
   }
   FILE* f = bb_file_get_(handle);
   if (!f) return 0;
+  bb_file_turn_(handle, f, 'r');
   return static_cast<int>(std::fread(buf, 1, static_cast<size_t>(n), f));
 }
 
@@ -61,6 +74,7 @@ inline int bb_stream_write_(int handle, const void* buf, int n) {
   }
   FILE* f = bb_file_get_(handle);
   if (!f) return 0;
+  bb_file_turn_(handle, f, 'w');
   return static_cast<int>(std::fwrite(buf, 1, static_cast<size_t>(n), f));
 }
 
@@ -99,6 +113,7 @@ void bb_CloseFile(int handle) {
     if (it->second) std::fclose(it->second);
     bb_file_handles_.erase(it);
   }
+  bb_file_last_op_.erase(handle);
 }
 
 // ---- Position / Seek ----
@@ -116,6 +131,7 @@ int bb_SeekFile(int handle, int pos) {
   FILE *f = bb_file_get_(handle);
   if (!f) return 0;
   std::fseek(f, static_cast<long>(pos), SEEK_SET);
+  bb_file_last_op_.erase(handle);   // nach fseek geht beides
   return static_cast<int>(std::ftell(f));
 }
 
@@ -131,6 +147,7 @@ bool bb_Eof(int handle) {
   }
   FILE *f = bb_file_get_(handle);
   if (!f) return true;
+  bb_file_turn_(handle, f, 'r');
   int c = std::fgetc(f);
   if (c == EOF) return true;
   std::ungetc(c, f);
@@ -345,10 +362,14 @@ void bb_CreateDir(const bbString &path) {
   if (ec) std::cerr << "[runtime] CreateDir failed: " << ec.message() << "\n";
 }
 
-// Removes directory and all its contents (like Blitz3D DeleteDir).
+// Wie bbDeleteDir (RemoveDirectory): nur ein leerer Ordner verschwindet, ein
+// voller bleibt samt Inhalt stehen, eine Datei ebenso. Bis BUG-257 loeschte
+// BLTZNXT mit remove_all den ganzen Baum - gemessen 2026-12-14 am Original.
 void bb_DeleteDir(const bbString &path) {
   std::error_code ec;
-  std::filesystem::remove_all(bb_path_(path), ec);
+  const auto p = bb_path_(path);
+  if (!std::filesystem::is_directory(p, ec)) return;
+  std::filesystem::remove(p, ec);
   if (ec) std::cerr << "[runtime] DeleteDir failed: " << ec.message() << "\n";
 }
 

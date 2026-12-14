@@ -913,9 +913,25 @@ void bb_TurnEntity(int h, float drx, float dry, float drz, int glob) {
 // Scale
 // ============================================================
 
-void bb_ScaleEntity(int h, float sx, float sy, float sz, int) {
+// Wie Entity::setWorldScale: global teilt je Achse durch die Weltskalierung
+// des Elternteils, das Produkt der lokalen Skalierungen der Kette ohne
+// Drehung (Entity::getWorldScale). Bis BUG-259 wirkte global wie lokal -
+// gemessen 2026-12-14: Elternteil 2,3,4, Kind global 1,1,1 -> Weltmatrix des
+// Kindes 1,1,1 im Original, hier 2,3,4.
+void bb_ScaleEntity(int h, float sx, float sy, float sz, int global) {
   bb_Entity_* e = bb_ent_chk_(h);
-  if (e) { e->sx = sx; e->sy = sy; e->sz = sz; }
+  if (!e) return;
+  if (global) {
+    float px = 1, py = 1, pz = 1;
+    for (bb_Entity_* q = e->parent ? bb_entity_get_(e->parent) : nullptr; q;
+         q = q->parent ? bb_entity_get_(q->parent) : nullptr) {
+      px *= q->sx; py *= q->sy; pz *= q->sz;
+    }
+    if (px != 0) sx /= px;
+    if (py != 0) sy /= py;
+    if (pz != 0) sz /= pz;
+  }
+  e->sx = sx; e->sy = sy; e->sz = sz;
 }
 
 // ============================================================

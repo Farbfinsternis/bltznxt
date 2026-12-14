@@ -14,6 +14,10 @@
 ; verschoben: 1/2 - 1/256, damit keine Kante genau auf einer Pixelmitte landet.
 
 Graphics3D 200,200,0,2
+; Erst messen, dann ausgeben: Print zeichnet seit BUG-252 wie im Original in
+; das Fenster und veraenderte sonst die gemessenen Pixel.
+Dim zeilen$(100)
+Global zeilen_n = 0
 SetBuffer BackBuffer()
 cam = CreateCamera()
 CameraClsColor cam,0,0,0
@@ -26,7 +30,7 @@ AddTriangle sf,0,2,1
 EntityFX m,1 : EntityColor m,255,0,0
 RenderWorld
 For y = 48 To 152 Step 4
-	Print "diagonale als rechte kante, zeile " + y + ": " + Zeile(y)
+	Merke "diagonale als rechte kante, zeile " + y + ": " + Zeile(y)
 Next
 
 ; Dasselbe Dreieck gespiegelt: die Diagonale ist jetzt die linke Kante.
@@ -38,7 +42,7 @@ AddTriangle sf,0,2,1
 EntityFX m,1 : EntityColor m,0,255,0
 RenderWorld
 For y = 48 To 152 Step 4
-	Print "diagonale als linke kante, zeile " + y + ": " + Zeile(y)
+	Merke "diagonale als linke kante, zeile " + y + ": " + Zeile(y)
 Next
 
 Function Zeile$(y)
@@ -52,4 +56,9 @@ Function Zeile$(y)
 	Next
 	UnlockBuffer BackBuffer()
 	Return l + "-" + r
+End Function
+For i_ = 0 To zeilen_n - 1 : Print zeilen(i_) : Next
+
+Function Merke(s$)
+	zeilen(zeilen_n) = s : zeilen_n = zeilen_n + 1
 End Function

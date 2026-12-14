@@ -522,7 +522,9 @@ void bb_Graphics3D(int w, int h, int depth, int mode) {
   bb_console_release_();   // das Grafikfenster ersetzt das Textfenster (bb_sdl.h)
   bb_gfx_width_  = w;
   bb_gfx_height_ = h;
-  bb_gfx_depth_  = depth;
+  // Im Fenster meldet das Original die Farbtiefe des Desktops, 32, gleich
+  // was verlangt war; 0 heisst ebenfalls 32 (gemessen 2026-12-14, BUG-254).
+  bb_gfx_depth_  = (m.full && depth > 0) ? depth : 32;
   bb_gfx_rate_   = 0;
   bb_gfx_fullscreen_ = m.full;                     // BUG-178, BUG-159
   bb_vsync_mode_ = -1;                             // neues Fenster, Swap-Intervall unbekannt

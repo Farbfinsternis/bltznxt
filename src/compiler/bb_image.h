@@ -1212,8 +1212,11 @@ int bb_ReadPixel(int x, int y, int buf) {
         // unlock). Bis BUG-63 lieferte es hier ungesperrt immer 0. Fuer den
         // Bildschirm genuegt ein einzelner Bildpunkt statt des ganzen Puffers.
         if (buf == BB_BACK_BUFFER_H || buf == BB_FRONT_BUFFER_H) {
-            if (!bb_renderer_ || x < 0 || y < 0 ||
-                x >= bb_gfx_width_ || y >= bb_gfx_height_) return 0;
+            if (!bb_renderer_) return 0;
+            // Ausserhalb schwarz mit Alpha FF wie im Original (gemessen
+            // 2026-12-14, BUG-254)
+            if (x < 0 || y < 0 || x >= bb_gfx_width_ || y >= bb_gfx_height_)
+                return static_cast<int>(0xFF000000u);
             SDL_Rect rect = { x, y, 1, 1 };
             SDL_Surface* surf = SDL_RenderReadPixels(bb_renderer_, &rect);
             if (!surf) return 0;
@@ -1269,12 +1272,17 @@ void bb_WritePixelFast(int x, int y, int color, int buf) {
 
 // Der Buffer ist optional; ohne Angabe gilt der zuletzt mit SetBuffer
 // gesetzte. Im Original sind das `CopyPixel src_x,src_y,src_buffer,dest_x,dest_y[,dest_buffer]` (BUG-44).
+// Ungesperrt sperrt CopyPixel im Original selbst wie ReadPixel und WritePixel
+// (BUG-63); bis BUG-254 tat es hier dann still nichts.
 void bb_CopyPixel(int sx, int sy, int sbuf,
                           int dx, int dy, int dbuf) {
     auto sit = bb_buf_locks_.find(sbuf);
     auto dit = bb_buf_locks_.find(dbuf);
-    if (sit == bb_buf_locks_.end() || !sit->second.locked) return;
-    if (dit == bb_buf_locks_.end() || !dit->second.locked) return;
+    if (sit == bb_buf_locks_.end() || !sit->second.locked ||
+        dit == bb_buf_locks_.end() || !dit->second.locked) {
+        bb_WritePixel(dx, dy, bb_ReadPixel(sx, sy, sbuf), dbuf);
+        return;
+    }
     const uint8_t* sp = bb_buf_pixel_(sit->second, sx, sy);
     uint8_t*       dp = bb_buf_pixel_(dit->second, dx, dy);
     if (!sp || !dp) return;
@@ -1477,35 +1485,17 @@ int bb_LoadAnimImage(const bbString& file,
 
 // ---- GrabImage(handle, x, y [,frame=0]) ----
 //
-// Copies ImageWidth×ImageHeight pixels from the current back buffer at (x,y)
-// into the specified frame's pixel store and texture.
+// Wie bbGrabImage: ein blit ohne Maske aus dem aktuellen Puffer - Bildschirm
+// oder Image-/Texturpuffer - in das Frame. Origin des aktuellen Puffers und
+// Griffpunkt des Image verschieben, Pixel ausserhalb der Quelle behalten
+// ihren alten Inhalt. Bis BUG-255 las es immer den Bildschirm, ohne Origin
+// und Griffpunkt, und loeschte den Rest. Umgesetzt in bb_canvas.h.
+
+inline void bb_canvas_grab_(int handle, int x, int y, int frame);
 
 void bb_GrabImage(int handle, int x, int y, int frame) {
-    if (!bb_img_ok_(handle)) return;
-    bb_FrameData_* fd = bb_img_frame_(handle, frame);
-    if (!fd) return;
-    const auto& img = bb_images_[handle];
-    int w = img.width, h = img.height;
-    if (w <= 0 || h <= 0) return;
-
-    fd->pixels.assign(w * h * 4, 0);
-
-    if (bb_renderer_) {
-        SDL_Rect rect = { x, y, w, h };
-        SDL_Surface* surf = SDL_RenderReadPixels(bb_renderer_, &rect);
-        if (surf) {
-            SDL_Surface* rgba = SDL_ConvertSurface(surf, SDL_PIXELFORMAT_RGBA32);
-            SDL_DestroySurface(surf);
-            if (rgba) {
-                int sz = std::min(static_cast<int>(fd->pixels.size()),
-                                  rgba->w * rgba->h * 4);
-                std::memcpy(fd->pixels.data(), rgba->pixels, sz);
-                SDL_DestroySurface(rgba);
-            }
-        }
-    }
-
-    bb_img_reupload_frame_(handle, fd);
+    if (!bb_img_ok_(handle) || !bb_img_frame_(handle, frame)) return;
+    bb_canvas_grab_(handle, x, y, frame);
 }
 
 // ---- CopyImage(handle) → new handle ----

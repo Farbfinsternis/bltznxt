@@ -62,8 +62,12 @@ struct bb_SndLock_ {
 
 // ---- Sound and channel banks ----
 
-inline constexpr int BB_MAX_SOUNDS   = 64;
-inline constexpr int BB_MAX_CHANNELS = 32;
+// Blitz3D kennt keine Grenze fuer geladene Klaenge und gab bei 100 Kanaelen
+// zugleich jedem eine Nummer (gemessen 2026-12-14). Hier waren es 63 Klaenge
+// und 31 Kanaele; ab dem 64. LoadSound kam 0 (BUG-256). Feste Felder, weil der
+// Audio-Thread darin liest - wachsen wuerde sie unter ihm verschieben.
+inline constexpr int BB_MAX_SOUNDS   = 4096;
+inline constexpr int BB_MAX_CHANNELS = 256;
 
 struct bb_Sound_ {
   Uint8*        data  = nullptr;
@@ -96,14 +100,14 @@ inline bb_Sound_   bb_snd_sounds_[BB_MAX_SOUNDS]     = {};
 inline unsigned    bb_snd_serial_ = 0;
 inline bb_Channel_ bb_snd_channels_[BB_MAX_CHANNELS] = {};
 
-// Kanalnummer fuer das Programm: Platz in den unteren 6 Bit, darueber die
+// Kanalnummer fuer das Programm: Platz in den unteren 8 Bit, darueber die
 // laufende Nummer des Abspielens (serial). Eine Nummer gilt nur, solange ihr
 // Klang den Platz haelt; danach meldet ChannelPlaying 0, und StopChannel &
 // Co. treffen keinen neuen Klang im selben Platz (BUG-236). Im Original
 // vergibt gxAudio 4096 Kanalobjekte reihum, und FMOD zaehlt in den oberen
 // Bits der Kanalnummer mit. Der MIDI-Kanal 0x10000 hat Platz 0 und kollidiert
 // nie.
-inline constexpr int      BB_SND_SLOT_BITS_  = 6;
+inline constexpr int      BB_SND_SLOT_BITS_  = 8;
 inline constexpr unsigned BB_SND_SERIAL_MAX_ = (1u << (31 - BB_SND_SLOT_BITS_)) - 1;
 static_assert(BB_MAX_CHANNELS <= (1 << BB_SND_SLOT_BITS_), "Platz passt nicht in die Kanalnummer");
 

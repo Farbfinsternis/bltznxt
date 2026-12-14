@@ -146,18 +146,45 @@ int bb_GfxMode3D(int mode) {
 
 // ---- Treiberabfragen ----
 
-int bb_CountGfxDrivers() {
+// Wie die DirectDraw-Treiber des Originals (gemessen 2026-12-14 mit vier
+// Monitoren: 5 Treiber): 1 ist der primaere Anzeigetreiber, danach je ein
+// Eintrag fuer jedes Anzeigegeraet am Desktop mit dem Namen der Grafikkarte.
+// Bis BUG-253 kamen hier die Videotreiber von SDL ("windows", "offscreen",
+// "dummy"), die ein Startdialog wie in den mak-Beispielen zur Auswahl stellte.
+// Der erste Name ist englisch; DirectDraw liefert ihn in der Sprache von
+// Windows ("Primaerer Anzeigetreiber").
+inline std::vector<bbString> bb_gfx_driver_names_() {
+  std::vector<bbString> v{ "Primary Display Driver" };
+#ifdef _WIN32
+  DISPLAY_DEVICEA dd{};
+  dd.cb = sizeof dd;
+  for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &dd, 0); ++i) {
+    if (dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) v.push_back(dd.DeviceString);
+    dd = DISPLAY_DEVICEA{};
+    dd.cb = sizeof dd;
+  }
+#else
   bb_sdl_ensure_();
-  int n = SDL_GetNumVideoDrivers();
-  return n > 0 ? n : 1;
+  int n = 0;
+  if (SDL_DisplayID *ids = SDL_GetDisplays(&n)) {
+    for (int i = 0; i < n; ++i) {
+      const char *name = SDL_GetDisplayName(ids[i]);
+      v.push_back(name && *name ? bbString(name) : bbString("Display"));
+    }
+    SDL_free(ids);
+  }
+#endif
+  return v;
+}
+
+int bb_CountGfxDrivers() {
+  return static_cast<int>(bb_gfx_driver_names_().size());
 }
 
 bbString bb_GfxDriverName(int driver) {
-  bb_sdl_ensure_();
-  int n = SDL_GetNumVideoDrivers();
-  if (driver < 1 || driver > n) return bbString();
-  const char *name = SDL_GetVideoDriver(driver - 1);
-  return name ? bbString(name) : bbString();
+  const std::vector<bbString> v = bb_gfx_driver_names_();
+  if (driver < 1 || driver > static_cast<int>(v.size())) return bbString();
+  return v[static_cast<size_t>(driver - 1)];
 }
 
 // GfxDriver3D: jeder Treiber kann 3D (siehe oben, BUG-195).

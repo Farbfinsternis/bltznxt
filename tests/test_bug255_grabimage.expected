@@ -1,0 +1,6 @@
+plain FFFF0000
+handle FF00FF00
+origin FF00FF00
+frombuf FF0000FF
+frombuf origin FFFFFF00
+edge FF000000 FFFFFF00
