@@ -13,14 +13,15 @@ export default {
 		const state = { entries: [{ id: '', query: '', top: 0 }], cursor: 0 };
 		const index = ctx.services.provide('helpIndex', createHelpIndex(ctx.i18n));
 		ctx.subscriptions.add(index.dispose);
-		const open = (id, query) => {
+		const open = (id = '', query = '') => {
+			if (!state.show) state.pending = { id, query };
 			ctx.documents.open({ kind: 'page', page: 'help', label: 'help.title' });
 			state.show?.(id, query);
 		};
 		const quick = createQuickHelp(ctx, index, open);
 		return {
 			commands: [
-				{ id: 'help.open', title: 'help.open', run: open },
+				{ id: 'help.open', title: 'help.nav.welcome', run: open },
 				{ id: 'help.quick', title: 'help.quick', run: quick },
 				{ id: 'help.palette', title: 'help.palette', enabledWhen: 'document.active',
 					run: () => ctx.services.get('editor').trigger('editor.action.quickCommand') }

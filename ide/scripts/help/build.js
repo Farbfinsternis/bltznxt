@@ -112,6 +112,7 @@ function addCatalogs(snapshot, catalogs) {
  *        snapshot: für Tests statt des Compilers (undefined = Compiler fragen)
  */
 async function buildHelp(opts = {}) {
+	const { areas, locationFor } = await import('../../src/extensions/help/navigation.js');
 	const helpDir = opts.helpDir || path.join(IDE, 'help');
 	const outDir = opts.outDir || path.join(IDE, 'public', 'help');
 	const errors = [];
@@ -217,6 +218,7 @@ async function buildHelp(opts = {}) {
 			text[lang] = t ? { title: t.data.title, summary: t.data.summary, headings: t.headings.filter((h) => h.level === 2).map((h) => h.text) } : null;
 		}
 		articles[id] = {
+			route: locationFor(id, d),
 			kind: d.kind,
 			symbol: d.symbol || null,
 			category: d.category || null,
@@ -281,7 +283,7 @@ async function buildHelp(opts = {}) {
 	sortTree(tree);
 
 	const version = opts.version || JSON.parse(fs.readFileSync(path.join(IDE, 'package.json'), 'utf8')).version;
-	const index = { format: 1, bltznxt: version, languages: langs, articles, symbols, tree, search, snapshot: compilerAnswered || catalogs.length ? snapshot : null };
+	const index = { format: 1, bltznxt: version, languages: langs, areas, articles, symbols, tree, search, snapshot: compilerAnswered || catalogs.length ? snapshot : null };
 
 	if (opts.strict) {
 		for (const w of warnings) if (w.level !== 'info') errors.push({ ...w, message: w.message + ' (strict)' });

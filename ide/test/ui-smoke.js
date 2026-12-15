@@ -153,7 +153,7 @@ async function scenarioQuickHelp() {
 		await js(win, `${app}.documents.activate(${doc})`);
 		await move(2, 10);
 		await f1();
-		check('F1: unbekanntes Wort führt zur Suche', await waitFor(win, `document.querySelector('.help-view aside input').value === 'missingName'`, 1500));
+		check('F1: unbekanntes Wort führt zur Suche', await waitFor(win, `document.querySelector('.help-view .help-search')?.value === 'missingName'`, 1500));
 		await js(win, `${app}.documents.activate(${doc})`);
 		await move(3, 10);
 		await f1();
@@ -161,7 +161,7 @@ async function scenarioQuickHelp() {
 		check('F1: eigene Variable bleibt im Editor', await js(win, `${app}.documents.active.id === ${doc} && (${status}).includes('Mine')`));
 		await move(4, 6);
 		await f1();
-		check('F1: Kommentar führt zur Startseite', await waitFor(win, `${app}.documents.active.page === 'help' && !!document.querySelector('.help-entry')`, 1500));
+		check('F1: Kommentar führt zur Startseite', await waitFor(win, `${app}.documents.active.page === 'help' && !!document.querySelector('.help-view .welcome-page')`, 1500));
 		await js(win, `${app}.documents.activate(${doc})`);
 		await move(1, 10);
 		await f1();
@@ -227,12 +227,42 @@ async function scenarioHelp() {
 	const { win, errors, started } = await openWindow(fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt help ')), { offscreen: Boolean(process.env.UI_SHOT) });
 	try {
 		check('Hilfe: IDE geladen', started);
+		check('Willkommen: neun Ziele ohne leeres Dokument', await js(win, "document.querySelectorAll('.welcome [data-area]').length === 9 && !window.__ide.app.documents.active"));
+		if (process.env.UI_SHOT) fs.writeFileSync(path.join(process.env.UI_SHOT, 'welcome.png'), (await win.webContents.capturePage()).toPNG());
+		await js(win, "document.querySelector('.welcome .welcome-primary').click()");
+		check('Willkommen: erste Lektion direkt aus dem leeren Editor', await waitFor(win, "document.querySelector('.help-view article')?.textContent.includes('Hello BLTZNXT!')"));
 		const source = await js(win, "window.__ide.app.documents.open({text:'Print 42'}).id");
 		await js(win, `document.querySelector('.menu-title[data-menu="help"]').click()`);
 		await js(win, `document.querySelector('[data-command="help.open"]').click()`);
 		const has = selector => waitFor(win, '!!document.querySelector(' + JSON.stringify('.help-view ' + selector) + ')', 3000);
 		const click = selector => js(win, 'document.querySelector(' + JSON.stringify('.help-view ' + selector) + ').click()');
-		const ready = await has('nav [data-article="command.loadmesh"]');
+		const ready = await has('.welcome-page [data-area="commands"]');
+		check('Hilfe: neun Bereiche', await js(win, "document.querySelectorAll('.help-view .welcome-page [data-area]').length === 9"));
+		for (const area of ['start','tutorials','migration','examples','games','commands','language','plugins','ide']) {
+			await click('[data-area="' + area + '"]');
+			check('Hilfe: Bereich ' + area, await js(win, "document.querySelector('.help-view header select').value === " + JSON.stringify(area) + " && !!document.querySelector('.help-view article .help-summary')"));
+			await click('header button:nth-child(3)');
+		}
+		await click('.welcome-primary');
+		check('Hilfe: erste Lektion', await has('article .help-actions button:nth-child(2)'));
+		check('Hilfe: Ausgabevorschau', await js(win, "document.querySelector('.lesson-output').textContent === 'Hello BLTZNXT!'"));
+		await click('.lesson-steps button');
+		check('Hilfe: zweite Lektion', await has('.lesson-steps button:nth-child(2)'));
+		await click('.lesson-steps button:first-child');
+		check('Hilfe: zurück zur ersten Lektion', await has('.lesson-steps button:only-child'));
+		check('Hilfe: Syntaxfarben', await has('article pre code span'));
+		const findLesson = value => js(win, `(() => {
+			const field = document.querySelector('.help-view header input');
+			field.value = ${JSON.stringify(value)};
+			field.dispatchEvent(new Event('input'));
+		})()`);
+		await findLesson('Graphics 640');
+		check('Hilfe: Suche über Token hinweg', await has('article pre code mark'));
+		await findLesson('');
+		check('Hilfe: Syntaxfarben nach Suche', await has('article pre code span'));
+		await click('header button:nth-child(3)');
+		await click('[data-area="commands"]');
+		check('Hilfe: Kategorien anfangs geschlossen', await js(win, "!document.querySelector('.help-view details[open]')"));
 		check('Hilfe: Offline-Index', ready, errors.join(' | '));
 		if (!ready) return;
 		const search = "document.querySelector('.help-view aside input')";
@@ -252,6 +282,7 @@ async function scenarioHelp() {
 		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }))`);
 		check('Hilfe: Strg+F sucht im Artikel', await js(win, `document.activeElement.matches('.help-view header input')`));
 		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+		await js(win, search + ".value = 'mesh'; " + search + ".dispatchEvent(new Event('input'))");
 		await press('Escape');
 		check('Hilfe: Esc leert erst die Suche', await js(win, search + ".value === '' && window.__ide.app.documents.active.page === 'help'"));
 		const background = "getComputedStyle(document.querySelector('.help-view')).backgroundColor";
@@ -259,7 +290,7 @@ async function scenarioHelp() {
 		await js(win, "window.__ide.app.settings.set('workbench.theme', 'light')");
 		check('Hilfe: helles Theme im offenen Reiter', await waitFor(win, background + ' !== ' + JSON.stringify(dark), 1500));
 		await js(win, article + ".scrollTop = 180");
-		await click('nav [data-article="command.startnetgame"]');
+		await js(win, "void window.__ide.app.run('help.open', 'command.startnetgame'); 0");
 		check('Hilfe: Netzwerk', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('DirectPlay')`));
 		await click('header button[title="Back"]');
 		check('Hilfe: Zurück', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('crate.glb')`));
@@ -271,13 +302,22 @@ async function scenarioHelp() {
 		await js(win, "void window.__ide.app.run('help.open', 'plugin.bltzsteam.steaminit'); 0");
 		check('Hilfe: Steam ohne SDK', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('SteamInit(480)')`));
 		await js(win, `window.__ide.app.settings.set('workbench.language', 'de')`);
-		check('Hilfe: Englischer Artikel bei deutscher Oberfläche', await has('header button[title="Zurück"]') &&
+		check('Hilfe: Englischer Artikel bei deutscher Oberfläche', await has('header button[title="Back"]') &&
 			await has('article[lang="en"] #example'));
 		await click('article .help-actions button:nth-child(2)');
 		check('Hilfe: Beispiel in neuem Reiter', await js(win, `window.__ide.app.documents.active.text.includes('SteamInit(480)') &&
 			window.__ide.app.documents.list().filter(d => d.page === 'help').length === 1`));
 		await js(win, "void window.__ide.app.run('help.open', ''); 0");
-		await click('header button:nth-child(4)');
+		check('Willkommen: englische Hilfe bei deutscher IDE', await js(win, "document.querySelector('.help-view .welcome-page').lang === 'en' && document.querySelector('.help-view .welcome-page').textContent.includes('My first program') && document.querySelector('.help-view .welcome-files').textContent.includes('New')"));
+		await click('[data-area="games"]');
+		check('Spiele: beide Beispielprojekte', await js(win, "Array.from(document.querySelectorAll('.help-view article [data-article]'), b => b.textContent).join(',') === 'BLTZCRFT,Friendly Fire'"));
+		for (const game of ['bltzcrft', 'friendlyfire']) {
+			await click('nav [data-article="@game:' + game + '"]');
+			check('Spiele: Hauptdatei ' + game, await js(win, article + ".textContent.includes('samples/" + game + "/" + game + ".bb')"));
+		}
+		await click('header button:nth-child(3)');
+		await click('[data-area="plugins"]');
+		await click('nav button:first-child');
 		await click('article [data-article="@plugin:bltzsteam"]');
 		check('Plugins: Steam-Katalog und Konstanten', await has('article [data-plugin-status]') &&
 			await waitFor(win, article + ".textContent.includes('SteamEventOverlay')"));

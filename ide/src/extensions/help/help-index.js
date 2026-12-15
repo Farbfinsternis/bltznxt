@@ -2,6 +2,13 @@ import { createEmitter } from '../../core/events.js';
 import { addPlugins } from './plugins.js';
 import { catalog } from './catalog.js';
 
+// The IDE can be translated even when no corresponding manual is installed.
+export function helpLocale(i18n, language = 'en') {
+	const table = i18n.table(language);
+	const fallback = language === 'en' ? table : i18n.table('en');
+	return { language, t: key => table[key] ?? fallback[key] ?? key };
+}
+
 // One local index for the page, hover and F1. Never start a compiler on lookup.
 export function createHelpIndex(i18n, read = async () => {
 	const response = await fetch('help/index.json');
@@ -15,7 +22,8 @@ export function createHelpIndex(i18n, read = async () => {
 	function translate() {
 		if (!data || disposed || language === i18n.language) return;
 		items = catalog(data, i18n.language);
-		lookupPlugin = addPlugins(items, data.snapshot, context, i18n);
+		const locale = helpLocale(i18n, data.languages?.includes(i18n.language) ? i18n.language : 'en');
+		lookupPlugin = addPlugins(items, data.snapshot, context, locale);
 		language = i18n.language;
 		events.emit('change');
 	}
@@ -36,6 +44,7 @@ export function createHelpIndex(i18n, read = async () => {
 	return {
 		ready,
 		get items() { return items; },
+		get language() { return data?.languages?.includes(i18n.language) ? i18n.language : 'en'; },
 		setContext(next) {
 			context = next;
 			language = null;
