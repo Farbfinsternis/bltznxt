@@ -1,5 +1,27 @@
 # BlitzNext Developer Log
 
+## 2026-12-15 — Core reference complete: all 570 commands; hidden entities no longer collide (BUG-260), checks for textures, brushes and vertices (BUG-262)
+
+- **The 3D commands:** articles for global settings, graphics modes, cameras, entity movement,
+  control, state, collision and animation, meshes, surfaces, textures, lights, sprites, MD2, BSP,
+  pivots, planes, mirrors and the vector angles, plus `CopyStream`. With the brushes and terrains
+  from the welcome page work, every one of the 570 commands and 59 keywords now has an article; the
+  help builds without errors or coverage warnings, and every example compiles.
+- **BUG-260:** hidden entities and the children of hidden parents could still be picked, took part
+  in collisions and blocked `EntityVisible`. As in Blitz3D they are now left out, and `ShowEntity`
+  resets the collision state, so an entity moved while hidden does not slide back through walls.
+- **BUG-261:** `EntityType` with a type outside 0 to 999 was ignored; it now stops with Blitz3D's
+  message.
+- **BUG-262:** textures, brushes, surface and vertex indexes were not checked. As in Blitz3D's
+  debug mode, invalid ones now stop the program with its message: `Texture does not exist`,
+  `Brush does not exist`, `Surface Index out of range`, `Vertex index out of range`,
+  `Texture coordinate set out of range`, `Illegal number of texture frames`, `A mesh cannot be
+  added to itself`, `Entity cannot be parented to itself!` (an entity attached to its own child
+  made a loop) and `Entity is not a model or camera` for `EntityOrder`. Four tests that recorded
+  the old silent behaviour were adjusted.
+- **Known issues:** cube map textures (`SetCubeFace`, `SetCubeMode`, flag 128) and `TextureBlend`
+  mode 4 (Dot3) are now listed in KNOWN_ISSUES and in their articles (BUG-263, open).
+
 ## 2026-12-14 — Core reference: input, 2D, sound, files; `Print` draws into the window (BUG-252), `DeleteDir` keeps full folders (BUG-257), more fixes found while documenting
 
 - **210 more articles:** `commands/input` (keyboard, mouse, joystick, with tables of key codes
