@@ -5,7 +5,7 @@ Ein kleiner Arena-Shooter im Stil von Quake III - geschrieben als ganz
 gewöhnliches Blitz3D-Programm und übersetzt mit BLTZNXT, einem modernen
 Nachbau von Blitz3D: https://github.com/Farbfinsternis/bltznxt
 
-Eine Arena, drei Waffen (MG, Raketenwerfer, Railgun), Munition, Rüstung und
+Zwei Arenen, drei Waffen (MG, Raketenwerfer, Railgun), Munition, Rüstung und
 Gesundheit, Zielscheiben, 3D-Klang.
 
 
@@ -19,6 +19,23 @@ deshalb beim ersten Start ("Der Computer wurde durch Windows geschützt"):
 Voraussetzungen: Windows 64 Bit, eine Grafikkarte mit OpenGL 3.3.
 
 
+Lokales Netz und direkte IP
+---------------------------
+
+Der Host stellt Karte, Namen und UDP-Port (Vorgabe 27960) ein und wählt
+"Mehrspieler: Spiel eroeffnen". Bis zu sieben Gäste geben unter Host-Adresse
+die IPv4-Adresse oder den Rechnernamen des Hosts und denselben Port ein.
+Mit "Mehrspieler: Spiel beitreten" laden sie die Karte des Hosts. Für einen
+Test auf demselben Rechner ist die Adresse 127.0.0.1. Alle benötigen dieselbe
+Spielversion und dieselben Kartendateien. Für ein vertrautes LAN gedacht,
+ohne Vermittlungsdienst oder automatische Routerfreigaben.
+
+Im Netzspiel ersetzen die anderen Spieler die Zielscheiben. Oben rechts
+stehen Namen und Punkte. Nach zwei Sekunden steigt man wieder ein. Esc
+trennt die Verbindung. Verlässt der Host die Runde, endet sie für alle.
+Im Einzelspiel kann man über das Menü weiterspielen.
+
+
 Steuerung
 ---------
 
@@ -29,7 +46,7 @@ Leertaste             springen
 linke Maustaste       feuern
 1 2 3 / Mausrad       Waffe wählen
 F1                    Anzeige ein/aus
-Esc                   beenden
+Esc                   zurück zum Menü (im Netzspiel Runde verlassen)
 
 Rocket-Jump: nach unten schauen, springen und im selben Moment feuern.
 Die große Gesundheit liegt oben auf der Säule.
