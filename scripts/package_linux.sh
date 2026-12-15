@@ -16,10 +16,10 @@
 # The version is in ide/package.json; blitzcc must report the same (-v).
 #
 # Layout:
-#   bltznxt-v0.10.0-linux-x64/
+#   bltznxt-v0.11.0-linux-x64/
 #     bltznxt-ide            starts the IDE
 #     install-desktop.sh     menu entry and desktop icon for the IDE
-#     README.txt  DEBUGGING.md  LICENSES/
+#     README.txt  DEBUGGING.md  STEAM_GUIDE.md  LICENSES/
 #     bin/blitzcc
 #     ide/                   Electron with the IDE in resources/app
 #     src/compiler/          runtime headers the generated C++ includes
@@ -159,7 +159,7 @@ cp "$ROOT/sdk/steam/bltzsteam.cpp" "$ROOT/sdk/steam/build.sh" "$OUT/sdk/steam/"
 chmod +x "$OUT/sdk/steam/build.sh"
 # License texts the IDE puts into every game folder (STEAM.md, ST5)
 cp -r "$ROOT/sdk/licenses" "$OUT/sdk/"
-cp "$ROOT/PLUGIN_AUTHORS.md" "$ROOT/DEBUGGING.md" "$OUT/"
+cp "$ROOT/PLUGIN_AUTHORS.md" "$ROOT/DEBUGGING.md" "$ROOT/STEAM_GUIDE.md" "$OUT/"
 cat > "$OUT/plugins/README.txt" <<'EOF'
 Plugins for every program
 =========================
@@ -243,6 +243,7 @@ if [ "$VERIFY" = 1 ]; then
     if [ -x "$work/fehler" ]; then r="$(run ./fehler </dev/null 2>&1 || true)"; fi
     check "debug build names file and line" "$([[ "$r" == *"(fehler.bb, line 3)"* ]] && echo 1 || echo 0)" "${r:0:300}"
     check "debugger guide is in the package" "$([ -f "$P/DEBUGGING.md" ] && echo 1 || echo 0)"
+    check "Steam guide is in the package" "$([ -f "$P/STEAM_GUIDE.md" ] && echo 1 || echo 0)"
     check "license texts for the game folder are in the package" "$([ -f "$P/sdk/licenses/common/SDL3.txt" ] && [ -f "$P/sdk/licenses/linux/README.txt" ] && echo 1 || echo 0)"
     printf 'Graphics3D 320,240,32,2\r\nc = CreateCamera()\r\ncube = CreateCube()\r\nMoveEntity cube,0,0,5\r\nRenderWorld\r\nFlip\r\nEnd\r\n' > "$work/grafik.bb"
     r="$(run "$P/bin/blitzcc" -q grafik.bb 2>&1 || true)"

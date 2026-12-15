@@ -17,7 +17,7 @@ finish() { echo "$PASS passed, $FAIL failed, $SKIP skipped"; [ "$FAIL" -eq 0 ]; 
 
 SDK="${1:-${STEAMWORKS_SDK:-}}"
 if [ -z "$SDK" ]; then
-    for d in /f/dev/steamworks_sdk /mnt/f/dev/steamworks_sdk "$HOME/steamworks_sdk"; do
+    for d in /d/projects/dev/steamworks_sdk /mnt/d/projects/dev/steamworks_sdk "$HOME/steamworks_sdk"; do
         if [ -f "$d/public/steam/steam_api_flat.h" ]; then SDK="$d"; break; fi
     done
 fi

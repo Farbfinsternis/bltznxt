@@ -102,15 +102,20 @@ listed in the project settings, and the license texts of the software in it. Zip
 upload it as it is. Without the IDE, copy the program with the libraries next to it, your
 files, and the texts from sdk/licenses/common and sdk/licenses/linux.
 
-Steam
------
+Steam (experimental)
+--------------------
 Commands for Steam (achievements, stats, cloud saves, leaderboards, the overlay) come
 from a plugin that is built on your computer with your copy of Valve's Steamworks SDK,
 1.65 or newer; Valve does not allow passing the SDK on. In the IDE: Program > Set Up
-Steam... Without the IDE:
+Steam (experimental)... Without the IDE:
   sdk/steam/build.sh <sdk folder>
 samples/steam has small programs that use Valve's test app 480. They need a running
-Steam client. BLTZNXT is not affiliated with Valve.
+Steam client. With a project open, Program > Upload to Steam (experimental)... checks
+the game folder and uploads it with Valve's steamcmd, a trial run first.
+STEAM_GUIDE.md is the guide. Steam support is experimental: no game has gone all the
+way through Steam with BLTZNXT yet. Please report how it went:
+https://github.com/Farbfinsternis/bltznxt/issues
+BLTZNXT is not affiliated with Valve.
 
 The compiler on its own
 -----------------------
@@ -146,6 +151,7 @@ What is in the package
   sdk/              the plugin template; PLUGIN_AUTHORS.md explains how to write plugins;
                     the source of the Steam plugin; license texts for your games
   DEBUGGING.md      how to use the debugger
+  STEAM_GUIDE.md    Steam in your game, and how to get it onto Steam
   plugins/          plugins for every program (empty at first)
   LICENSES/         license texts of the bundled software
 
