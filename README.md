@@ -277,7 +277,9 @@ reasons are in [ide/PLAN.md](ide/PLAN.md).
   builds the Steam plugin and uploads the game folder with Valve's `steamcmd`, see [Steam](#steam-experimental).
 - **Files**: byte-exact for old programs — Windows-1252 and CRLF files come out as they went in, and
   a file you did not change is never rewritten; `file.bb_bak1`, `_bak2` backups like the original.
-- **Not there yet**: a help browser (F1).
+- **Help**: F1 opens the article for the command under the cursor, and hovering shows a short
+  summary. The help covers every command and keyword, the language, the IDE, networking, plugins
+  and Steam, with lessons and examples you can run from the help; it works offline.
 
 From a checkout: `cd ide`, `npm install`, `npm run build`, `npm start` (it finds `../bin/blitzcc.exe`).
 Tests: `npm run test:all` (unit tests, the compiler protocol against the real `blitzcc`, and the UI in
