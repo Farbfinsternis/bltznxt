@@ -4,7 +4,7 @@ kind: command
 title: LoadTerrain
 symbol: LoadTerrain
 category: commands/3d/terrain
-summary: Builds a terrain from an image, using the brightest colour channel of each pixel as its height.
+summary: Builds a terrain from an image, using the brightest color channel of each pixel as its height.
 compat: original
 see: [command.createterrain, command.terrainheight, command.terrainsize, command.terrainy]
 aliases: [heightmap, elevation map, landscape]
@@ -25,7 +25,7 @@ land = LoadTerrain(file$[, parent])
 
 ## Returns
 
-A terrain entity. Black gives height 0 and white gives 1. For a coloured pixel the largest of red, green and blue is divided by 255, so pure red also gives 1. Alpha has no effect.
+A terrain entity. Black gives height 0 and white gives 1. For a colored pixel the largest of red, green and blue is divided by 255, so pure red also gives 1. Alpha has no effect.
 
 The bottom left pixel becomes grid point (0, 0). The top row of a 64 by 64 image becomes row 63. Use `ScaleEntity` to stretch the height range.
 

@@ -7,7 +7,7 @@ category: commands/3d/brushes
 summary: Replaces the material of every existing surface in a mesh.
 compat: original
 see: [command.paintsurface, command.paintentity, command.getsurfacebrush, command.loadmesh]
-aliases: [all surfaces, replace materials, mesh colour]
+aliases: [all surfaces, replace materials, mesh color]
 ---
 
 ## Syntax
@@ -23,7 +23,7 @@ PaintMesh mesh, brush
 | mesh | A mesh entity such as a cube or a model returned by `LoadMesh`. |
 | brush | A brush handle, for example from `CreateBrush`. |
 
-Each surface receives a copy of the brush, replacing its previous colours, textures and effects. The entity material still applies on top. To tint a model while keeping its different surface materials, use `PaintEntity`.
+Each surface receives a copy of the brush, replacing its previous colors, textures and effects. The entity material still applies on top. To tint a model while keeping its different surface materials, use `PaintEntity`.
 
 Meshes created with `CopyEntity` can share surface data. Use `CopyMesh` when you need independent surfaces.
 

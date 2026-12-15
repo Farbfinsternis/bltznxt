@@ -26,7 +26,7 @@ BrushFX brush, flags
 | Flag | Effect |
 | --- | --- |
 | 1 | Full brightness. Ignore scene lighting. |
-| 2 | Use vertex colours. |
+| 2 | Use vertex colors. |
 | 4 | Use flat shading. |
 | 8 | Ignore fog. |
 | 16 | Draw back faces as well as front faces. |

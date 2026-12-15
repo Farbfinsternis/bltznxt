@@ -25,7 +25,7 @@ PaintEntity entity, brush
 
 The entity receives a copy of the complete brush. Previous entity settings such as `EntityAlpha` and `EntityColor` are replaced. Editing the brush later leaves the entity unchanged until you paint it again.
 
-On a mesh, the renderer multiplies the entity and surface colours and opacity. An entity texture overrides a surface texture in the same layer. To replace the materials of all surfaces themselves, use `PaintMesh`.
+On a mesh, the renderer multiplies the entity and surface colors and opacity. An entity texture overrides a surface texture in the same layer. To replace the materials of all surfaces themselves, use `PaintMesh`.
 
 ## Errors
 

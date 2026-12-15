@@ -25,8 +25,8 @@ BrushBlend brush, mode
 
 - 0 leaves the blend mode unset. An entity with this setting respects the surface mode.
 - 1 mixes the object with the background according to its opacity.
-- 2 multiplies the colours. White leaves the background unchanged and black darkens it completely.
-- 3 adds the source colour weighted by its alpha. This works well for glowing objects against a dark background.
+- 2 multiplies the colors. White leaves the background unchanged and black darkens it completely.
+- 3 adds the source color weighted by its alpha. This works well for glowing objects against a dark background.
 
 A nonzero entity mode overrides the surface mode. Use `TextureBlend` to control how texture layers combine within a material.
 

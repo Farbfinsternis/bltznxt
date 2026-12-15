@@ -7,7 +7,7 @@ category: commands/3d/brushes
 summary: Copies the current entity material into a new brush handle.
 compat: original
 see: [command.paintentity, command.getsurfacebrush, command.getbrushtexture, command.freebrush]
-aliases: [copy material, save colour, restore appearance]
+aliases: [copy material, save color, restore appearance]
 ---
 
 ## Syntax

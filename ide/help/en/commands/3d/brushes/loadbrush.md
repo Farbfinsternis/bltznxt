@@ -21,7 +21,7 @@ brush = LoadBrush(file$[, flags[, uScale#[, vScale#]]])
 | Parameter | Description |
 | --- | --- |
 | file$ | Path to the texture image. |
-| flags | Optional `LoadTexture` flags. The default is 1 for a colour texture. |
+| flags | Optional `LoadTexture` flags. The default is 1 for a color texture. |
 | uScale#, vScale# | Optional horizontal and vertical texture scales. Both default to 1. |
 
 ## Returns

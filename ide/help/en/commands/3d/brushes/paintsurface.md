@@ -23,13 +23,13 @@ PaintSurface surface, brush
 | surface | A surface handle from `GetSurface` or `CreateSurface`. |
 | brush | A brush handle, for example from `CreateBrush`. |
 
-A surface groups triangles that share a material. Changing one surface leaves other surfaces in the mesh alone. The entity colour, textures and effects still apply when the mesh is drawn.
+A surface groups triangles that share a material. Changing one surface leaves other surfaces in the mesh alone. The entity color, textures and effects still apply when the mesh is drawn.
 
 Use `GetSurface(mesh, 1)` for the first surface. The surface handle is different from its index. An invalid surface or brush handle leaves the mesh unchanged.
 
 ## Example
 
-Combine two cubes into one mesh. Giving the second cube a different surface colour before merging keeps its material separate. Only the first surface turns orange.
+Combine two cubes into one mesh. Giving the second cube a different surface color before merging keeps its material separate. Only the first surface turns orange.
 
 ```blitz
 Graphics3D 640,480,0,2

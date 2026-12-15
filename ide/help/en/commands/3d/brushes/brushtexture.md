@@ -31,7 +31,7 @@ When an entity and one of its surfaces both supply a texture at the same index, 
 
 ## Example
 
-Create a two-colour texture in memory. Switch back to the screen buffer before drawing the cube.
+Create a two-color texture in memory. Switch back to the screen buffer before drawing the cube.
 
 ```blitz
 Graphics3D 640,480,0,2
