@@ -83,11 +83,15 @@ int bb_GetSurface(int mesh, int surface_index) {
   auto* me = bb_mesh_chk_(mesh);
   if (!me) return 0;
   if (surface_index < 1 ||
-      surface_index > static_cast<int>(me->surfaces().size())) return 0;
+      surface_index > static_cast<int>(me->surfaces().size())) {
+    bb_RuntimeError("Surface Index out of range");   // BUG-262, debug wie das Original
+    return 0;
+  }
   return bb_surface_handle_(mesh, surface_index - 1);
 }
 
 int bb_CreateSurface(int mesh, int brush) {
+  if (brush) bb_brush_chk_(brush);   // BUG-262
   auto* me = bb_mesh_chk_(mesh);
   if (!me) return 0;
   me->surfaces().emplace_back();
@@ -96,6 +100,7 @@ int bb_CreateSurface(int mesh, int brush) {
 }
 
 int bb_FindSurface(int mesh, int brush) {
+  bb_brush_chk_(brush);   // BUG-262
   auto* me = bb_mesh_chk_(mesh);
   auto* b  = bb_brush_get_(brush);
   if (!me || !b) return 0;
@@ -113,6 +118,7 @@ int bb_GetSurfaceBrush(int surface) {
 }
 
 void bb_PaintSurface(int surface, int brush) {
+  bb_brush_chk_(brush);   // BUG-262
   auto* s = bb_surface_get_(surface);
   auto* b = bb_brush_get_(brush);
   if (!s || !b) return;
@@ -229,51 +235,64 @@ void bb_VertexTexCoords(int surface, int index, float u, float v,
 // Lesen
 // ============================================================
 
+// debugVertex im Original (BUG-262): nur die Getter pruefen den Index, die
+// Setter schreiben dort ungeprueft (hier: still ignoriert).
+inline const float* bb_vertex_get_(int surface, int index) {
+  const float* p = bb_vertex_at_(surface, index);
+  if (!p && bb_surface_get_(surface)) bb_RuntimeError("Vertex index out of range");
+  return p;
+}
+inline const float* bb_vertex_get_(int surface, int index, int coord_set) {
+  const float* p = bb_vertex_get_(surface, index);
+  if (coord_set < 0 || coord_set > 1) bb_RuntimeError("Texture coordinate set out of range");
+  return p;
+}
+
 float bb_VertexX(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index); return p ? p[0] : 0.0f;
+  const float* p = bb_vertex_get_(surface, index); return p ? p[0] : 0.0f;
 }
 float bb_VertexY(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index); return p ? p[1] : 0.0f;
+  const float* p = bb_vertex_get_(surface, index); return p ? p[1] : 0.0f;
 }
 float bb_VertexZ(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index); return p ? p[2] : 0.0f;
+  const float* p = bb_vertex_get_(surface, index); return p ? p[2] : 0.0f;
 }
 float bb_VertexNX(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index); return p ? p[3] : 0.0f;
+  const float* p = bb_vertex_get_(surface, index); return p ? p[3] : 0.0f;
 }
 float bb_VertexNY(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index); return p ? p[4] : 0.0f;
+  const float* p = bb_vertex_get_(surface, index); return p ? p[4] : 0.0f;
 }
 float bb_VertexNZ(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index); return p ? p[5] : 0.0f;
+  const float* p = bb_vertex_get_(surface, index); return p ? p[5] : 0.0f;
 }
 float bb_VertexRed(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index);
+  const float* p = bb_vertex_get_(surface, index);
   return p ? p[10] * 255.0f : 0.0f;
 }
 float bb_VertexGreen(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index);
+  const float* p = bb_vertex_get_(surface, index);
   return p ? p[11] * 255.0f : 0.0f;
 }
 float bb_VertexBlue(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index);
+  const float* p = bb_vertex_get_(surface, index);
   return p ? p[12] * 255.0f : 0.0f;
 }
 float bb_VertexAlpha(int surface, int index) {
-  const float* p = bb_vertex_at_(surface, index); return p ? p[13] : 0.0f;
+  const float* p = bb_vertex_get_(surface, index); return p ? p[13] : 0.0f;
 }
 float bb_VertexU(int surface, int index, int coord_set) {
-  const float* p = bb_vertex_at_(surface, index);
+  const float* p = bb_vertex_get_(surface, index, coord_set);
   return p ? p[(coord_set == 1) ? 8 : 6] : 0.0f;
 }
 float bb_VertexV(int surface, int index, int coord_set) {
-  const float* p = bb_vertex_at_(surface, index);
+  const float* p = bb_vertex_get_(surface, index, coord_set);
   return p ? p[(coord_set == 1) ? 9 : 7] : 0.0f;
 }
 // Immer 1 - das Original gibt bedingungslos 1 zurueck, weil es das dritte
 // Mass gar nicht erst speichert.
 float bb_VertexW(int surface, int index, int coord_set) {
-  (void)surface; (void)index; (void)coord_set;
+  bb_vertex_get_(surface, index, coord_set);
   return 1.0f;
 }
 

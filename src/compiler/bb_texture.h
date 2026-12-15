@@ -113,6 +113,17 @@ inline bb_Texture_ *bb_texture_get_(int h) {
   return (it != bb_textures_.end()) ? it->second.get() : nullptr;
 }
 
+// debugTexture im Original (BUG-262): ein ungueltiges Handle ist ein
+// Laufzeitfehler, kein stilles Nichts.
+// Ein Handle aus GetBrushTexture auf eine leere Lage ist gueltig, zeigt aber
+// auf keine Textur (BUG-223): geprueft wird, ob es das Handle gibt, nicht ob
+// eine Textur dahinter steht.
+inline bb_Texture_ *bb_texture_chk_(int h) {
+  auto it = bb_textures_.find(h);
+  if (it == bb_textures_.end()) { bb_RuntimeError("Texture does not exist"); return nullptr; }
+  return it->second.get();
+}
+
 inline bb_TexRef_ bb_texture_ref_(int h) {
   auto it = bb_textures_.find(h);
   return (it != bb_textures_.end()) ? it->second : bb_TexRef_();
@@ -294,6 +305,7 @@ int bb_LoadAnimTexture(const bbString &file, int flags, int width,
 }
 
 int bb_CreateTexture(int width, int height, int flags, int frames) {
+  if (frames <= 0) bb_RuntimeError("Illegal number of texture frames");   // BUG-262
   if (width <= 0 || height <= 0 || frames < 1) return 0;
 
   auto t   = std::make_shared<bb_Texture_>();
@@ -311,7 +323,11 @@ int bb_CreateTexture(int width, int height, int flags, int frames) {
   return bb_texture_register_(std::move(t));
 }
 
-void bb_FreeTexture(int texture) { bb_textures_.erase(texture); }
+void bb_FreeTexture(int texture) {
+  if (!texture) return;
+  bb_texture_chk_(texture);   // BUG-262
+  bb_textures_.erase(texture);
+}
 
 // ============================================================
 // Abfragen
@@ -320,16 +336,19 @@ void bb_FreeTexture(int texture) { bb_textures_.erase(texture); }
 // Das Original meldet hier die tatsaechliche Groesse, die vom Wunsch
 // abweicht: die naechsten Zweierpotenzen (BUG-143).
 int bb_TextureWidth(int texture) {
+  bb_texture_chk_(texture);   // BUG-262
   auto *t = bb_texture_get_(texture);
   return t ? t->w : 0;
 }
 
 int bb_TextureHeight(int texture) {
+  bb_texture_chk_(texture);   // BUG-262
   auto *t = bb_texture_get_(texture);
   return t ? t->h : 0;
 }
 
 bbString bb_TextureName(int texture) {
+  bb_texture_chk_(texture);   // BUG-262
   auto *t = bb_texture_get_(texture);
   return t ? t->name : bbString();
 }
@@ -364,23 +383,28 @@ int bb_HWTexUnits() { return BB_MAX_TEX_UNITS; }
 // ============================================================
 
 void bb_ScaleTexture(int texture, float u_scale, float v_scale) {
+  bb_texture_chk_(texture);   // BUG-262
   if (auto *t = bb_texture_get_(texture)) { t->uScale = u_scale; t->vScale = v_scale; }
 }
 
 void bb_PositionTexture(int texture, float u_offset, float v_offset) {
+  bb_texture_chk_(texture);   // BUG-262
   if (auto *t = bb_texture_get_(texture)) { t->uPos = u_offset; t->vPos = v_offset; }
 }
 
 void bb_RotateTexture(int texture, float angle) {
+  bb_texture_chk_(texture);   // BUG-262
   if (auto *t = bb_texture_get_(texture)) t->angle = angle;
 }
 
 void bb_TextureBlend(int texture, int blend) {
+  bb_texture_chk_(texture);   // BUG-262
   if (auto *t = bb_texture_get_(texture)) t->blend = blend;
 }
 
 // 0 = erster, 1 = zweiter Texturkoordinatensatz des Vertex (3D-24).
 void bb_TextureCoords(int texture, int coords) {
+  bb_texture_chk_(texture);   // BUG-262
   if (auto *t = bb_texture_get_(texture)) t->coords = coords;
 }
 
@@ -531,6 +555,7 @@ inline const bool bb_texture_hook_reg_ =
 // ============================================================
 
 int bb_TextureBuffer(int texture, int frame) {
+  bb_texture_chk_(texture);   // BUG-262
   bb_Texture_ *t = bb_texture_get_(texture);
   if (!t || texture >= BB_IMG_BUF_STRIDE_) return 0;
   if (frame < 0 || frame >= static_cast<int>(t->frames.size())) return 0;

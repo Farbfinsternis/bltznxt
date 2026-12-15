@@ -6,7 +6,6 @@ paintentity mit alpha 0
 paintentity mit frischem brush
 paintmesh mit alpha 0
 paintmesh mit alpha 1
-paintentity mit freigegebenem brush
 getentitybrush neues handle
 kopie geaendert, nicht aufgetragen
 kopie aufgetragen

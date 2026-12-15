@@ -127,11 +127,8 @@ LightMesh m, 255, 255, 255, 10, 0, 0, -4
 If MeshWidth(m) = 2 Then Print "lightmesh" Else Print "FEHLER lightmesh"
 FreeEntity m
 
-; --- 9) PaintMesh ohne Brush-System bleibt folgenlos statt abzustuerzen
-m = CreateCube()
-PaintMesh m, 0
-If MeshWidth(m) = 2 Then Print "paintmesh" Else Print "FEHLER paintmesh"
-FreeEntity m
+; --- 9) PaintMesh mit Brush 0 bricht seit BUG-262 wie im Debug-Modus des
+;        Originals ab ("Brush does not exist"), siehe test_bug262_brush.
 
 ; Ungueltige Handles waren hier bis 2026-09-23 als folgenlos festgehalten -
 ; nie am Original gemessen. Seit BUG-170 beenden sie das Programm mit der

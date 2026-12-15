@@ -92,8 +92,9 @@ If HWTexUnits() > 0 Then Print "texunits" Else Print "FEHLER texunits"
 
 ; --- 8) FreeTexture: das Handle ist danach unbrauchbar, aber laut Doku
 ;        verlieren bereits texturierte Entities ihre Textur *nicht*.
+; Ein Befehl auf das freigegebene Handle bricht seit BUG-262 ab ("Texture
+; does not exist"), siehe test_bug262_textur.
 FreeTexture leer
-If TextureWidth(leer) = 0 Then Print "frei" Else Print "FEHLER frei"
 
 ; --- 9) eine texturierte Szene laeuft durch
 For i = 1 To 3

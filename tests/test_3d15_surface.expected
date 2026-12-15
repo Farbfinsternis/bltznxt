@@ -3,8 +3,6 @@ createsurface handle
 countsurfaces nach create
 getsurface 1 ist s
 getsurface 1 stabil
-getsurface 0
-getsurface hinter dem ende
 countvertices leer
 counttriangles leer
 addvertex indizes

@@ -99,6 +99,13 @@ inline bb_Brush_* bb_brush_get_(int h) {
   return (it != bb_brushes_.end()) ? &it->second : nullptr;
 }
 
+// debugBrush im Original (BUG-262).
+inline bb_Brush_* bb_brush_chk_(int h) {
+  bb_Brush_* b = bb_brush_get_(h);
+  if (!b) bb_RuntimeError("Brush does not exist");
+  return b;
+}
+
 inline int bb_brush_register_(const bb_Brush_& b) {
   int h = bb_brush_next_id_++;
   bb_brushes_[h] = b;
@@ -132,17 +139,24 @@ int bb_LoadBrush(const bbString& file, int flags,
   return bb_brush_register_(br);
 }
 
-void bb_FreeBrush(int brush) { bb_brushes_.erase(brush); }
+void bb_FreeBrush(int brush) {
+  if (!brush) return;
+  bb_brush_chk_(brush);   // BUG-262
+  bb_brushes_.erase(brush);
+}
 
 void bb_BrushColor(int brush, float r, float g, float b) {
+  bb_brush_chk_(brush);   // BUG-262
   if (auto* br = bb_brush_get_(brush)) { br->r = r; br->g = g; br->b = b; }
 }
 
 void bb_BrushAlpha(int brush, float alpha) {
+  bb_brush_chk_(brush);   // BUG-262
   if (auto* br = bb_brush_get_(brush)) br->alpha = alpha;
 }
 
 void bb_BrushShininess(int brush, float shininess) {
+  bb_brush_chk_(brush);   // BUG-262
   if (auto* br = bb_brush_get_(brush)) br->shininess = shininess;
 }
 
@@ -150,6 +164,8 @@ void bb_BrushShininess(int brush, float shininess) {
 // GetBrushTexture acht (0-7); das Original haelt gxScene::MAX_TEXTURES
 // Lagen, gezeichnet werden die ersten vier.
 void bb_BrushTexture(int brush, int texture, int frame, int index) {
+  bb_brush_chk_(brush);
+  bb_texture_chk_(texture);   // BUG-262
   auto* br = bb_brush_get_(brush);
   if (!br || index < 0 || index >= BB_TEX_SLOTS) return;
   br->tex.tex[index]   = bb_texture_ref_(texture);
@@ -163,6 +179,7 @@ void bb_BrushTexture(int brush, int texture, int frame, int index) {
 // keine Textur zeigt: TextureName liefert darauf "", EntityTexture nimmt die
 // Textur weg - gemessen build/bug223_20261027, wie im Original (BUG-223).
 int bb_GetBrushTexture(int brush, int index) {
+  bb_brush_chk_(brush);   // BUG-262
   auto* br = bb_brush_get_(brush);
   if (!br || index < 0 || index >= BB_TEX_SLOTS) return 0;
   return bb_texture_register_(br->tex.tex[index]);
@@ -171,10 +188,12 @@ int bb_GetBrushTexture(int brush, int index) {
 // 1 = Alpha, 2 = Multiply, 3 = Add. 0 heisst "nicht gesetzt" und ueberlaesst
 // die Entscheidung dem Flaechenbrush.
 void bb_BrushBlend(int brush, int blend) {
+  bb_brush_chk_(brush);   // BUG-262
   if (auto* br = bb_brush_get_(brush)) br->blend = blend;
 }
 
 void bb_BrushFX(int brush, int fx) {
+  bb_brush_chk_(brush);   // BUG-262
   if (auto* br = bb_brush_get_(brush)) br->fx = fx;
 }
 

@@ -32,8 +32,9 @@ p("createsurface handle", s <> 0)
 p("countsurfaces nach create", CountSurfaces(m) = 1)
 p("getsurface 1 ist s", GetSurface(m,1) = s)
 p("getsurface 1 stabil", GetSurface(m,1) = GetSurface(m,1))
-p("getsurface 0", GetSurface(m,0) = 0)
-p("getsurface hinter dem ende", GetSurface(m,2) = 0)
+; GetSurface ausserhalb 1..CountSurfaces bricht seit BUG-262 wie im
+; Debug-Modus des Originals ab ("Surface Index out of range"), siehe
+; test_bug262_surface.
 p("countvertices leer", CountVertices(s) = 0)
 p("counttriangles leer", CountTriangles(s) = 0)
 

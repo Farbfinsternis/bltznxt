@@ -644,7 +644,9 @@ static inline void bb_entity_type_rec_(bb_Entity_* e, int type) {
 
 void bb_EntityType(int entity, int type, int recursive) {
   bb_Entity_* e = bb_ent_chk_(entity);
-  if (!e || type < 0 || type > 999) return;
+  // Wie bbEntityType im Debug-Modus (BUG-261); vorher stumm ignoriert.
+  if (type < 0 || type > 999) bb_RuntimeError("EntityType ID must be in the range 0...999");
+  if (!e) return;
   if (recursive) { bb_entity_type_rec_(e, type); return; }
   e->collType = type;
   bb_ResetEntity(entity);
@@ -884,7 +886,11 @@ static inline void bb_world_collide_(bb_Entity_* src) {
 static inline void bb_world_update_collisions_() {
   std::vector<bb_Entity_*> all;
   all.reserve(bb_entities_.size());
-  for (auto& [h, e] : bb_entities_) all.push_back(e.get());
+  // Wie enumEnabled: versteckte Entities und ihre Kinder nehmen nicht teil,
+  // weder als Quelle noch als Ziel; ihre Trefferliste und vorige Lage bleiben
+  // stehen, bis ShowEntity sie zuruecksetzt (BUG-260).
+  for (auto& [h, e] : bb_entities_)
+    if (bb_entity_shown_(e.get())) all.push_back(e.get());
   // Die Reihenfolge des Originals ist die des Szenenbaums (enumEnabled).
   std::sort(all.begin(), all.end(), [](const bb_Entity_* a, const bb_Entity_* b) {
     return a->seq < b->seq;
@@ -929,7 +935,7 @@ static inline int bb_trace_ray_(const bb_Line_& line, float radius) {
   });
 
   for (bb_Entity_* e : all) {
-    if (!e->pickMode) continue;
+    if (!e->pickMode || !bb_entity_shown_(e)) continue;   // enumEnabled (BUG-260)
     if (bb_hit_test_(line, radius, e, bb_entity_world_(e), e->pickMode, coll)) hit = e;
   }
 
@@ -988,6 +994,7 @@ int bb_EntityVisible(int src, int dest) {
   for (auto& [h, e] : bb_entities_) {
     bb_Entity_* o = e.get();
     if (o == a || o == b || !o->pickMode || !o->obscurer) continue;
+    if (!bb_entity_shown_(o)) continue;   // enumEnabled (BUG-260)
     if (bb_hit_test_(line, 0, o, bb_entity_world_(o), o->pickMode, coll)) return 0;
   }
   return 1;

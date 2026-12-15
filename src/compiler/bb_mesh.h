@@ -415,6 +415,7 @@ int bb_CreateCone(int segs, int solid, int parent) {
 // 0-7 und dient dem Multitexturing (siehe TextureBlend). Ein Texturhandle
 // von 0 raeumt die Lage wieder ab.
 void bb_EntityTexture(int entity, int texture, int frame, int index) {
+  bb_texture_chk_(texture);   // BUG-262
   // Im Original ein Model: Netze, Sprites (3D-16) und MD2 (3D-23), keine
   // Pivots.
   bb_Entity_* me = bb_model_chk_(entity);
@@ -441,6 +442,7 @@ void bb_EntityTexture(int entity, int texture, int frame, int index) {
 // setzt das Aussehen jeder einzelnen Flaeche neu und macht damit
 // unterschiedliche Flaechen gleich.
 void bb_PaintMesh(int mesh, int brush) {
+  bb_brush_chk_(brush);   // BUG-262
   auto*      me = bb_mesh_chk_(mesh);
   bb_Brush_* b  = bb_brush_get_(brush);
   if (!me || !b) return;
@@ -850,6 +852,7 @@ void bb_LightMesh(int h, float red, float green, float blue,
 void bb_AddMesh(int source_mesh, int dest_mesh) {
   auto* src = bb_mesh_chk_(source_mesh);
   auto* dst = bb_mesh_chk_(dest_mesh);
+  if (src == dst) bb_RuntimeError("A mesh cannot be added to itself");   // BUG-262
   if (!src || !dst || src == dst) return;
   // Teilen sich Quelle und Ziel die Flaechen (CopyEntity), waechst die Liste
   // waehrend des Lesens: dann von einer Kopie lesen

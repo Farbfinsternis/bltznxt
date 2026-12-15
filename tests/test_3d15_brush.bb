@@ -52,10 +52,8 @@ b4 = CreateBrush()
 PaintMesh w, b4
 zeig("paintmesh mit alpha 1", 12)
 
-; Ein freigegebenes Handle darf nichts anrichten
-FreeBrush b4
-PaintEntity w, b4
-zeig("paintentity mit freigegebenem brush", 12)
+; Ein freigegebener Brush bricht seit BUG-262 ab ("Brush does not exist"),
+; siehe test_bug262_brush.
 
 ; GetEntityBrush gibt eine Kopie: neues Handle, und Aenderungen daran
 ; erreichen die Entity erst beim naechsten Auftragen

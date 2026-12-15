@@ -304,9 +304,15 @@ void bb_HideEntity(int h) {
   if (e) e->visible = false;
 }
 
+// bbShowEntity ruft danach Object::reset: Trefferliste leer, vorige Lage =
+// aktuelle, damit ein Entity, das versteckt bewegt wurde, nicht durch alles
+// hindurch "zurueckfaehrt" (BUG-260).
+void bb_ResetEntity(int h);
 void bb_ShowEntity(int h) {
   bb_Entity_* e = bb_ent_chk_(h);
-  if (e) e->visible = true;
+  if (!e) return;
+  e->visible = true;
+  bb_ResetEntity(h);
 }
 
 // Wirkt ein Entity in RenderWorld mit? Nur, wenn es selbst und jeder Vorfahr
@@ -1226,6 +1232,11 @@ float bb_GetMatElement(int entity, int row, int column) {
 void bb_EntityParent(int h, int new_parent, int glob) {
   bb_Entity_* e = bb_ent_chk_(h);
   bb_parent_chk_(new_parent);
+  // Wie bbEntityParent im Debug-Modus (BUG-262): weder an sich selbst noch an
+  // einen eigenen Nachfahren, das gaebe eine Schleife im Baum.
+  for (bb_Entity_* t = new_parent ? bb_entity_get_(new_parent) : nullptr; t;
+       t = t->parent ? bb_entity_get_(t->parent) : nullptr)
+    if (t == e) bb_RuntimeError("Entity cannot be parented to itself!");
   if (e->handle == new_parent) return;
 
   // If preserving world coords, snapshot world matrix before any change.
@@ -1317,6 +1328,13 @@ int bb_GetChild(int h, int index) {
 
 void bb_EntityOrder(int h, int order) {
   bb_Entity_* e = bb_ent_chk_(h);
+  // bbEntityOrder: nur Models und Kameras (BUG-262).
+  {
+    const bb_EntityKind_ k = e->kind();
+    if (k != bb_EntityKind_::Mesh && k != bb_EntityKind_::Sprite && k != bb_EntityKind_::Md2 &&
+        k != bb_EntityKind_::Plane && k != bb_EntityKind_::Terrain && k != bb_EntityKind_::Camera)
+      bb_RuntimeError("Entity is not a model or camera");
+  }
   if (e) e->order = order;
 }
 
@@ -1374,6 +1392,7 @@ void bb_EntityFX(int h, int fx) {
 // PaintEntity auch Deckkraft, Glanz, Blend, FX und Texturen neu - ein
 // vorher gesetztes EntityColor ist danach weg.
 void bb_PaintEntity(int entity, int brush) {
+  bb_brush_chk_(brush);   // BUG-262
   bb_Entity_* e = bb_model_chk_(entity);
   bb_Brush_*  b = bb_brush_get_(brush);
   if (!e || !b) return;
