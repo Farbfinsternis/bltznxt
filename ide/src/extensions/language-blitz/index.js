@@ -127,7 +127,7 @@ export default {
 
 		// Kurzbeschreibungen aus dem Hilfe-Index für Hover, Vorschläge und
 		// Parameterhilfe, sobald die Hilfe ihren Index anbietet
-		let helpIndex = null;
+		let helpIndex = null, latestContext = null;
 		const connectHelp = () => {
 			if (!helpIndex) return;
 			const hint = ctx.i18n.t('language.hover.helpHint');
@@ -135,6 +135,7 @@ export default {
 		};
 		ctx.services.waitFor('helpIndex').then((idx) => {
 			helpIndex = idx;
+			if (latestContext) idx.setContext(latestContext);
 			connectHelp();
 		});
 		ctx.subscriptions.add(ctx.i18n.onDidChange(connectHelp));
@@ -159,7 +160,10 @@ export default {
 		};
 		let sourceDir = null;
 		let core = null;
-		function publish({ commands, constants = [], keywords }) {
+		function publish(symbols) {
+			const { commands, constants = [], keywords } = symbols;
+			latestContext = symbols;
+			helpIndex?.setContext(symbols);
 			setCommands(commands, constants, keywords);
 			caseMap = buildCaseMap([...keywords, ...commands.map(c => c.name), ...constants.map(k => k.name)]);
 		}
@@ -171,7 +175,7 @@ export default {
 			sourceDir = dirOf(source);
 			const mine = ++seq;
 			try {
-				const symbols = await ctx.services.get('toolchain').symbols(source);
+				const symbols = await ctx.services.get('toolchain').context(source);
 				if (mine !== seq) return; // eine neuere Anfrage ist unterwegs
 				core = { commands: symbols.commands.filter(c => !c.plugin), keywords: symbols.keywords };
 				publish(symbols);
@@ -197,6 +201,7 @@ export default {
 		if (sources) ctx.subscriptions.add(sources.onDidChange(refreshIfMoved));
 		else for (const name of ['activated', 'opened', 'renamed']) ctx.subscriptions.add(ctx.documents.on(name, refreshIfMoved));
 		ctx.subscriptions.add(ctx.documents.on('saved', refresh));
+		ctx.subscriptions.add(ctx.events.on('plugins:changed', refresh));
 
 		// Include-Dateien für IntelliSense lesen, auch wenn sie nicht offen sind
 		// (offene kennt der Editor ohnehin). Neu gelesen beim Öffnen, Speichern und

@@ -129,7 +129,9 @@ export default {
 			 */
 			async trustPlugin(dir) {
 				if (!platform.hasBackend) return { ok: false, output: '' };
-				return platform.invoke('toolchain', 'trustPlugin', { ...options(), dir });
+				const result = await platform.invoke('toolchain', 'trustPlugin', { ...options(), dir });
+				if (result.ok) ctx.events.emit('plugins:changed');
+				return result;
 			},
 			async compile(file, opts = {}) {
 				return platform.invoke('toolchain', 'compile', file, { ...opts, ...options() });

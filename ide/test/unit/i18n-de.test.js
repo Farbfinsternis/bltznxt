@@ -143,5 +143,5 @@ test('i18n-de: Prüfmeldungen von Projekt und Theme in beiden Sprachen', () => {
 	assert.deepEqual(validateTheme({ id: 'x y' }, i.t), ['Theme "x y": die id darf nur Buchstaben, Ziffern, ".", "_" und "-" enthalten']);
 	// ohne Übersetzung: Englisch
 	assert.deepEqual(validateProject({ name: 'p', main: 'p.bb', icon: 'p.bmp' }), ['"icon" must be an .ico or .png file']);
-	assert.deepEqual(validateTheme({ id: 't' }), ['Theme "t" has no editor colours']);
+	assert.deepEqual(validateTheme({ id: 't' }), ['Theme "t" has no editor colors']);
 });

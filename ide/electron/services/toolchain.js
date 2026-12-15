@@ -270,7 +270,7 @@ function pluginSummary(data) {
 		version: String(p.version || ''),
 		dir: String(p.dir || ''),
 		local: p.local === true,
-		trusted: p.trusted !== false,
+		trusted: typeof p.trusted === 'boolean' ? p.trusted : null,
 		fingerprint: String(p.fingerprint || '')
 	}));
 }
@@ -302,7 +302,7 @@ function parseJson(text) {
  *   status: string,
  *   origin: { compiler: string|null, version: string|null, source: string },
  *   commands: Array<object>, keywords: string[], constants: Array<object>,
- *   plugins: Array<{ name: string, version: string, dir: string, local: boolean, trusted: boolean, fingerprint: string }>,
+ *   plugins: Array<{ name: string, version: string, dir: string, local: boolean, trusted: boolean|null, fingerprint: string }>,
  *   conflicts: Array<{ name: string, plugin: string, text: string }>
  * }>}
  */
@@ -502,7 +502,7 @@ async function compile(file, opts = {}) {
  * Liest nur die Beschreibungsdateien, führt keinen Plugin-Code aus.
  *
  * @param {{ compilerPath?: string, source?: string }} opts
- * @returns {Promise<Array<{ name: string, version: string, dir: string, local: boolean, trusted: boolean, fingerprint: string }>>}
+ * @returns {Promise<Array<{ name: string, version: string, dir: string, local: boolean, trusted: boolean|null, fingerprint: string }>>}
  */
 async function listPlugins({ compilerPath, source } = {}) {
 	const found = resolveCompiler(compilerPath);

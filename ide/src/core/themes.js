@@ -126,9 +126,9 @@ export function resolveTheme(themes, id) {
 export const THEME_PROBLEM_MESSAGES = {
 	'theme.problem.noId': 'Theme without id',
 	'theme.problem.badId': 'Theme "{id}": the id may only contain letters, digits, ".", "_" and "-"',
-	'theme.problem.noEditor': 'Theme "{id}" has no editor colours',
-	'theme.problem.color': 'Theme "{id}": colour "{name}" is missing or not #RRGGBB',
-	'theme.problem.extraColor': 'Theme "{id}": colour "{name}" is not #RRGGBB or #RRGGBBAA',
+	'theme.problem.noEditor': 'Theme "{id}" has no editor colors',
+	'theme.problem.color': 'Theme "{id}": color "{name}" is missing or not #RRGGBB',
+	'theme.problem.extraColor': 'Theme "{id}": color "{name}" is not #RRGGBB or #RRGGBBAA',
 	'theme.problem.uiType': 'Theme "{id}": "ui" is not an object',
 	'theme.problem.uiKey': 'Theme "{id}": "{name}" is not a CSS variable',
 	'theme.problem.uiColor': 'Theme "{id}": "{name}" is not #RRGGBB or #RRGGBBAA',

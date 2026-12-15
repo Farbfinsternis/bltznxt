@@ -23,6 +23,7 @@ export function search(items, query) {
 	const words = query.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
 	const hits = [];
 	for (const item of items.values()) {
+		if (!words.length && item.generated && item.symbol) continue;
 		let score = 0;
 		for (const word of words) {
 			let best = 0;
@@ -49,8 +50,8 @@ export function visit(state, id, anchor = '', query) {
 
 export function pluginStatus(item, context) {
 	if (context?.status !== 'ok') return 'unknown';
-	if (context.conflicts.some(c => c.plugin === item.plugin && c.name === item.symbol)) return 'conflict';
+	if (context.conflicts.some(c => c.plugin === item.plugin && (!item.symbol || c.name.toLowerCase() === item.symbol.toLowerCase()))) return 'conflict';
 	const plugin = context.plugins.find(p => p.name === item.plugin);
 	if (!plugin) return 'absent';
-	return plugin.trusted ? 'available' : 'blocked';
+	return plugin.trusted === true ? 'available' : plugin.trusted === false ? 'blocked' : 'detected';
 }

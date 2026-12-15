@@ -85,10 +85,11 @@ async function compilerSnapshot(compilerPath) {
 	if (ctx.status === 'no-compiler') return null;
 	return {
 		compiler: ctx.origin.version,
-		commands: ctx.commands.map((c) => ({ name: c.name, signature: c.signature, plugin: c.plugin || null, ...(c.help ? { help: c.help } : {}) })),
+		// Installed plugins belong to the developer's machine. Package only checked catalogs.
+		commands: ctx.commands.filter(c => !c.plugin).map(c => ({ name: c.name, signature: c.signature, plugin: null })),
 		keywords: ctx.keywords,
-		constants: ctx.constants.map((k) => ({ name: k.name, value: k.value, plugin: k.plugin || null })),
-		plugins: ctx.plugins.map((p) => ({ name: p.name, version: p.version, source: 'compiler' }))
+		constants: [],
+		plugins: []
 	};
 }
 
@@ -111,6 +112,7 @@ function addCatalogs(snapshot, catalogs) {
  *        snapshot: für Tests statt des Compilers (undefined = Compiler fragen)
  */
 async function buildHelp(opts = {}) {
+	const { areas, locationFor } = await import('../../src/extensions/help/navigation.js');
 	const helpDir = opts.helpDir || path.join(IDE, 'help');
 	const outDir = opts.outDir || path.join(IDE, 'public', 'help');
 	const errors = [];
@@ -216,6 +218,7 @@ async function buildHelp(opts = {}) {
 			text[lang] = t ? { title: t.data.title, summary: t.data.summary, headings: t.headings.filter((h) => h.level === 2).map((h) => h.text) } : null;
 		}
 		articles[id] = {
+			route: locationFor(id, d),
 			kind: d.kind,
 			symbol: d.symbol || null,
 			category: d.category || null,
@@ -280,7 +283,7 @@ async function buildHelp(opts = {}) {
 	sortTree(tree);
 
 	const version = opts.version || JSON.parse(fs.readFileSync(path.join(IDE, 'package.json'), 'utf8')).version;
-	const index = { format: 1, bltznxt: version, languages: langs, articles, symbols, tree, search, snapshot: compilerAnswered || catalogs.length ? snapshot : null };
+	const index = { format: 1, bltznxt: version, languages: langs, areas, articles, symbols, tree, search, snapshot: compilerAnswered || catalogs.length ? snapshot : null };
 
 	if (opts.strict) {
 		for (const w of warnings) if (w.level !== 'info') errors.push({ ...w, message: w.message + ' (strict)' });

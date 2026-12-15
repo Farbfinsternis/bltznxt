@@ -153,7 +153,7 @@ async function scenarioQuickHelp() {
 		await js(win, `${app}.documents.activate(${doc})`);
 		await move(2, 10);
 		await f1();
-		check('F1: unbekanntes Wort führt zur Suche', await waitFor(win, `document.querySelector('.help-view aside input').value === 'missingName'`, 1500));
+		check('F1: unbekanntes Wort führt zur Suche', await waitFor(win, `document.querySelector('.help-view .help-search')?.value === 'missingName'`, 1500));
 		await js(win, `${app}.documents.activate(${doc})`);
 		await move(3, 10);
 		await f1();
@@ -161,7 +161,7 @@ async function scenarioQuickHelp() {
 		check('F1: eigene Variable bleibt im Editor', await js(win, `${app}.documents.active.id === ${doc} && (${status}).includes('Mine')`));
 		await move(4, 6);
 		await f1();
-		check('F1: Kommentar führt zur Startseite', await waitFor(win, `${app}.documents.active.page === 'help' && !!document.querySelector('.help-entry')`, 1500));
+		check('F1: Kommentar führt zur Startseite', await waitFor(win, `${app}.documents.active.page === 'help' && !!document.querySelector('.help-view .welcome-page')`, 1500));
 		await js(win, `${app}.documents.activate(${doc})`);
 		await move(1, 10);
 		await f1();
@@ -179,8 +179,16 @@ async function scenarioQuickHelp() {
 			const b = ${JSON.stringify(path.join(dir, 'B', 'main.bb'))};
 			const projects = app.services.get('projects');
 			const toolchain = app.services.get('toolchain');
-			toolchain.symbols = file => file === a
-				? Promise.resolve({ commands: [{ name: 'SteamInit', plugin: 'bltzsteam', signature: '[appid]', params: ['[appid]'], call: true }], keywords: [] })
+			toolchain.context = file => file === a
+				? Promise.resolve({
+					status: 'ok', keywords: [],
+					plugins: [{ name: 'bltzsteam', version: '0.6', trusted: true }, { name: 'demo', local: true, version: '1.2', trusted: false }],
+					conflicts: [{ name: 'LoadMesh', plugin: 'demo', text: 'Built-in command' }],
+					commands: [
+						{ name: 'SteamInit', plugin: 'bltzsteam', signature: '[appid]', params: ['[appid]'], call: true },
+						{ name: 'DemoAdd', plugin: 'demo', signature: 'a,b', params: ['a','b'], call: true, help: '<em>Demo</em>' }
+					]
+				})
 				: new Promise(resolve => { window.finishSymbols = () => resolve({ commands: [], keywords: [] }); });
 			projects.buildTarget = () => ({ file: a });
 			app.services.get('sourceContext').refresh();
@@ -191,10 +199,19 @@ async function scenarioQuickHelp() {
 		})()`);
 		const symbol = app + ".services.get('blitzSymbols').atCursor().resolution";
 		check('F1: Plugin in Projekt A', await waitFor(win, symbol + ".plugin === 'bltzsteam'", 1500));
+		await js(win, "void window.__ide.app.run('help.open', '@plugin:demo'); 0");
+		check('Plugins: Konflikt in A', await waitFor(win,
+			`document.querySelector('.help-view [data-plugin-status="conflict"]') && document.querySelector('.help-view article').textContent.includes('Built-in command')`, 1500));
+		await js(win, `document.querySelector('.help-view article [data-article="@symbol:demo:demoadd"]').click()`);
+		check('Plugins: nicht freigegeben, Beschreibung als Text', await js(win,
+			`!!document.querySelector('.help-view [data-plugin-status="blocked"]') && document.querySelector('.help-view article').textContent.includes('<em>Demo</em>') && !document.querySelector('.help-view article em')`));
+		await js(win, `${app}.documents.activate(${doc})`);
+		await move(5, 3);
 		await f1();
 		check('F1: Plugin-Signatur in A', (await js(win, status)).includes('[appid]'));
 		await js(win, 'window.switchProject()');
 		check('F1: beim Wechsel nach B sofort ohne Plugin aus A', await js(win, `!${symbol}.plugin && !(${status})`));
+		check('Plugins: kein Eintrag aus A in B', await js(win, `!${app}.services.get('helpIndex').items.has('@plugin:demo')`));
 		await js(win, 'window.finishSymbols()');
 		await f1();
 		check('F1: in B nur Dokumentation', await js(win, `(${status}).includes('Nur Dokumentation') && ${app}.documents.active.id === ${doc}`));
@@ -210,12 +227,42 @@ async function scenarioHelp() {
 	const { win, errors, started } = await openWindow(fs.mkdtempSync(path.join(os.tmpdir(), 'bltznxt help ')), { offscreen: Boolean(process.env.UI_SHOT) });
 	try {
 		check('Hilfe: IDE geladen', started);
+		check('Willkommen: neun Ziele ohne leeres Dokument', await js(win, "document.querySelectorAll('.welcome [data-area]').length === 9 && !window.__ide.app.documents.active"));
+		if (process.env.UI_SHOT) fs.writeFileSync(path.join(process.env.UI_SHOT, 'welcome.png'), (await win.webContents.capturePage()).toPNG());
+		await js(win, "document.querySelector('.welcome .welcome-primary').click()");
+		check('Willkommen: erste Lektion direkt aus dem leeren Editor', await waitFor(win, "document.querySelector('.help-view article')?.textContent.includes('Hello BLTZNXT!')"));
 		const source = await js(win, "window.__ide.app.documents.open({text:'Print 42'}).id");
 		await js(win, `document.querySelector('.menu-title[data-menu="help"]').click()`);
 		await js(win, `document.querySelector('[data-command="help.open"]').click()`);
 		const has = selector => waitFor(win, '!!document.querySelector(' + JSON.stringify('.help-view ' + selector) + ')', 3000);
 		const click = selector => js(win, 'document.querySelector(' + JSON.stringify('.help-view ' + selector) + ').click()');
-		const ready = await has('nav [data-article="command.loadmesh"]');
+		const ready = await has('.welcome-page [data-area="commands"]');
+		check('Hilfe: neun Bereiche', await js(win, "document.querySelectorAll('.help-view .welcome-page [data-area]').length === 9"));
+		for (const area of ['start','tutorials','migration','examples','games','commands','language','plugins','ide']) {
+			await click('[data-area="' + area + '"]');
+			check('Hilfe: Bereich ' + area, await js(win, "document.querySelector('.help-view header select').value === " + JSON.stringify(area) + " && !!document.querySelector('.help-view article .help-summary')"));
+			await click('header button:nth-child(3)');
+		}
+		await click('.welcome-primary');
+		check('Hilfe: erste Lektion', await has('article .help-actions button:nth-child(2)'));
+		check('Hilfe: Ausgabevorschau', await js(win, "document.querySelector('.lesson-output').textContent === 'Hello BLTZNXT!'"));
+		await click('.lesson-steps button');
+		check('Hilfe: zweite Lektion', await has('.lesson-steps button:nth-child(2)'));
+		await click('.lesson-steps button:first-child');
+		check('Hilfe: zurück zur ersten Lektion', await has('.lesson-steps button:only-child'));
+		check('Hilfe: Syntaxfarben', await has('article pre code span'));
+		const findLesson = value => js(win, `(() => {
+			const field = document.querySelector('.help-view header input');
+			field.value = ${JSON.stringify(value)};
+			field.dispatchEvent(new Event('input'));
+		})()`);
+		await findLesson('Graphics 640');
+		check('Hilfe: Suche über Token hinweg', await has('article pre code mark'));
+		await findLesson('');
+		check('Hilfe: Syntaxfarben nach Suche', await has('article pre code span'));
+		await click('header button:nth-child(3)');
+		await click('[data-area="commands"]');
+		check('Hilfe: Kategorien anfangs geschlossen', await js(win, "!document.querySelector('.help-view details[open]')"));
 		check('Hilfe: Offline-Index', ready, errors.join(' | '));
 		if (!ready) return;
 		const search = "document.querySelector('.help-view aside input')";
@@ -235,6 +282,7 @@ async function scenarioHelp() {
 		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }))`);
 		check('Hilfe: Strg+F sucht im Artikel', await js(win, `document.activeElement.matches('.help-view header input')`));
 		await js(win, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+		await js(win, search + ".value = 'mesh'; " + search + ".dispatchEvent(new Event('input'))");
 		await press('Escape');
 		check('Hilfe: Esc leert erst die Suche', await js(win, search + ".value === '' && window.__ide.app.documents.active.page === 'help'"));
 		const background = "getComputedStyle(document.querySelector('.help-view')).backgroundColor";
@@ -242,7 +290,7 @@ async function scenarioHelp() {
 		await js(win, "window.__ide.app.settings.set('workbench.theme', 'light')");
 		check('Hilfe: helles Theme im offenen Reiter', await waitFor(win, background + ' !== ' + JSON.stringify(dark), 1500));
 		await js(win, article + ".scrollTop = 180");
-		await click('nav [data-article="command.startnetgame"]');
+		await js(win, "void window.__ide.app.run('help.open', 'command.startnetgame'); 0");
 		check('Hilfe: Netzwerk', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('DirectPlay')`));
 		await click('header button[title="Back"]');
 		check('Hilfe: Zurück', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('crate.glb')`));
@@ -254,11 +302,30 @@ async function scenarioHelp() {
 		await js(win, "void window.__ide.app.run('help.open', 'plugin.bltzsteam.steaminit'); 0");
 		check('Hilfe: Steam ohne SDK', await waitFor(win, `document.querySelector('.help-view article').textContent.includes('SteamInit(480)')`));
 		await js(win, `window.__ide.app.settings.set('workbench.language', 'de')`);
-		check('Hilfe: Englischer Artikel bei deutscher Oberfläche', await has('header button[title="Zurück"]') &&
+		check('Hilfe: Englischer Artikel bei deutscher Oberfläche', await has('header button[title="Back"]') &&
 			await has('article[lang="en"] #example'));
 		await click('article .help-actions button:nth-child(2)');
 		check('Hilfe: Beispiel in neuem Reiter', await js(win, `window.__ide.app.documents.active.text.includes('SteamInit(480)') &&
 			window.__ide.app.documents.list().filter(d => d.page === 'help').length === 1`));
+		await js(win, "void window.__ide.app.run('help.open', ''); 0");
+		check('Willkommen: englische Hilfe bei deutscher IDE', await js(win, "document.querySelector('.help-view .welcome-page').lang === 'en' && document.querySelector('.help-view .welcome-page').textContent.includes('My first program') && document.querySelector('.help-view .welcome-files').textContent.includes('New')"));
+		await click('[data-area="games"]');
+		check('Spiele: beide Beispielprojekte', await js(win, "Array.from(document.querySelectorAll('.help-view article [data-article]'), b => b.textContent).join(',') === 'BLTZCRFT,Friendly Fire'"));
+		for (const game of ['bltzcrft', 'friendlyfire']) {
+			await click('nav [data-article="@game:' + game + '"]');
+			check('Spiele: Hauptdatei ' + game, await js(win, article + ".textContent.includes('samples/" + game + "/" + game + ".bb')"));
+		}
+		await click('header button:nth-child(3)');
+		await click('[data-area="plugins"]');
+		await click('nav button:first-child');
+		await click('article [data-article="@plugin:bltzsteam"]');
+		check('Plugins: Steam-Katalog und Konstanten', await has('article [data-plugin-status]') &&
+			await waitFor(win, article + ".textContent.includes('SteamEventOverlay')"));
+		await click('article [data-article="plugin.bltzsteam.steaminit"]');
+		check('Plugins: vorhandener SteamInit-Artikel', await has('article #example'));
+		await click('article [data-article="topic.plugins.migration"]');
+		check('Plugins: Migration von UserLibs und CallDLL', await waitFor(win,
+			article + ".textContent.includes('CallDLL') && " + article + ".textContent.includes('UserLibs')"));
 		check('Hilfe: keine Konsolenfehler', !errors.length, errors.join(' | '));
 	} finally {
 		win.destroy();
@@ -855,7 +922,7 @@ async function scenarioThemeFiles(win, dir, themesDir) {
 	const got = await js(win, `(() => { const s = window.__ide.app.settings, th = window.__ide.app.services.get('themes').current();
 		return [th.editor.background, th.editor.string, s.get('editor.tabSize'), s.get('editor.blockCursor'), s.get('editor.fontFamily'), s.get('editor.fontSize')].join('|'); })()`);
 	check('blitzide.prefs: Dialog mit Titel und .prefs-Filter; Farben, Tabbreite, Blockcursor und Schrift übernommen',
-		prefsOk && prOpts.title === 'Import Blitz3D colours' && filterOf(prOpts) === 'prefs' &&
+		prefsOk && prOpts.title === 'Import Blitz3D colors' && filterOf(prOpts) === 'prefs' &&
 		got === `#225588|#00ff66|3|true|'Courier New', Consolas, monospace|15`,
 		`${prOpts.title} | ${filterOf(prOpts)} | ${got}`);
 

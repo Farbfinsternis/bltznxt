@@ -12,6 +12,7 @@
 	gap: 6px;
 }
 .help-view header {
+	flex-wrap: wrap;
 	grid-column: 1 / -1;
 	padding: 6px 12px;
 	border-bottom: 1px solid var(--border);
@@ -107,6 +108,8 @@
 	margin: 8px 0;
 }
 .help-actions { justify-content: flex-end; font-size: .9em; }
+.help-view [data-plugin-status="available"] { border: 1px solid var(--accent); }
+.help-view [data-plugin-status="conflict"], .help-view [data-plugin-status="blocked"] { border: 1px solid currentColor; }
 .help-entry { padding: 18px 0; border-top: 1px solid var(--border); }
 .help-entry:first-of-type { margin-top: 24px; }
 .help-entry button, .help-view .help-inline {
@@ -134,3 +137,111 @@
 	text-overflow: ellipsis;
 	overflow: hidden;
 }
+
+/* Shared start page in the empty workspace and in the help tab. */
+.view.welcome:has(.welcome-page) {
+	display: block;
+	overflow: auto;
+	background: var(--bg);
+	container-type: inline-size;
+}
+.welcome-page, .help-view article > .welcome-page {
+	box-sizing: border-box;
+	max-width: 990px;
+	margin: 0 auto;
+	color: var(--fg);
+	line-height: 1.48;
+	font-size: 14px;
+	padding: clamp(20px, 5cqw, 60px) clamp(18px, 4cqw, 48px);
+}
+.welcome-page .welcome-top, .welcome-page .welcome-start, .welcome-files {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+.welcome-page .welcome-top h1 {
+	font-size: clamp(23px, 3.5cqw, 34px);
+	font-weight: 600;
+	letter-spacing: -.035em;
+	margin: 0;
+}
+.welcome-page .welcome-top input, .help-view select {
+	background: var(--bg-alt);
+	color: var(--fg);
+	font: inherit;
+	border-radius: 5px;
+	border: 1px solid var(--border);
+	padding: 7px 10px;
+	min-width: 0;
+	max-width: 100%;
+}
+.welcome-page .welcome-top input { width: min(250px, 100%); }
+.welcome-page .welcome-start {
+	background: color-mix(in srgb, var(--accent) 10%, var(--bg-alt));
+	border-inline-start: 4px solid var(--accent);
+	padding: 19px 22px;
+	margin: 26px 0 32px;
+	border-radius: 4px;
+}
+.welcome-start strong { font-size: 1.2em; }
+.welcome-page .welcome-start p { margin: 3px 0 0; }
+.welcome-columns {
+	display: grid;
+	grid-template-columns: repeat(3,minmax(0,1fr));
+	gap: clamp(18px, 3cqw, 42px);
+}
+.welcome-page .welcome-columns h2 {
+	font-size: .85em;
+	text-transform: uppercase;
+	letter-spacing: .1em;
+	color: var(--fg-dim);
+	border-bottom: 1px solid var(--border);
+	margin: 0 0 6px;
+	padding-bottom: 9px;
+}
+.welcome-page button, .help-view .welcome-page button {
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	border: 0;
+	cursor: pointer;
+	text-align: left;
+	padding: 10px 8px;
+	border-radius: 4px;
+}
+.welcome-columns button { width: 100%; margin-left: -8px; }
+.welcome-columns button span { display: block; color: var(--fg-dim); font-size: .95em; font-weight: 400; margin-top: 2px; }
+.welcome-page button:hover { background: var(--bg-hover); }
+.welcome-page button.welcome-primary, .help-view .welcome-page button.welcome-primary {
+	background: var(--accent);
+	color: var(--accent-fg);
+	padding: 9px 16px;
+}
+.welcome-page button.welcome-primary:hover { filter: brightness(1.12); }
+.welcome-files { justify-content: flex-start; margin-top: 20px; border-top: 1px solid var(--border); padding-top: 8px; }
+.welcome-page :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.help-view aside[hidden] { display: none; }
+.help-view.is-home { grid-template: auto minmax(0,1fr) / minmax(0,1fr); }
+.help-view article:has(.welcome-page) { padding: 0; }
+.help-view > header button:nth-child(3) { font-size: 1.28em; padding: 2px 9px; }
+.help-view select { max-width: 45%; padding: 4px 6px; background: var(--bg); }
+.help-view nav { margin-top: 8px; }
+.help-view nav button, .help-view summary { padding: 4px 6px; line-height: 1.35; }
+.help-view summary { font-weight: 600; cursor: pointer; border-radius: 3px; }
+.help-view summary:hover { background: var(--bg-hover); }
+.help-view details > :not(summary) { margin-left: 13px; width: calc(100% - 13px); }
+.help-view nav button.help-collapse { color: var(--fg-dim); font-size: .92em; border-bottom: 1px solid var(--border); margin: 4px 0 8px; }
+.help-view nav button small { display: block; color: var(--fg-dim); }
+.help-view article button.help-topic { margin: 8px 8px 0 0; }
+.help-az { columns: 190px; }
+.help-az button { display: block; background: none; border: 0; }
+@container (max-width: 700px) {
+	.welcome-columns { grid-template-columns: 1fr; }
+	.welcome-page .welcome-start { margin: 16px 0; }
+	.welcome-page .welcome-top input { width: 100%; }
+	.help-view .help-path { flex-basis: 100%; }
+}
+.help-view pre[data-lang="blitz"] code { background: transparent; color: inherit; }

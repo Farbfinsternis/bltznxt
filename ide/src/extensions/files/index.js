@@ -16,7 +16,7 @@
 
 import { decodeFile, encodeFile } from '../../core/encoding.js';
 import { icons } from './icons.js';
-import { formatKey } from '../../core/keybindings.js';
+import { welcome } from '../help/welcome.js';
 
 const RECENT_MAX = 10; // wie im Original
 const blitzFilters = (t) => [
@@ -457,17 +457,10 @@ export function createFileOps(ctx) {
 // ---------------------------------------------------------------------------
 
 function mountWelcome(el, ctx) {
-	const keyOf = (id) => formatKey(ctx.keybindings.keyFor(id) || '', ctx.i18n.t);
-	el.className += ' welcome';
-	const title = document.createElement('div');
-	title.className = 'welcome-title';
-	const hint = document.createElement('div');
-	hint.className = 'welcome-hint';
-	const fill = () => {
-		title.textContent = ctx.i18n.t('file.welcome.title');
-		hint.textContent = ctx.i18n.t('file.welcome.hint', { new: keyOf('file.new'), open: keyOf('file.open') });
-	};
+	el.classList.add('welcome');
+	function fill() {
+		el.replaceChildren(welcome(ctx, (id, query) => ctx.commands.execute('help.open', id, query)));
+	}
 	fill();
-	el.append(title, hint);
 	return ctx.i18n.onDidChange(fill);
 }
