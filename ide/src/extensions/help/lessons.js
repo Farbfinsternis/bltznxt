@@ -78,9 +78,9 @@ const games = [
 	},
 	{
 		name: 'friendlyfire', title: 'Friendly Fire',
-		summary: 'Explore a 3D arena with moving characters, pickups and positional sound.',
-		controls: 'Click the window to capture the mouse. Use WASD or the arrow keys to move, the mouse to look around and Space to jump. Tab releases the mouse.',
-		files: 'karte.bb sets up the arena, anzeige.bb draws the interface and klang.bb handles sound.'
+		summary: 'A small arena shooter: play alone or with up to eight players over the LAN, in two arenas, with three weapons, items and positional sound.',
+		controls: 'In the menu choose with the arrow keys or the mouse and start with Enter. In the game click the window to capture the mouse; Tab releases it and Esc returns to the menu. Move with WASD or the arrow keys, look with the mouse, jump with Space, fire with the left mouse button and pick a weapon with 1, 2, 3 or the mouse wheel. F1 toggles the display.',
+		files: 'menue.bb draws the main menu, netz.bb runs the LAN game over UDP, runde.bb sets a round up, karte.bb loads the arenas from daten/arena*.glb and waffen.bb handles the weapons.'
 	}
 ];
 
