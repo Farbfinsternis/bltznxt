@@ -28,7 +28,7 @@ hit = ImageRectCollide(image, x, y, frame, rect_x, rect_y, rect_width, rect_heig
 
 ## Returns
 
-1 if at least one pixel of the image that is not in the mask colour lies in the rectangle, otherwise 0.
+1 if at least one pixel of the image that is not in the mask color lies in the rectangle, otherwise 0.
 
 ## Example
 

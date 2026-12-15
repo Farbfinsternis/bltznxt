@@ -4,7 +4,7 @@ kind: command
 title: ReadPixelFast
 symbol: ReadPixelFast
 category: commands/2d/graphics
-summary: Returns the colour of a pixel in a locked buffer.
+summary: Returns the color of a pixel in a locked buffer.
 compat: original
 see: [command.lockbuffer, command.readpixel, command.writepixelfast]
 aliases: [fast pixel, get pixel]
@@ -25,7 +25,7 @@ argb = ReadPixelFast(x, y[, buffer])
 
 ## Returns
 
-The colour as `$AARRGGBB`; 0 if the buffer is not locked with [LockBuffer](help:command.lockbuffer) or the position is outside.
+The color as `$AARRGGBB`; 0 if the buffer is not locked with [LockBuffer](help:command.lockbuffer) or the position is outside.
 
 ## Example
 

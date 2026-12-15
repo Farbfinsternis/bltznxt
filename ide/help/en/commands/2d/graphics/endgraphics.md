@@ -18,7 +18,7 @@ EndGraphics
 
 ## Returns
 
-Nothing. Like [Graphics](help:command.graphics) it frees all images and the 3D scene and resets colours and font. `Print` and `Input` use the console again.
+Nothing. Like [Graphics](help:command.graphics) it frees all images and the 3D scene and resets colors and font. `Print` and `Input` use the console again.
 
 ## Example
 

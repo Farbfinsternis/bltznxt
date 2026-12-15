@@ -4,7 +4,7 @@ kind: command
 title: DrawImage
 symbol: DrawImage
 category: commands/2d/images
-summary: Draws an image; pixels in the mask colour stay transparent.
+summary: Draws an image; pixels in the mask color stay transparent.
 compat: original
 see: [command.drawblock, command.maskimage, command.handleimage]
 aliases: [draw sprite, blit, show image]
@@ -26,7 +26,7 @@ DrawImage image, x, y[, frame]
 
 ## Returns
 
-Nothing. Draws into the current buffer; `Origin` and `Viewport` apply. Pixels in the mask colour, black by default, are left out. An image with an alpha channel (PNG) is blended.
+Nothing. Draws into the current buffer; `Origin` and `Viewport` apply. Pixels in the mask color, black by default, are left out. An image with an alpha channel (PNG) is blended.
 
 ## Example
 

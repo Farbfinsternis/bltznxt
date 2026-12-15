@@ -27,7 +27,7 @@ Print [string$]
 
 Nothing.
 
-With a graphics window open, `Print` draws the text at the text cursor into the front buffer and moves the cursor to the start of the next line. It draws in the colour of `Color` with the current font, whatever buffer is set and whatever `Origin` and `Viewport` say. When the next line would not fit, the picture scrolls up and the new space is filled with the colour of `ClsColor`. `Graphics` puts the cursor at the top left, [Locate](help:command.locate) moves it.
+With a graphics window open, `Print` draws the text at the text cursor into the front buffer and moves the cursor to the start of the next line. It draws in the color of `Color` with the current font, whatever buffer is set and whatever `Origin` and `Viewport` say. When the next line would not fit, the picture scrolls up and the new space is filled with the color of `ClsColor`. `Graphics` puts the cursor at the top left, [Locate](help:command.locate) moves it.
 
 Before `Graphics`, `Print` writes to the console. A program started from a terminal also writes every line there after `Graphics`, so the output can be read or redirected into a file.
 

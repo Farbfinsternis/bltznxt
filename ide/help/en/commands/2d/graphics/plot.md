@@ -4,7 +4,7 @@ kind: command
 title: Plot
 symbol: Plot
 category: commands/2d/graphics
-summary: Sets one pixel in the drawing colour.
+summary: Sets one pixel in the drawing color.
 compat: original
 see: [command.color, command.writepixel]
 aliases: [point, pixel, dot]

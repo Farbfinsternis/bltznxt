@@ -4,10 +4,10 @@ kind: command
 title: Color
 symbol: Color
 category: commands/2d/graphics
-summary: Sets the drawing colour for lines, shapes, plots and text.
+summary: Sets the drawing color for lines, shapes, plots and text.
 compat: original
 see: [command.clscolor, command.colorred, command.rgb]
-aliases: [draw colour, pen colour, set colour]
+aliases: [draw color, pen color, set color]
 ---
 
 ## Syntax
@@ -20,7 +20,7 @@ Color red, green, blue
 
 | Parameter | Description |
 |---|---|
-| red, green, blue | Colour components from 0 to 255; values outside are limited. |
+| red, green, blue | Color components from 0 to 255; values outside are limited. |
 
 ## Returns
 

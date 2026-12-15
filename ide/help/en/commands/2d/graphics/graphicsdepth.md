@@ -4,11 +4,11 @@ kind: command
 title: GraphicsDepth
 symbol: GraphicsDepth
 category: commands/2d/graphics
-summary: Returns the colour depth of the current graphics mode.
+summary: Returns the color depth of the current graphics mode.
 compat: original
 since: 0.11.0
 see: [command.graphicswidth, command.graphics]
-aliases: [colour depth, bits per pixel]
+aliases: [color depth, bits per pixel]
 ---
 
 ## Syntax

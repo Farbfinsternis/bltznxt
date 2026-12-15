@@ -29,7 +29,7 @@ Always eight digits `0` to `9` and `A` to `F`, with leading zeros and without a 
 ## Example
 
 ```blitz
-colour = $FF8000
-Print "Colour: $" + Hex(colour)
-Print "Without zeros: " + Right(Hex(colour), 6)
+orange = $FF8000
+Print "Color: $" + Hex(orange)
+Print "Without zeros: " + Right(Hex(orange), 6)
 ```

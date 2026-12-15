@@ -21,7 +21,7 @@ exists = GfxModeExists(width, height, depth)
 | Parameter | Description |
 |---|---|
 | width, height | The resolution. |
-| depth | The colour depth, 16 or 32. |
+| depth | The color depth, 16 or 32. |
 
 ## Returns
 

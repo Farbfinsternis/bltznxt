@@ -4,7 +4,7 @@ kind: command
 title: Cls
 symbol: Cls
 category: commands/2d/graphics
-summary: Clears the current buffer with the clear colour.
+summary: Clears the current buffer with the clear color.
 compat: original
 see: [command.clscolor, command.setbuffer]
 aliases: [clear screen, erase]
@@ -18,7 +18,7 @@ Cls
 
 ## Returns
 
-Nothing. Fills the current buffer, or its `Viewport`, with the colour of [ClsColor](help:command.clscolor), black at the start.
+Nothing. Fills the current buffer, or its `Viewport`, with the color of [ClsColor](help:command.clscolor), black at the start.
 
 ## Example
 

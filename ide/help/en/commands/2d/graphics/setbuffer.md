@@ -24,7 +24,7 @@ SetBuffer buffer
 
 ## Returns
 
-Nothing. `Origin` and `Viewport` of the buffer are reset; colour, clear colour and font stay. All 2D drawing commands, `Cls`, the pixel commands and `Text` go into this buffer.
+Nothing. `Origin` and `Viewport` of the buffer are reset; color, clear color and font stay. All 2D drawing commands, `Cls`, the pixel commands and `Text` go into this buffer.
 
 ## Example
 

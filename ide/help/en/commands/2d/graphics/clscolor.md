@@ -4,10 +4,10 @@ kind: command
 title: ClsColor
 symbol: ClsColor
 category: commands/2d/graphics
-summary: Sets the colour that Cls uses.
+summary: Sets the color that Cls uses.
 compat: original
 see: [command.cls, command.color]
-aliases: [background colour, clear colour]
+aliases: [background color, clear color]
 ---
 
 ## Syntax
@@ -20,11 +20,11 @@ ClsColor red, green, blue
 
 | Parameter | Description |
 |---|---|
-| red, green, blue | Colour components from 0 to 255. |
+| red, green, blue | Color components from 0 to 255. |
 
 ## Returns
 
-Nothing. The colour applies to every buffer until the next `ClsColor` or `Graphics`. It is also the colour of the space that `Print` scrolls in.
+Nothing. The color applies to every buffer until the next `ClsColor` or `Graphics`. It is also the color of the space that `Print` scrolls in.
 
 ## Example
 

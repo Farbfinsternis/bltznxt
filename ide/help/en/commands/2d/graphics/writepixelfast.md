@@ -4,7 +4,7 @@ kind: command
 title: WritePixelFast
 symbol: WritePixelFast
 category: commands/2d/graphics
-summary: Sets the colour of a pixel in a locked buffer.
+summary: Sets the color of a pixel in a locked buffer.
 compat: original
 see: [command.lockbuffer, command.writepixel, command.readpixelfast]
 aliases: [fast pixel, put pixel, plasma]
@@ -21,7 +21,7 @@ WritePixelFast x, y, argb[, buffer]
 | Parameter | Description |
 |---|---|
 | x, y | Position of the pixel. |
-| argb | The colour as `$AARRGGBB`. |
+| argb | The color as `$AARRGGBB`. |
 | buffer | Optional. The buffer: `BackBuffer()`, `FrontBuffer()`, `ImageBuffer(...)` or `TextureBuffer(...)`. Default: the buffer set with `SetBuffer`. |
 
 ## Returns

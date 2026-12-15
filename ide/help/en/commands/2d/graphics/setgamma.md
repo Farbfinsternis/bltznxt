@@ -20,7 +20,7 @@ SetGamma src_red, src_green, src_blue, dest_red#, dest_green#, dest_blue#
 
 | Parameter | Description |
 |---|---|
-| src_red, src_green, src_blue | The input values from 0 to 255 to change, one per colour channel. |
+| src_red, src_green, src_blue | The input values from 0 to 255 to change, one per color channel. |
 | dest_red#, dest_green#, dest_blue# | The output values for them, from 0 to 255. |
 
 ## Returns

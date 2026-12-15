@@ -4,7 +4,7 @@ kind: command
 title: WritePixel
 symbol: WritePixel
 category: commands/2d/graphics
-summary: Sets the colour of a pixel.
+summary: Sets the color of a pixel.
 compat: original
 see: [command.readpixel, command.writepixelfast, command.rgb]
 aliases: [set pixel, put pixel]
@@ -21,7 +21,7 @@ WritePixel x, y, argb[, buffer]
 | Parameter | Description |
 |---|---|
 | x, y | Position of the pixel. |
-| argb | The colour as `$AARRGGBB`, for example `$FF00FF00` for green; see [Rgb](help:command.rgb). |
+| argb | The color as `$AARRGGBB`, for example `$FF00FF00` for green; see [Rgb](help:command.rgb). |
 | buffer | Optional. The buffer: `BackBuffer()`, `FrontBuffer()`, `ImageBuffer(...)` or `TextureBuffer(...)`. Default: the buffer set with `SetBuffer`. |
 
 ## Returns

@@ -4,11 +4,11 @@ kind: command
 title: ReadPixel
 symbol: ReadPixel
 category: commands/2d/graphics
-summary: Returns the colour of a pixel.
+summary: Returns the color of a pixel.
 compat: original
 since: 0.11.0
 see: [command.writepixel, command.readpixelfast, command.getcolor]
-aliases: [get pixel, pixel colour, collision colour]
+aliases: [get pixel, pixel color, collision color]
 ---
 
 ## Syntax
@@ -26,7 +26,7 @@ argb = ReadPixel(x, y[, buffer])
 
 ## Returns
 
-The colour as `$AARRGGBB`; on the screen the alpha part is always `$FF`. Outside the screen the result is `$FF000000`. Works without `LockBuffer`; for many pixels lock the buffer and use [ReadPixelFast](help:command.readpixelfast).
+The color as `$AARRGGBB`; on the screen the alpha part is always `$FF`. Outside the screen the result is `$FF000000`. Works without `LockBuffer`; for many pixels lock the buffer and use [ReadPixelFast](help:command.readpixelfast).
 
 ## Example
 

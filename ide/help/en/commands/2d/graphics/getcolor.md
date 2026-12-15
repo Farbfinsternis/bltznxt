@@ -4,10 +4,10 @@ kind: command
 title: GetColor
 symbol: GetColor
 category: commands/2d/graphics
-summary: Makes the colour of a pixel the drawing colour.
+summary: Makes the color of a pixel the drawing color.
 compat: original
 see: [command.colorred, command.readpixel]
-aliases: [pick colour, eyedropper, read colour]
+aliases: [pick color, eyedropper, read color]
 ---
 
 ## Syntax
@@ -24,7 +24,7 @@ GetColor x, y
 
 ## Returns
 
-Nothing. The colour of the pixel becomes the drawing colour; read it with [ColorRed](help:command.colorred), `ColorGreen` and `ColorBlue`.
+Nothing. The color of the pixel becomes the drawing color; read it with [ColorRed](help:command.colorred), `ColorGreen` and `ColorBlue`.
 
 ## Example
 

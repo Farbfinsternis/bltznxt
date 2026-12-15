@@ -4,7 +4,7 @@ kind: command
 title: DrawBlock
 symbol: DrawBlock
 category: commands/2d/images
-summary: Draws an image including the pixels in the mask colour.
+summary: Draws an image including the pixels in the mask color.
 compat: original
 see: [command.drawimage]
 aliases: [draw solid, opaque, background tile]

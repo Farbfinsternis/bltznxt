@@ -24,7 +24,7 @@ copy = CopyImage(image)
 
 ## Returns
 
-A new image with the same frames, mask colour and handle; 0 for an invalid image. Changes to one do not affect the other.
+A new image with the same frames, mask color and handle; 0 for an invalid image. Changes to one do not affect the other.
 
 ## Example
 

@@ -21,7 +21,7 @@ GraphicsMode width, height, depth, rate
 | Parameter | Description |
 |---|---|
 | width, height | Size of the picture in pixels. |
-| depth | Colour depth, as for `Graphics`. |
+| depth | Color depth, as for `Graphics`. |
 | rate | Refresh rate; ignored. |
 
 ## Returns

@@ -24,7 +24,7 @@ Poly x0, y0, x1, y1, x2, y2
 
 ## Returns
 
-Nothing. The triangle is filled in the drawing colour. It is drawn into the back or front buffer, not into an image buffer.
+Nothing. The triangle is filled in the drawing color. It is drawn into the back or front buffer, not into an image buffer.
 
 ## Differences to Blitz3D
 

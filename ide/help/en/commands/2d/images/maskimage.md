@@ -4,10 +4,10 @@ kind: command
 title: MaskImage
 symbol: MaskImage
 category: commands/2d/images
-summary: Sets the colour that DrawImage leaves out.
+summary: Sets the color that DrawImage leaves out.
 compat: original
 see: [command.drawimage, command.drawblock]
-aliases: [transparent colour, colour key, mask]
+aliases: [transparent color, color key, mask]
 ---
 
 ## Syntax
@@ -21,11 +21,11 @@ MaskImage image, red, green, blue
 | Parameter | Description |
 |---|---|
 | image | An image from `LoadImage`, `LoadAnimImage`, `CreateImage` or `CopyImage`. |
-| red, green, blue | The colour, 0 to 255 each. |
+| red, green, blue | The color, 0 to 255 each. |
 
 ## Returns
 
-Nothing. Applies to all frames. Loaded and created images start with black; only one colour is masked at a time, so after `MaskImage` black pixels become visible again.
+Nothing. Applies to all frames. Loaded and created images start with black; only one color is masked at a time, so after `MaskImage` black pixels become visible again.
 
 ## Example
 

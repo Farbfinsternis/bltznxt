@@ -27,7 +27,7 @@ Text x, y, text$[, centre_x][, centre_y]
 
 ## Returns
 
-Nothing. The text is drawn in the colour of `Color` with the font of [SetFont](help:command.setfont) into the current buffer, also into an image buffer. Only the letters are drawn; the background stays as it is.
+Nothing. The text is drawn in the color of `Color` with the font of [SetFont](help:command.setfont) into the current buffer, also into an image buffer. Only the letters are drawn; the background stays as it is.
 
 ## Example
 

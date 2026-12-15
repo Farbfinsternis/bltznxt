@@ -27,7 +27,7 @@ hit = ImagesCollide(image1, x1, y1, frame1, image2, x2, y2, frame2)
 
 ## Returns
 
-1 if at least one pixel of both images that is not in the mask colour lies on the same spot, otherwise 0.
+1 if at least one pixel of both images that is not in the mask color lies on the same spot, otherwise 0.
 
 ## Example
 
