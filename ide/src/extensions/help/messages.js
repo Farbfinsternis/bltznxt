@@ -56,7 +56,7 @@ export default {
 		'help.nav.count': "Press F5 to see a column of numbers. The loop gives i a new value on each pass. Multiplying i by 24 moves each line down by 24 pixels. Replace 5 with 10 and run again.",
 		'help.nav.window': "Rect starts 20 pixels from the left. GraphicsWidth() minus 40 leaves the same gap on the right. Change 640 to 800 and press F5 to check both margins. Press a key to finish.",
 		'help.nav.circle': "Drawing a circle",
-		'help.nav.circleInfo': "Change the three RGB values and try another colour. No media required.",
+		'help.nav.circleInfo': "Change the three RGB values and try another color. No media required.",
 		'help.nav.dice': "Roll a die",
 		'help.nav.diceInfo': "Rand chooses a number from 1 to 6. Try a die with 20 sides.",
 		'help.nav.cube': "Rotate a cube",

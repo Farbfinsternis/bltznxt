@@ -922,7 +922,7 @@ async function scenarioThemeFiles(win, dir, themesDir) {
 	const got = await js(win, `(() => { const s = window.__ide.app.settings, th = window.__ide.app.services.get('themes').current();
 		return [th.editor.background, th.editor.string, s.get('editor.tabSize'), s.get('editor.blockCursor'), s.get('editor.fontFamily'), s.get('editor.fontSize')].join('|'); })()`);
 	check('blitzide.prefs: Dialog mit Titel und .prefs-Filter; Farben, Tabbreite, Blockcursor und Schrift übernommen',
-		prefsOk && prOpts.title === 'Import Blitz3D colours' && filterOf(prOpts) === 'prefs' &&
+		prefsOk && prOpts.title === 'Import Blitz3D colors' && filterOf(prOpts) === 'prefs' &&
 		got === `#225588|#00ff66|3|true|'Courier New', Consolas, monospace|15`,
 		`${prOpts.title} | ${filterOf(prOpts)} | ${got}`);
 

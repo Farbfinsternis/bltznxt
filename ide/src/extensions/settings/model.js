@@ -141,7 +141,7 @@ export function normalizeHex(text, { alpha = true } = {}) {
 
 /** Ein festes Beispielprogramm für die Vorschau: jede Farbklasse kommt vor. */
 export const PREVIEW_SOURCE = [
-	'; BLTZNXT - preview of all colour classes',
+	'; BLTZNXT - preview of all color classes',
 	'Const SPEED# = 2.5, MAX_BALLS = 16',
 	'',
 	'Type Ball',

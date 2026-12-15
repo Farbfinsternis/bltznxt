@@ -200,7 +200,7 @@ export function mountHelp(root, ctx, state) {
 		render();
 	}
 
-	// Keep the plain source independent of Monaco's coloured spans and search marks.
+	// Keep the plain source independent of Monaco's colored spans and search marks.
 	const sources = new WeakMap();
 	let palette = 0;
 	function colorize(pre, code) {

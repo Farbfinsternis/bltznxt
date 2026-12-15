@@ -92,7 +92,7 @@ test('themes: auflösen mit Rückfall auf das erste, später beigetragene gewinn
 test('themes: Prüfung der sieben Farben', () => {
 	assert.deepEqual(validateTheme(classic), []);
 	assert.match(validateTheme({ ...classic, editor: { ...classic.editor, keyword: 'blau' } })[0], /keyword/);
-	assert.match(validateTheme({ id: 'x' })[0], /no editor colours/);
+	assert.match(validateTheme({ id: 'x' })[0], /no editor colors/);
 	assert.match(validateTheme({})[0], /without id/);
 });
 
