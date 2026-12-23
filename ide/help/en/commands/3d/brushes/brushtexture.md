@@ -25,7 +25,7 @@ BrushTexture brush, texture[, frame[, index]]
 | frame | Optional frame number starting at 0. An unavailable frame falls back to frame 0 when drawn. |
 | index | Optional layer number from 0 to 7. Default 0. |
 
-The brush stores eight layers. The renderer uses up to four active layers in ascending index order. An index outside the range is ignored.
+The brush stores eight layers. The renderer mixes all of them in ascending index order. An index outside the range is ignored.
 
 When an entity and one of its surfaces both supply a texture at the same index, the entity texture takes precedence. Clearing the entity layer lets the surface texture show through.
 

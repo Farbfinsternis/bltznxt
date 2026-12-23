@@ -53,15 +53,19 @@ inline constexpr int BB_TEX_MASKED = 4;
 inline constexpr int BB_TEX_MIPMAP = 8;
 inline constexpr int BB_TEX_CLAMPU = 16;
 inline constexpr int BB_TEX_CLAMPV = 32;
+inline constexpr int BB_TEX_CUBE   = 128;
 // Kein Blitz-Flag: Alphatest fuer glTF-Texturen mit alphaMode MASK (3D-24).
 // Der Shader verwirft Pixel mit Alpha unter 0.5; ohne Flag 2 wird dabei nicht
 // geblendet.
 inline constexpr int BB_TEX_ALPHATEST_ = 0x10000;
 
-// EntityTexture nimmt laut Doku Index 0-7. Gemischt werden im Shader die
-// ersten vier belegten Lagen; HWTexUnits() meldet genau diese Zahl.
+// EntityTexture nimmt laut Doku Index 0-7, und der Shader mischt sie alle;
+// HWTexUnits() meldet genau diese Zahl. Bis BUG-265 waren es nur die ersten
+// vier belegten Lagen, jede weitere fiel still weg.
+// Einheit n traegt die gewoehnliche Textur der Lage n, Einheit 8+n ihre
+// Cube-Map: zwei Samplerarten duerfen in GL nie auf dieselbe Einheit zeigen.
 inline constexpr int BB_TEX_SLOTS     = 8;
-inline constexpr int BB_MAX_TEX_UNITS = 4;
+inline constexpr int BB_MAX_TEX_UNITS = 8;
 
 // ============================================================
 // bb_Texture_ - eine Textur mit einem oder mehreren Frames
@@ -70,6 +74,8 @@ inline constexpr int BB_MAX_TEX_UNITS = 4;
 struct bb_TexFrame_ {
   GLuint               id = 0;   // GL-Objekt, 0 = noch nicht hochgeladen
   std::vector<uint8_t> px;       // RGBA, w*h*4 - bleibt liegen fuer Re-Upload
+                                 // Cube-Map: sechs Seiten hintereinander
+  int                  face = 1; // SetCubeFace: Seite, die TextureBuffer meint
 };
 
 struct bb_Texture_ {
@@ -78,6 +84,7 @@ struct bb_Texture_ {
   bbString name;              // absoluter Dateiname (TextureName$)
   int      blend  = 2;        // TextureBlend, Vorgabe Multiply
   int      coords = 0;        // TextureCoords
+  int      cube_mode = 1;     // SetCubeMode, Vorgabe Spiegelung (gxCanvas)
   float    uScale = 1.0f, vScale = 1.0f;
   float    uPos   = 0.0f, vPos   = 0.0f;
   float    angle  = 0.0f;     // Grad
@@ -88,6 +95,10 @@ struct bb_Texture_ {
   float    pre[6] = { 1, 0, 0, 1, 0, 0 };
   std::vector<bb_TexFrame_> frames;
   bool     dirty = true;      // GPU-Upload noetig
+
+  bool   cube()      const { return (flags & BB_TEX_CUBE) != 0; }
+  size_t face_size() const { return static_cast<size_t>(w) * h * 4; }
+  size_t px_size()   const { return face_size() * (cube() ? 6 : 1); }
 
   ~bb_Texture_() {
     // Nur solange der Kontext lebt. Ein Handle, das das Programmende
@@ -235,6 +246,26 @@ inline int bb_texture_register_(bb_TexRef_ t) {
   return h;
 }
 
+// Cube-Map aus einem Bild (BUG-263): sechs gleich breite Seiten nebeneinander,
+// in der Reihenfolge von SetCubeFace. Laesst sich die Breite nicht durch sechs
+// teilen, scheitert das Laden wie im Original (cachedtexture.cpp). GL verlangt
+// quadratische Seiten.
+inline bool bb_tex_cube_load_(bb_Texture_ *t, const uint8_t *data, int w, int h, int ch) {
+  const int fw = w / 6;
+  if (fw <= 0 || fw * 6 != w) return false;
+  t->w = t->h = bb_tex_pow2_(std::max(fw, h));
+  bb_TexFrame_ f;
+  f.px.reserve(t->px_size());
+  for (int k = 0; k < 6; ++k) {
+    const std::vector<uint8_t> side =
+        bb_tex_stretch_(data + static_cast<size_t>(k) * fw * 4, fw, h, w, t->w, t->h);
+    f.px.insert(f.px.end(), side.begin(), side.end());
+  }
+  bb_tex_fix_alpha_(f.px, t->flags, ch);
+  t->frames.push_back(std::move(f));
+  return true;
+}
+
 int bb_LoadTexture(const bbString &file, int flags) {
   int w = 0, h = 0, ch = 0;
   unsigned char *data = bb_load_rgba_(file.c_str(), &w, &h, &ch);
@@ -249,6 +280,17 @@ int bb_LoadTexture(const bbString &file, int flags) {
   t->flags = bb_tex_apply_filters_(file, flags);
   t->name  = bb_tex_abs_path_(file);
 
+  if (t->cube()) {
+    const bool ok = bb_tex_cube_load_(t.get(), data, w, h, ch);
+    stbi_image_free(data);
+    if (!ok) {
+      std::cerr << "[runtime] LoadTexture: '" << file << "' is " << w
+                << " pixels wide; a cube map needs six faces side by side\n";
+      return 0;
+    }
+    return bb_texture_register_(std::move(t));
+  }
+
   bb_TexFrame_ f;
   f.px = bb_tex_stretch_(data, w, h, w, t->w, t->h);
   stbi_image_free(data);
@@ -262,6 +304,8 @@ int bb_LoadTexture(const bbString &file, int flags) {
 // der erste genutzte, "count" die Anzahl.
 int bb_LoadAnimTexture(const bbString &file, int flags, int width,
                               int height, int first, int count) {
+  // Eine Cube-Map hat keine Frames: das Original laedt dann das ganze Bild
+  if (bb_tex_apply_filters_(file, flags) & BB_TEX_CUBE) return bb_LoadTexture(file, flags);
   if (width <= 0 || height <= 0 || count <= 0) return 0;
 
   int w = 0, h = 0, ch = 0;
@@ -312,10 +356,11 @@ int bb_CreateTexture(int width, int height, int flags, int frames) {
   t->w     = bb_tex_pow2_(width);    // Zweierpotenzen, BUG-143
   t->h     = bb_tex_pow2_(height);
   t->flags = flags;              // CreateTexture geht nicht durch die Filter
+  if (t->cube()) t->w = t->h = std::max(t->w, t->h);
 
   for (int i = 0; i < frames; ++i) {
     bb_TexFrame_ f;
-    f.px.assign(static_cast<size_t>(t->w) * t->h * 4, 0);
+    f.px.assign(t->px_size(), 0);
     for (size_t p = 3; p < f.px.size(); p += 4) f.px[p] = 255;  // deckendes Schwarz
     t->frames.push_back(std::move(f));
   }
@@ -438,6 +483,35 @@ inline void bb_texture_upload_(bb_Texture_ *t) {
   if (!t || !bb_gl_active_ || !glGenTextures) return;
 
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  if (t->cube()) {
+    // Seiten 0-5 des Originals (gxCanvas): links, vorn, rechts, hinten, oben,
+    // unten. Direct3D und GL legen die Bildzeilen einer Seite gleich ab, und
+    // nachgeschlagen wird mit Blitz-Richtungen - gespiegelt wird also nichts.
+    static const GLenum side[6] = {
+      GL_TEXTURE_CUBE_MAP_NEGATIVE_X, GL_TEXTURE_CUBE_MAP_POSITIVE_Z,
+      GL_TEXTURE_CUBE_MAP_POSITIVE_X, GL_TEXTURE_CUBE_MAP_NEGATIVE_Z,
+      GL_TEXTURE_CUBE_MAP_POSITIVE_Y, GL_TEXTURE_CUBE_MAP_NEGATIVE_Y };
+    const bool mip = (t->flags & BB_TEX_MIPMAP) != 0;
+    glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);   // keine Naehte an den Kanten
+    for (auto &f : t->frames) {
+      if (f.px.size() != t->px_size()) continue;
+      if (!f.id) glGenTextures(1, &f.id);
+      glBindTexture(GL_TEXTURE_CUBE_MAP, f.id);
+      for (int k = 0; k < 6; ++k)
+        glTexImage2D(side[k], 0, GL_RGBA, t->w, t->h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     f.px.data() + k * t->face_size());
+      if (mip && glGenerateMipmap) glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER,
+                      mip && glGenerateMipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+    t->dirty = false;
+    return;
+  }
   for (auto &f : t->frames) {
     if (f.px.empty()) continue;
     if (!f.id) glGenTextures(1, &f.id);
@@ -482,10 +556,10 @@ inline bool bb_texture_bind_(bb_Shader_ *sh, const bb_TexSlots_ &slots) {
   int   blend[BB_MAX_TEX_UNITS]     = {};
   int   flags[BB_MAX_TEX_UNITS]     = {};
   int   coords[BB_MAX_TEX_UNITS]    = {};
+  int   cubem[BB_MAX_TEX_UNITS]     = {};
+  bool  any_cube = false;
   float mats[BB_MAX_TEX_UNITS * 9]  = {};
   bool  needs_blend = false;
-  static const char *unit_name[BB_MAX_TEX_UNITS] = { "u_tex0", "u_tex1",
-                                                     "u_tex2", "u_tex3" };
 
   for (int i = 0; i < BB_TEX_SLOTS && n < BB_MAX_TEX_UNITS; ++i) {
     bb_Texture_ *t = slots.tex[i].get();
@@ -503,9 +577,16 @@ inline bool bb_texture_bind_(bb_Shader_ *sh, const bb_TexSlots_ &slots) {
     GLuint id = t->frames[fi].id;
     if (!id) continue;
 
-    glActiveTexture(GL_TEXTURE0 + n);
-    glBindTexture(GL_TEXTURE_2D, id);
-    bb_shader_uniform_i(sh, unit_name[n], n);
+    // Die Sampler stehen seit bb_shaders_init_ fest auf n bzw. 8+n.
+    if (t->cube()) {
+      glActiveTexture(GL_TEXTURE0 + BB_MAX_TEX_UNITS + n);
+      glBindTexture(GL_TEXTURE_CUBE_MAP, id);
+      cubem[n] = t->cube_mode;
+      any_cube = true;
+    } else {
+      glActiveTexture(GL_TEXTURE0 + n);
+      glBindTexture(GL_TEXTURE_2D, id);
+    }
 
     blend[n] = t->blend;
     flags[n] = t->flags;
@@ -520,6 +601,7 @@ inline bool bb_texture_bind_(bb_Shader_ *sh, const bb_TexSlots_ &slots) {
     bb_shader_uniform_iv (sh, "u_tex_blend", n, blend);
     bb_shader_uniform_iv (sh, "u_tex_flags", n, flags);
     bb_shader_uniform_iv (sh, "u_tex_coords", n, coords);
+    if (any_cube) bb_shader_uniform_iv(sh, "u_cube_mode", n, cubem);
     bb_shader_uniform_m3v(sh, "u_tex_mat",   n, mats);
   }
   glActiveTexture(GL_TEXTURE0);
@@ -539,10 +621,6 @@ inline void bb_texture_quit_() {
 extern void (*bb_texture_quit_hook_)();
 inline const bool bb_texture_hook_reg_ =
     (bb_texture_quit_hook_ = bb_texture_quit_, true);
-
-// ============================================================
-// Noch nicht eingeloest
-// ============================================================
 
 // ============================================================
 // TextureBuffer (BUG-127)
@@ -570,8 +648,11 @@ inline bool bb_texture_canvas_(int buf, bb_Canvas_ &c) {
   bb_Texture_ *t = bb_texture_get_(h);
   if (!t || fr >= static_cast<int>(t->frames.size())) return false;
   auto &px = t->frames[fr].px;
-  if (px.size() != static_cast<size_t>(t->w) * t->h * 4) return false;
-  c.px = px.data();
+  if (px.size() != t->px_size()) return false;
+  // Cube-Map: die mit SetCubeFace gewaehlte Seite. Der Puffer wird bei jedem
+  // Zugriff neu nachgeschlagen; ein Wechsel wirkt also auch auf einen Puffer,
+  // der schon gesetzt ist - wie im Original.
+  c.px = px.data() + (t->cube() ? t->frames[fr].face * t->face_size() : 0);
   c.w = t->w;
   c.h = t->h;
   c.mask = 0;
@@ -586,8 +667,27 @@ inline bool bb_texture_canvas_(int buf, bb_Canvas_ &c) {
 inline const bool bb_texture_canvas_reg_ =
     (bb_canvas_tex_hook_ = bb_texture_canvas_, true);
 
-// Wuerfelumgebungskarten (Flag 128) mischt der Shader nicht.
-void bb_SetCubeFace(int /*texture*/, int /*face*/) {}
-void bb_SetCubeMode(int /*texture*/, int /*mode*/) {}
+// ============================================================
+// Cube-Maps (Flag 128, BUG-263)
+//
+// SetCubeFace waehlt die Seite, auf die TextureBuffer zeigt: 0 links, 1 vorn
+// (Vorgabe), 2 rechts, 3 hinten, 4 oben, 5 unten. SetCubeMode bestimmt, womit
+// die Karte gelesen wird: 1 Spiegelung (Vorgabe), 2 Normale, 3 Richtung von der
+// Kamera zum Punkt; +4 rechnet im Kameraraum statt im Weltraum (gxscene.cpp).
+// Eine Seite ausserhalb 0-5 liest im Original fremden Speicher; hier bleibt
+// die alte gewaehlt.
+// ============================================================
+
+void bb_SetCubeFace(int texture, int face) {
+  bb_texture_chk_(texture);
+  bb_Texture_ *t = bb_texture_get_(texture);
+  if (!t || t->frames.empty() || face < 0 || face > 5) return;
+  t->frames[0].face = face;
+}
+
+void bb_SetCubeMode(int texture, int mode) {
+  bb_texture_chk_(texture);
+  if (bb_Texture_ *t = bb_texture_get_(texture)) t->cube_mode = mode;
+}
 
 #endif // BLITZNEXT_BB_TEXTURE_H

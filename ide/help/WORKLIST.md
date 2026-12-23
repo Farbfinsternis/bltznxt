@@ -475,9 +475,9 @@ Articles: 629. Suggested compat: original 552, extended 3, new 35, ? 0.
 | PositionTexture | `texture,u_offset#,v_offset#` | `texture,u_offset#,v_offset#` | original | bb_loader_b3d.h | yes |
 | RotateTexture | `texture,angle#` | `texture,angle#` | original | bb_loader_b3d.h | yes |
 | ScaleTexture | `texture,u_scale#,v_scale#` | `texture,u_scale#,v_scale#` | original | bb_brush.h | yes |
-| SetCubeFace | `texture,face` | `texture,face` | changed | bb_texture.h | yes |
-| SetCubeMode | `texture,mode` | `texture,mode` | changed | bb_texture.h | yes |
-| TextureBlend | `texture,blend` | `texture,blend` | changed | bb_bsp.h | yes |
+| SetCubeFace | `texture,face` | `texture,face` | original | bb_texture.h | yes |
+| SetCubeMode | `texture,mode` | `texture,mode` | original | bb_texture.h | yes |
+| TextureBlend | `texture,blend` | `texture,blend` | original | bb_bsp.h | yes |
 | TextureBuffer | `texture[,frame]` | `texture[,frame]` | original | bb_bsp.h | yes |
 | TextureCoords | `texture,coords` | `texture,coords` | original | bb_bsp.h | yes |
 | TextureFilter | `match_text$[,texture_flags]` | `match_text$[,texture_flags]` | original | bb_texture.h | yes |

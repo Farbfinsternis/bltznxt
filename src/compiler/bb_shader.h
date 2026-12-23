@@ -120,7 +120,7 @@ void main() {
 
 // ---- Gemeinsamer Texturteil (3D-11) ----
 //
-// Bis zu vier Lagen, wie EntityTexture sie ueber die Indizes 0-7 belegt und
+// Bis zu acht Lagen (BUG-265), wie EntityTexture sie ueber die Indizes 0-7 belegt und
 // bb_texture_bind_ zusammenschiebt. Jede Lage bringt ihre eigene
 // UV-Matrix (ScaleTexture/PositionTexture/RotateTexture), ihren Blendmodus
 // (TextureBlend) und ihre Ladeflags mit.
@@ -132,14 +132,16 @@ void main() {
 // TextureCoords waehlt je Lage den Koordinatensatz: 0 = erster, 1 = zweiter
 // (a_uv1, Lightmaps; 3D-24).
 static constexpr const char* BB_GLSL_TEX_VERT = R"glsl(
-uniform mat3 u_tex_mat[4];
-uniform int  u_tex_coords[4];
-uniform int  u_tex_flags[4];
+uniform mat3 u_tex_mat[8];
+uniform int  u_tex_coords[8];
+uniform int  u_tex_flags[8];
 uniform mat3 u_view_rot;
-out vec2 v_uv0;
-out vec2 v_uv1;
-out vec2 v_uv2;
-out vec2 v_uv3;
+// Zwei Lagen je vec4: so bleibt die Zahl der Varyings dieselbe wie mit vier
+// Lagen. GL 3.3 sichert nur 64 Komponenten zu.
+out vec4 v_uv0;
+out vec4 v_uv1;
+out vec4 v_uv2;
+out vec4 v_uv3;
 // Flag 64 (Sphere-Map, BUG-130): wie D3DTSS_TCI_CAMERASPACENORMAL mit der
 // sphere_mat des Originals (gxscene.cpp) - u = n.x/2 + 1/2, v = -n.y/2 + 1/2
 // aus der Normalen im Kameraraum; die UV-Matrix der Textur gilt dann nicht.
@@ -154,30 +156,46 @@ void bb_tex_vert(vec2 uv0, vec2 uv1, vec3 world_normal) {
     float l = length(n);
     n = l > 0.0 ? n / l : vec3(0.0);
     vec2 sph = vec2(0.5 * n.x + 0.5, -0.5 * n.y + 0.5);
-    v_uv0 = bb_tex_uv(0, h0, h1, sph);
-    v_uv1 = bb_tex_uv(1, h0, h1, sph);
-    v_uv2 = bb_tex_uv(2, h0, h1, sph);
-    v_uv3 = bb_tex_uv(3, h0, h1, sph);
+    v_uv0 = vec4(bb_tex_uv(0, h0, h1, sph), bb_tex_uv(1, h0, h1, sph));
+    v_uv1 = vec4(bb_tex_uv(2, h0, h1, sph), bb_tex_uv(3, h0, h1, sph));
+    v_uv2 = vec4(bb_tex_uv(4, h0, h1, sph), bb_tex_uv(5, h0, h1, sph));
+    v_uv3 = vec4(bb_tex_uv(6, h0, h1, sph), bb_tex_uv(7, h0, h1, sph));
 }
 )glsl";
 
 static constexpr const char* BB_GLSL_TEX_FRAG = R"glsl(
-in vec2 v_uv0;
-in vec2 v_uv1;
-in vec2 v_uv2;
-in vec2 v_uv3;
+in vec4 v_uv0;
+in vec4 v_uv1;
+in vec4 v_uv2;
+in vec4 v_uv3;
 uniform sampler2D u_tex0;
 uniform sampler2D u_tex1;
 uniform sampler2D u_tex2;
 uniform sampler2D u_tex3;
-uniform int u_tex_count;
-uniform int u_tex_blend[4];
-uniform int u_tex_flags[4];
+uniform sampler2D u_tex4;
+uniform sampler2D u_tex5;
+uniform sampler2D u_tex6;
+uniform sampler2D u_tex7;
+uniform samplerCube u_cube0;
+uniform samplerCube u_cube1;
+uniform samplerCube u_cube2;
+uniform samplerCube u_cube3;
+uniform samplerCube u_cube4;
+uniform samplerCube u_cube5;
+uniform samplerCube u_cube6;
+uniform samplerCube u_cube7;
+uniform int  u_tex_count;
+uniform int  u_tex_blend[8];
+uniform int  u_tex_flags[8];
+uniform int  u_cube_mode[8];
+uniform mat3 u_view_rot;
+uniform vec3 u_view_pos;
 
 // Blendmodi laut TextureBlend.htm: 1 = kein Blend bzw. Alpha, 2 = Multiply
-// (Vorgabe), 3 = Add, 4 = Dot3, 5 = Multiply 2. Dot3 braucht eine
-// Lichtrichtung im Tangentenraum, die es hier nicht gibt - es faellt deshalb
-// bewusst auf Multiply zurueck, statt etwas Aehnlichsehendes zu erfinden.
+// (Vorgabe), 3 = Add, 4 = Dot3, 5 = Multiply 2. Dot3 ist D3DTOP_DOTPRODUCT3:
+// das Skalarprodukt der Textur mit dem Ergebnis der Lagen davor, beide aus
+// 0..1 nach -1..1 gerechnet. Die Lichtrichtung bringt das Programm selbst mit,
+// als Vertexfarbe oder als Lage darunter (BUG-263).
 vec4 bb_tex_layer(vec4 c, vec4 t, int blend, int flags) {
     if ((flags & 2) == 0) t.a = 1.0;
     if (blend == 1) return vec4(mix(c.rgb, t.rgb, t.a), c.a * t.a);
@@ -185,6 +203,10 @@ vec4 bb_tex_layer(vec4 c, vec4 t, int blend, int flags) {
     // die naechste Stufe rechnet mit dem begrenzten Wert weiter: Lichtkarte
     // plus Umgebungslicht einer BSP-Karte, danach mal Textur (BUG-195).
     if (blend == 3) return vec4(min(c.rgb + t.rgb, vec3(1.0)), c.a);
+    if (blend == 4) {
+        float d = clamp(4.0 * dot(c.rgb - 0.5, t.rgb - 0.5), 0.0, 1.0);
+        return vec4(vec3(d), c.a * t.a);
+    }
     if (blend == 5) return vec4(min(c.rgb * t.rgb * 2.0, vec3(1.0)), c.a * t.a);
     return c * t;
 }
@@ -207,23 +229,61 @@ bool bb_tex_cut(vec4 t, int flags) {
     return (flags & (4 | 65536)) != 0 && t.a < 0.5;
 }
 
+// Cube-Map (Flag 128, BUG-263): die Richtung, mit der Lage i gelesen wird.
+// SetCubeMode & 3 waehlt sie wie gxScene: 2 Normale, 3 Kamera -> Punkt, sonst
+// die Spiegelung. +4 laesst sie im Kameraraum; dort zeigt z bei Blitz nach
+// vorn, in unserer Sichtmatrix nach hinten. Je Bildpunkt gerechnet statt je
+// Vertex, damit Spiegelungen auf grossen Dreiecken nicht verzerren.
+vec3 bb_cube_dir(int i) {
+    int  m = u_cube_mode[i];
+    vec3 n = normalize(v_normal);
+    vec3 e = v_pos - u_view_pos;
+    vec3 d = (m & 3) == 2 ? n : (m & 3) == 3 ? e : reflect(e, n);
+    if ((m & 4) != 0) { d = u_view_rot * d; d.z = -d.z; }
+    return d;
+}
+
 vec4 bb_tex_apply(vec4 c) {
     if (u_tex_count > 0) {
-        vec4 t = texture(u_tex0, v_uv0);
+        vec4 t = (u_tex_flags[0] & 128) != 0 ? texture(u_cube0, bb_cube_dir(0))
+                                           : texture(u_tex0, v_uv0.xy);
         if (bb_tex_cut(t, u_tex_flags[0])) discard;
         c = bb_tex_layer(c, t, u_tex_blend[0], u_tex_flags[0]);
     }
     if (u_tex_count > 1) {
-        vec4 t = texture(u_tex1, v_uv1);
+        vec4 t = (u_tex_flags[1] & 128) != 0 ? texture(u_cube1, bb_cube_dir(1))
+                                           : texture(u_tex1, v_uv0.zw);
         c = bb_tex_layer(c, t, u_tex_blend[1], u_tex_flags[1]);
     }
     if (u_tex_count > 2) {
-        vec4 t = texture(u_tex2, v_uv2);
+        vec4 t = (u_tex_flags[2] & 128) != 0 ? texture(u_cube2, bb_cube_dir(2))
+                                           : texture(u_tex2, v_uv1.xy);
         c = bb_tex_layer(c, t, u_tex_blend[2], u_tex_flags[2]);
     }
     if (u_tex_count > 3) {
-        vec4 t = texture(u_tex3, v_uv3);
+        vec4 t = (u_tex_flags[3] & 128) != 0 ? texture(u_cube3, bb_cube_dir(3))
+                                           : texture(u_tex3, v_uv1.zw);
         c = bb_tex_layer(c, t, u_tex_blend[3], u_tex_flags[3]);
+    }
+    if (u_tex_count > 4) {
+        vec4 t = (u_tex_flags[4] & 128) != 0 ? texture(u_cube4, bb_cube_dir(4))
+                                           : texture(u_tex4, v_uv2.xy);
+        c = bb_tex_layer(c, t, u_tex_blend[4], u_tex_flags[4]);
+    }
+    if (u_tex_count > 5) {
+        vec4 t = (u_tex_flags[5] & 128) != 0 ? texture(u_cube5, bb_cube_dir(5))
+                                           : texture(u_tex5, v_uv2.zw);
+        c = bb_tex_layer(c, t, u_tex_blend[5], u_tex_flags[5]);
+    }
+    if (u_tex_count > 6) {
+        vec4 t = (u_tex_flags[6] & 128) != 0 ? texture(u_cube6, bb_cube_dir(6))
+                                           : texture(u_tex6, v_uv3.xy);
+        c = bb_tex_layer(c, t, u_tex_blend[6], u_tex_flags[6]);
+    }
+    if (u_tex_count > 7) {
+        vec4 t = (u_tex_flags[7] & 128) != 0 ? texture(u_cube7, bb_cube_dir(7))
+                                           : texture(u_tex7, v_uv3.zw);
+        c = bb_tex_layer(c, t, u_tex_blend[7], u_tex_flags[7]);
     }
     return c;
 }
@@ -278,13 +338,17 @@ layout(location = 3) in vec4 a_color;
 layout(location = 4) in vec2 a_uv1;
 uniform mat4 u_mvp;
 uniform mat4 u_model;
+out vec3 v_pos;      // fuer die Cube-Map (BUG-263)
+out vec3 v_normal;
 out vec4 v_color;
 )glsl";
 
 static constexpr const char* BB_GLSL_TEXTURED_VERT_MAIN = R"glsl(
 void main() {
     v_color = a_color;
-    bb_tex_vert(a_uv, a_uv1, mat3(u_model) * a_normal);
+    v_pos    = (u_model * vec4(a_pos, 1.0)).xyz;
+    v_normal = mat3(u_model) * a_normal;
+    bb_tex_vert(a_uv, a_uv1, v_normal);
     gl_Position = u_mvp * vec4(a_pos, 1.0);
 }
 )glsl";
@@ -293,6 +357,8 @@ static constexpr const char* BB_GLSL_TEXTURED_FRAG = R"glsl(
 #version 330 core
 uniform vec4 u_color;
 uniform int  u_fx;
+in vec3 v_pos;
+in vec3 v_normal;
 in vec4 v_color;
 )glsl";
 
@@ -634,6 +700,17 @@ inline void bb_shaders_init_() {
   bb_shader_textured_ = bb_shader_compile_(tex_vert.c_str(), tex_frag.c_str());
   bb_shader_lit_      = bb_shader_compile_(lit_vert.c_str(), lit_frag.c_str());
   bb_shaders_ready_   = true;
+  // Die Sampler einmal festlegen: Lage n liest Einheit n, ihre Cube-Map
+  // Einheit 8+n. Auch unbenutzte zaehlen - zeigten zwei Samplerarten auf
+  // dieselbe Einheit, verweigerte GL das Zeichnen.
+  for (bb_Shader_* s : { bb_shader_textured_, bb_shader_lit_ }) {
+    if (!s) continue;
+    bb_shader_bind_(s);
+    for (int n = 0; n < 8; ++n) {
+      bb_shader_uniform_i(s, ("u_tex"  + std::to_string(n)).c_str(), n);
+      bb_shader_uniform_i(s, ("u_cube" + std::to_string(n)).c_str(), 8 + n);
+    }
+  }
   if (bb_shader_unlit_ && bb_shader_textured_ && bb_shader_lit_)
     std::cerr << "[shader] UNLIT, TEXTURED, LIT compiled OK.\n";
   else

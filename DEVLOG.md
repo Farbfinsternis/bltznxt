@@ -1,5 +1,22 @@
 # BlitzNext Developer Log
 
+## 2026-12-23 — Cube maps, Dot3 and eight texture layers; `FreeEntity 0` is allowed (BUG-263, BUG-264, BUG-265)
+
+Found by porting DGX9142, a Blitz3D game with DirectX 7 normal mapping.
+
+- **BUG-263, cube maps:** texture flag 128 now makes a real cube map. `LoadTexture` reads six faces
+  side by side, `SetCubeFace` chooses the face `TextureBuffer` draws into, and `SetCubeMode` reads
+  the map by reflection, normal or view direction, in world or (+4) camera space.
+- **BUG-263, Dot3:** `TextureBlend` mode 4 computes the dot product with the layers below, like
+  Direct3D's `DOTPRODUCT3`. It multiplied before; no extra light direction is needed.
+- **BUG-265:** all eight texture layers are mixed. Only the first four were, the others were dropped
+  without a message. `HWTexUnits` now returns 8.
+- **BUG-264:** `FreeEntity 0` does nothing, as in Blitz3D. It stopped with `Entity does not exist`.
+- **Mirrors:** highlights and cube map reflections inside a mirror now use the mirrored camera
+  position.
+- Tests `test_bug263_cubemap` and `test_bug263_cubemap_laden`; every expected value was measured
+  with Blitz3D 11.8.
+
 ## 2026-12-15 — Core reference complete: all 570 commands; hidden entities no longer collide (BUG-260), checks for textures, brushes and vertices (BUG-262)
 
 - **The 3D commands:** articles for global settings, graphics modes, cameras, entity movement,

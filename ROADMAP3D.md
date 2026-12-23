@@ -631,7 +631,8 @@ ausgeloest hat. Ohne Texturen bleibt jede dieser Szenen einfarbig.
 - [x] `bb_texture_quit_` in der Quit-Kette vor dem Shader-Hook
 - [ ] `bb_TextureBuffer` — liefert 0 mit Diagnose; braucht 2D-Zeichnen in
       Texturen (12 Beispieldateien)
-- [ ] `bb_SetCubeFace`/`bb_SetCubeMode`, Flags 64/128 (Umgebungskarten) — Stubs
+- [x] `bb_SetCubeFace`/`bb_SetCubeMode`, Flags 64/128 (Umgebungskarten) — Flag 64 seit
+      BUG-130, Cube-Maps und Dot3 seit BUG-263, acht Lagen seit BUG-265
 
 **Die Flags aus dem Entwurf oben waren falsch.** Der Entwurf las "Bit0
 Mipmaps, Bit1 Clamp, Bit2 Nearest"; `help/commands/3d_commands/CreateTexture.htm`

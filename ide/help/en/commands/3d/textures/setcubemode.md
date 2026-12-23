@@ -5,7 +5,7 @@ title: SetCubeMode
 symbol: SetCubeMode
 category: commands/3d/textures
 summary: Sets how a cube map texture is mapped.
-compat: changed
+compat: original
 see: [command.createtexture, command.setcubeface]
 aliases: [cube map, environment map, reflection]
 ---
@@ -21,7 +21,7 @@ SetCubeMode texture, mode
 | Parameter | Description |
 |---|---|
 | texture | A texture created with flag 128. |
-| mode | 1 = specular reflection (default), 2 = diffuse, 3 = refraction. |
+| mode | What the cube map is read with: 1 = the reflected view direction (specular, default), 2 = the surface normal (diffuse), 3 = the direction from the camera to the surface (refraction). Add 4 to use directions relative to the camera instead of the world. |
 
 ## Returns
 
@@ -31,10 +31,6 @@ Nothing.
 
 Runtime error `Texture does not exist` if `texture` is not a valid texture.
 
-## Differences to Blitz3D
-
-Cube maps are not supported yet: the command checks the texture and does nothing else.
-
 ## Example
 
 ```blitz
@@ -43,7 +39,17 @@ SetBuffer BackBuffer()
 cam = CreateCamera()
 light = CreateLight()
 env = CreateTexture(64, 64, 1 Or 128)
-SetCubeMode env, 1
+For face = 0 To 5
+    SetCubeFace env, face
+    SetBuffer TextureBuffer(env)
+    ClsColor face * 40, 100, 255 - face * 40 : Cls
+Next
+SetBuffer BackBuffer()
+CameraZoom cam, 2
+ball = CreateSphere(16) : PositionEntity ball, 0, 0, 6
+EntityFX ball, 1
+EntityTexture ball, env
+SetCubeMode env, 2
 RenderWorld
 Flip
 WaitKey

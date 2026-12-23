@@ -1346,6 +1346,9 @@ static inline void bb_render_meshes_(bb_Shader_* shader,
   // fuer die Sphere-Map (BUG-130): die Drehung der Kamera
   for (int c = 0; c < 3; ++c)
     for (int r = 0; r < 3; ++r) bb_view_rot_[c * 3 + r] = view[c * 4 + r];
+  // Augpunkt fuer Cube-Map (BUG-263) und Glanzlicht; im Spiegeldurchgang der
+  // gespiegelte.
+  bb_shader_uniform_v3(shader, "u_view_pos", cam_world[12], cam_world[13], cam_world[14]);
 
   static const float identity[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
 
