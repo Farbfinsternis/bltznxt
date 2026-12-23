@@ -1,5 +1,12 @@
 # BlitzNext Developer Log
 
+## 2026-12-23 — `LoadAnimTexture` checks its frames (BUG-270)
+
+- **BUG-270:** `LoadAnimTexture` returns 0 if the image does not hold all requested frames; it made
+  a texture with empty frames. With a frame size or count of 0 or less, or a negative first frame,
+  it loads the whole image instead of returning 0. Both as in Blitz3D.
+- Test `test_bug270_animtexture_grenzen`; every expected value was measured with Blitz3D 11.8.
+
 ## 2026-12-23 — Shared textures, texture scale in B3D files, `EntityAutoFade 0,0`, packed .x files (BUG-266 to BUG-269)
 
 Found by running DGX9142 next to Blitz3D: 16 of its ships in the same scene now look practically
