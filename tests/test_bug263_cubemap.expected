@@ -1,0 +1,67 @@
+groesse 64x64
+modus 0 lage 0: 140,0,0
+modus 0 lage 1: 20,0,200
+modus 0 lage 2: 180,200,0
+modus 0 lage 3: 220,0,200
+modus 0 lage 4: 100,0,200
+modus 0 lage 5: 180,0,200
+modus 1 lage 0: 140,0,0
+modus 1 lage 1: 20,0,200
+modus 1 lage 2: 180,200,0
+modus 1 lage 3: 220,0,200
+modus 1 lage 4: 100,0,200
+modus 1 lage 5: 180,0,200
+modus 2 lage 0: 140,0,0
+modus 2 lage 1: 140,200,200
+modus 2 lage 2: 140,0,0
+modus 2 lage 3: 140,200,200
+modus 2 lage 4: 100,0,100
+modus 2 lage 5: 180,0,200
+modus 3 lage 0: 60,100,100
+modus 3 lage 1: 60,100,100
+modus 3 lage 2: 60,100,100
+modus 3 lage 3: 60,100,100
+modus 3 lage 4: 20,100,200
+modus 3 lage 5: 220,100,100
+modus 4 lage 0: 140,0,0
+modus 4 lage 1: 20,0,200
+modus 4 lage 2: 180,200,0
+modus 4 lage 3: 220,0,200
+modus 4 lage 4: 140,0,200
+modus 4 lage 5: 140,200,0
+modus 5 lage 0: 140,0,0
+modus 5 lage 1: 20,0,200
+modus 5 lage 2: 180,200,0
+modus 5 lage 3: 220,0,200
+modus 5 lage 4: 140,0,200
+modus 5 lage 5: 140,200,0
+modus 6 lage 0: 140,0,0
+modus 6 lage 1: 140,200,200
+modus 6 lage 2: 140,0,0
+modus 6 lage 3: 140,200,200
+modus 6 lage 4: 140,0,200
+modus 6 lage 5: 140,200,0
+modus 7 lage 0: 60,100,100
+modus 7 lage 1: 60,100,100
+modus 7 lage 2: 60,100,100
+modus 7 lage 3: 60,100,100
+modus 7 lage 4: 60,100,100
+modus 7 lage 5: 60,100,100
+skaliert: 140,0,0
+seiten: 00140000 003C0000 00640000 008C0000 00B40000 00DC0000 
+dot3 0: 255,255,255
+dot3 1: 129,129,129
+dot3 2: 0,0,0
+dot3 3: 179,179,179
+dot3 4: 195,195,195
+dot3 5: 225,225,225
+dot3 alpha: 70,75,80
+lage 0: 188,140,150
+lage 1: 0,0,0
+lage 2: 20,30,40
+lage 3: 19,31,44
+lage 4: 15,26,41
+lage 5: 25,26,91
+lage 6: 24,21,86
+lage 7: 24,51,86
+FreeEntity 0 ok

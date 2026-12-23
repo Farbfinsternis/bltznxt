@@ -212,11 +212,6 @@ The 3D layer is under active development — see [ROADMAP3D.md](ROADMAP3D.md). B
   loaded mesh by its brushes' render state; `.b3d` does this already, `.x` and `.3ds` still
   number surfaces in the order the materials appear. `GetSurface(mesh, n)` can pick a
   different surface on models with several materials. (3D-19)
-- **No cube map textures.** Texture flag 128 is ignored, and `SetCubeFace` and `SetCubeMode`
-  do nothing: a cube map texture is used as a plain texture, so reflections made with it look
-  wrong. Sphere maps (flag 64) work.
-- **`TextureBlend` mode 4 (Dot3) multiplies.** Dot3 bump mapping needs a light direction per
-  pixel that BLTZNXT does not compute; the layer is multiplied like mode 2 instead.
 
 ---
 

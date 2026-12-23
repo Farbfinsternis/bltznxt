@@ -5,7 +5,7 @@ title: SetCubeFace
 symbol: SetCubeFace
 category: commands/3d/textures
 summary: Chooses which face of a cube map texture TextureBuffer draws into.
-compat: changed
+compat: original
 see: [command.createtexture, command.setcubemode]
 aliases: [cube map, environment map, reflection]
 ---
@@ -25,15 +25,11 @@ SetCubeFace texture, face
 
 ## Returns
 
-Nothing.
+Nothing. A new or loaded cube map starts with face 1. The choice also applies to a `TextureBuffer` you already hold.
 
 ## Errors
 
 Runtime error `Texture does not exist` if `texture` is not a valid texture.
-
-## Differences to Blitz3D
-
-Cube maps are not supported yet: the command checks the texture and does nothing else.
 
 ## Example
 
@@ -49,6 +45,9 @@ For face = 0 To 5
     ClsColor face * 40, 100, 255 - face * 40 : Cls
 Next
 SetBuffer BackBuffer()
+ball = CreateSphere(16) : PositionEntity ball, 0, 0, 3
+EntityFX ball, 1
+EntityTexture ball, env
 RenderWorld
 Flip
 WaitKey

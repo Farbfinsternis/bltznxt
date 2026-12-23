@@ -573,7 +573,7 @@ Each milestone is scoped to fit within a single AI-session context window:
 - [ ] `bb_TextureCoords(handle, coords)`
 - [ ] `bb_ScaleTexture(handle, u, v)`, `bb_PositionTexture(handle, u, v)`, `bb_RotateTexture(handle, angle)`
 - [ ] `bb_TextureBuffer(handle)` → pixel buffer for direct access
-- [ ] `bb_SetCubeFace(handle, face)`, `bb_SetCubeMode(handle, mode)`
+- [x] `bb_SetCubeFace(handle, face)`, `bb_SetCubeMode(handle, mode)`
 - **Test:** `ScaleTexture tex, 2.0, 2.0`
 
 ---

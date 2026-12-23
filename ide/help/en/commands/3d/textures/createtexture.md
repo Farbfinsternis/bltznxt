@@ -5,8 +5,8 @@ title: CreateTexture
 symbol: CreateTexture
 category: commands/3d/textures
 summary: Creates an empty texture to draw into.
-compat: changed
-see: [command.texturebuffer, command.entitytexture, command.loadtexture]
+compat: original
+see: [command.setcubeface, command.texturebuffer, command.entitytexture, command.loadtexture]
 aliases: [new texture, render target, procedural texture]
 ---
 
@@ -26,15 +26,11 @@ texture = CreateTexture(width, height[, flags][, frames])
 
 ## Returns
 
-The texture, filled with opaque black. Draw into it through `TextureBuffer`; `TextureFilter` does not apply to it.
+The texture, filled with opaque black. Draw into it through `TextureBuffer`; `TextureFilter` does not apply to it. A cube map (flag 128) has six square faces; choose the one to draw into with `SetCubeFace`.
 
 ## Errors
 
 Runtime error `Illegal number of texture frames` if `frames` is 0 or less.
-
-## Differences to Blitz3D
-
-Cube maps (flag 128) are not supported yet: such a texture is used as a plain texture. Sphere maps (flag 64) work.
 
 ## Example
 

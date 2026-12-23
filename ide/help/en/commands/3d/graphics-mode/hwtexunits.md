@@ -18,7 +18,7 @@ n = HWTexUnits()
 
 ## Returns
 
-Always 4: the number of texture layers (index 0 to 3 of `EntityTexture` and `BrushTexture`) that BLTZNXT mixes.
+Always 8: the number of texture layers (index 0 to 7 of `EntityTexture` and `BrushTexture`) that BLTZNXT mixes.
 
 ## Example
 

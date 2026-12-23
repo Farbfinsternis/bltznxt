@@ -282,7 +282,11 @@ inline void bb_free_entity_(int h) {
   bb_entities_.erase(h);
 }
 
+// Handle 0 ist erlaubt und tut nichts, auch im Debug-Modus des Originals
+// (bbFreeEntity: "if( !e ) return" vor debugEntity). Alte Programme raeumen so
+// Variablen auf, die nie belegt waren (BUG-264, DGX9142).
 void bb_FreeEntity(int h) {
+  if (!h) return;
   bb_ent_chk_(h);
   bb_free_entity_(h);
 }

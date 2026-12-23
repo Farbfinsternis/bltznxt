@@ -5,7 +5,7 @@ title: TextureBlend
 symbol: TextureBlend
 category: commands/3d/textures
 summary: Sets how a texture layer is mixed with the layers below it.
-compat: changed
+compat: original
 see: [command.entitytexture, command.brushtexture, command.entityblend]
 aliases: [multitexture, lightmap, detail texture, add]
 ---
@@ -27,13 +27,11 @@ TextureBlend texture, blend
 
 Nothing. Layer 0 is mixed with the lit color of the surface, layer 1 with the result, and so on. A light map is usually layer 0 with blend 2 under the color texture, a detail texture layer 1 with blend 5.
 
+Mode 4 reads the texture and the color below it as directions (0 to 255 stands for -1 to 1 in x, y and z) and gives the brightness of their dot product. The program supplies the light direction: as entity or vertex color, or as a layer below, such as a cube map of directions.
+
 ## Errors
 
 Runtime error `Texture does not exist` if `texture` is not a valid texture.
-
-## Differences to Blitz3D
-
-Mode 4 (Dot3) multiplies like mode 2; BLTZNXT does not compute the per pixel light direction it needs.
 
 ## Example
 

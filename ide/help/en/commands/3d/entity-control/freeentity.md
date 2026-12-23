@@ -20,7 +20,7 @@ FreeEntity entity
 
 | Parameter | Description |
 |---|---|
-| entity | Any entity. |
+| entity | Any entity. 0 does nothing. |
 
 ## Returns
 
@@ -28,7 +28,7 @@ Nothing. The entity and its children, grandchildren and so on are removed; their
 
 ## Errors
 
-Runtime error `Entity does not exist` if `entity` is not a valid entity.
+Runtime error `Entity does not exist` if `entity` is neither 0 nor a valid entity.
 
 ## Example
 
