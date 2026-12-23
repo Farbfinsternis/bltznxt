@@ -60,9 +60,10 @@ UpdateWorld
 RenderWorld
 If TrisRendered() = voll Then Print "durchscheinend" Else Print "FEHLER durchscheinend"
 
+; (0,0 schaltet AutoFade nicht ab, sondern blendet aus - BUG-268.)
 ; --- 4) Alpha 0 wird laut Doku gar nicht gezeichnet. Anders als HideEntity
 ;        bleibt das Entity dabei sichtbar im Sinne von ShowEntity/HideEntity.
-EntityAutoFade w, 0, 0
+EntityAutoFade w, 100000, 200000
 EntityAlpha w, 0
 UpdateWorld
 RenderWorld
@@ -84,7 +85,7 @@ EntityAutoFade w, 20, 40
 UpdateWorld
 RenderWorld
 If TrisRendered() = voll Then Print "autofade nah" Else Print "FEHLER autofade nah"
-EntityAutoFade w, 0, 0
+EntityAutoFade w, 100000, 200000
 
 ; --- 6) EntityFX 16 schaltet die Rueckseitenentfernung ab, ohne die
 ;        Dreieckszahl zu aendern - gezeichnet wird beides Mal alles.

@@ -1025,7 +1025,7 @@ static inline bool bb_brush_tex_alpha_(const bb_Brush_& br) {
   for (int i = 0; i < BB_TEX_SLOTS; ++i)
     if (br.tex.tex[i]) {
       ++n;
-      if (br.tex.tex[i]->flags & BB_TEX_ALPHA) alpha = true;
+      if (br.tex.tex[i]->surf->flags & BB_TEX_ALPHA) alpha = true;
     }
   return n == 1 && alpha;
 }
@@ -1238,9 +1238,12 @@ static inline void bb_render_meshes_(bb_Shader_* shader,
     // EntityAutoFade: gemessen alpha = (far - Abstand) / (far - near),
     // geklemmt, mit dem Abstand zum Ursprung des Entity.
     float fade = 1.0f;
-    if (me->fadeFar > me->fadeNear) {
-      float f = (me->fadeFar - dist) / (me->fadeFar - me->fadeNear);
-      fade = (f < 0.0f) ? 0.0f : (f > 1.0f ? 1.0f : f);
+    // Reihenfolge wie Model::doAutoFade: erst "fern" (weg), dann "nah" - so
+    // ist die Entity auch bei 0,0 und bei far <= near unsichtbar (BUG-268).
+    if (me->autoFade) {
+      if (dist >= me->fadeFar) continue;
+      if (dist >= me->fadeNear)
+        fade = 1.0f - (dist - me->fadeNear) / (me->fadeFar - me->fadeNear);
     }
     // Alpha 0 wird laut Doku gar nicht gezeichnet - und bleibt trotzdem fuer
     // Kollisionen vorhanden, anders als HideEntity.

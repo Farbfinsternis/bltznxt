@@ -27,6 +27,8 @@ texture = LoadTexture(file$[, flags])
 
 The texture, or 0 if the file cannot be loaded; the reason is written to the console. Width and height are rounded up to powers of two, and the image is stretched to that size. The flags of matching `TextureFilter` entries are added; by default every texture is mipmapped. With flag 4 or 2 the black parts or the alpha channel of the image make the texture transparent.
 
+Loading the same file with the same flags again gives a new handle to the same image, as long as a texture, brush or entity still uses it. Drawing into one with `TextureBuffer`, `SetCubeFace` and `SetCubeMode` then affect both; `TextureBlend`, `TextureCoords`, scale, position and rotation belong to each handle. For an independent copy, use `CreateTexture` and `CopyRect`.
+
 For a cube map (flag 128) the image holds six faces of equal width side by side, in the order of `SetCubeFace`: left, forward, right, backward, up, down. If the width cannot be divided by six, the result is 0.
 
 ## Errors

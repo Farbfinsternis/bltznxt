@@ -76,7 +76,8 @@ struct bb_Entity_ {
   // es deshalb auch als einer - dann sind PaintEntity und GetEntityBrush
   // nichts weiter als Zuweisung und Kopie.
   bb_Brush_ brush;
-  float    fadeNear = 0.0f, fadeFar = 0.0f;   // EntityAutoFade, 0/0 = aus
+  bool     autoFade = false;                  // EntityAutoFade gerufen?
+  float    fadeNear = 0.0f, fadeFar = 0.0f;   // 0,0 blendet aus, nicht ab (BUG-268)
 
   // Local transform
   float px = 0, py = 0, pz = 0;   // position
@@ -167,6 +168,7 @@ inline void bb_entity_copy_fields_(bb_Entity_& dst, const bb_Entity_& src) {
   dst.visible  = src.visible;
   dst.order    = src.order;
   dst.brush    = src.brush;
+  dst.autoFade = src.autoFade;
   dst.fadeNear = src.fadeNear;
   dst.fadeFar  = src.fadeFar;
   dst.px = src.px; dst.py = src.py; dst.pz = src.pz;
@@ -1417,6 +1419,7 @@ int bb_GetEntityBrush(int entity) {
 void bb_EntityAutoFade(int h, float near_dist, float far_dist) {
   bb_Entity_* e = bb_model_chk_(h);
   if (!e) return;
+  e->autoFade = true;
   e->fadeNear = near_dist;
   e->fadeFar  = far_dist;
 }

@@ -1140,6 +1140,146 @@ inline void bb_x_collect_named_(const std::vector<bb_XObj_>& objs,
   }
 }
 
+// ---- MSZIP: die gepackten .x-Dateien "tzip" und "bzip" (BUG-269) ----
+//
+// Hinter dem Kopf steht die Groesse der entpackten Datei samt Kopf (4 Byte),
+// dann Bloecke: Groesse entpackt (2), Groesse gepackt (2), "CK" und ein
+// Deflate-Strom. Jeder Block ist fuer sich abgeschlossen, darf aber in die
+// Ausgabe der Bloecke davor zurueckgreifen; deshalb schreibt der Entpacker in
+// einen durchgehenden Puffer.
+struct bb_Inflate_ {
+  const uint8_t* p; const uint8_t* end;
+  std::string&   out;
+  uint32_t bits = 0; int n = 0; bool bad = false;
+
+  int get(int k) {
+    while (n < k) {
+      if (p >= end) { bad = true; return 0; }
+      bits |= static_cast<uint32_t>(*p++) << n; n += 8;
+    }
+    const int v = static_cast<int>(bits & ((1u << k) - 1));
+    bits >>= k; n -= k;
+    return v;
+  }
+
+  struct Huff {
+    int count[16] = {}, sym[288] = {};
+    void build(const uint8_t* len, int num) {
+      std::fill(count, count + 16, 0);
+      for (int i = 0; i < num; ++i) ++count[len[i]];
+      count[0] = 0;
+      int offs[16] = {};
+      for (int i = 1; i < 15; ++i) offs[i + 1] = offs[i] + count[i];
+      for (int i = 0; i < num; ++i) if (len[i]) sym[offs[len[i]]++] = i;
+    }
+  };
+
+  int decode(const Huff& h) {
+    int code = 0, first = 0, index = 0;
+    for (int len = 1; len < 16 && !bad; ++len) {
+      code |= get(1);
+      const int c = h.count[len];
+      if (code - c < first) return h.sym[index + code - first];
+      index += c; first = (first + c) << 1; code <<= 1;
+    }
+    bad = true;
+    return 256;
+  }
+
+  void codes(const Huff& lit, const Huff& dst, size_t limit) {
+    static const uint16_t lb[29] = { 3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258 };
+    static const uint8_t  lx[29] = { 0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0 };
+    static const uint16_t db[30] = { 1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577 };
+    static const uint8_t  dx[30] = { 0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13 };
+    while (!bad) {
+      int s = decode(lit);
+      if (bad || s == 256) return;
+      if (s < 256) {
+        if (out.size() >= limit) { bad = true; return; }
+        out.push_back(static_cast<char>(s));
+        continue;
+      }
+      s -= 257;
+      if (s >= 29) { bad = true; return; }
+      const size_t len = lb[s] + get(lx[s]);
+      const int d = decode(dst);
+      if (bad || d >= 30) { bad = true; return; }
+      const size_t dist = db[d] + get(dx[d]);
+      if (bad || dist > out.size() || out.size() + len > limit) { bad = true; return; }
+      for (size_t i = 0; i < len; ++i) out.push_back(out[out.size() - dist]);
+    }
+  }
+
+  // Ein Deflate-Strom; "limit" ist die erlaubte Groesse der ganzen Ausgabe.
+  bool run(size_t limit) {
+    for (int last = 0; !last && !bad;) {
+      last = get(1);
+      const int type = get(2);
+      if (type == 0) {
+        bits = 0; n = 0;
+        if (end - p < 4) return false;
+        const size_t len = p[0] | (p[1] << 8);
+        if ((p[0] ^ p[2]) != 0xFF || (p[1] ^ p[3]) != 0xFF) return false;
+        p += 4;
+        if (static_cast<size_t>(end - p) < len || out.size() + len > limit) return false;
+        out.append(reinterpret_cast<const char*>(p), len);
+        p += len;
+      } else if (type == 1 || type == 2) {
+        uint8_t len[320] = {};
+        int nl = 288, nd = 30;
+        if (type == 1) {
+          for (int i = 0; i < 288; ++i) len[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+          for (int i = 0; i < 30; ++i) len[288 + i] = 5;
+        } else {
+          static const uint8_t ord[19] = { 16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15 };
+          nl = get(5) + 257; nd = get(5) + 1;
+          const int nc = get(4) + 4;
+          if (bad || nl > 286 || nd > 30) return false;
+          uint8_t cl[19] = {};
+          for (int i = 0; i < nc; ++i) cl[ord[i]] = static_cast<uint8_t>(get(3));
+          Huff ch; ch.build(cl, 19);
+          for (int i = 0; i < nl + nd && !bad;) {
+            const int s = decode(ch);
+            if (s < 16) { len[i++] = static_cast<uint8_t>(s); continue; }
+            if (s > 18 || (s == 16 && i == 0)) return false;
+            const uint8_t v = s == 16 ? len[i - 1] : 0;
+            int rep = s == 16 ? 3 + get(2) : s == 17 ? 3 + get(3) : 11 + get(7);
+            if (i + rep > nl + nd) return false;
+            while (rep--) len[i++] = v;
+          }
+        }
+        if (bad) return false;
+        Huff lit, dst;
+        lit.build(len, nl);
+        dst.build(len + nl, nd);
+        codes(lit, dst, limit);
+      } else {
+        return false;
+      }
+    }
+    return !bad;
+  }
+};
+
+// "src" ohne den 16-Byte-Kopf hinein, der entpackte Inhalt hinaus.
+inline bool bb_x_unzip_(std::string& src) {
+  const uint8_t* d = reinterpret_cast<const uint8_t*>(src.data());
+  size_t pos = 4;
+  std::string out;
+  if (src.size() < pos) return false;
+  while (pos + 6 <= src.size()) {
+    const size_t raw = d[pos] | (d[pos + 1] << 8), packed = d[pos + 2] | (d[pos + 3] << 8);
+    pos += 4;
+    if (packed < 2 || pos + packed > src.size() || d[pos] != 'C' || d[pos + 1] != 'K') return false;
+    const size_t want = out.size() + raw;
+    bb_Inflate_ z{ d + pos + 2, d + pos + packed, out };
+    if (!z.run(want) || out.size() != want) return false;
+    pos += packed;
+  }
+  src.swap(out);
+  return !src.empty();
+}
+
 // Datei lesen und in den Objektbaum zerlegen; false mit Meldung, wenn das
 // nicht geht.
 inline bool bb_x_read_(const bbString& file, std::vector<bb_XObj_>& roots) {
@@ -1159,13 +1299,13 @@ inline bool bb_x_read_(const bbString& file, std::vector<bb_XObj_>& roots) {
     std::cerr << "[runtime] LoadMesh: '" << file << "' ist keine .x-Datei\n";
     return false;
   }
-  const std::string enc    = src.substr(8, 3);
-  const bool        is_bin = (enc == "bin");
-  if (!is_bin && enc != "txt") {
-    // Bleiben "com" und "cmp", die MSZIP-gepackten Varianten. In der
-    // Installation kommt keine davon vor - 43 Dateien sind Text, 8 binaer.
+  // "tzip" und "bzip" sind dieselben beiden Formate, mit MSZIP gepackt.
+  const std::string enc    = src.substr(8, 4);
+  const bool        zip    = (enc == "tzip" || enc == "bzip");
+  const bool        is_bin = (enc == "bin " || enc == "bzip");
+  if (!is_bin && !zip && enc != "txt ") {
     std::cerr << "[runtime] LoadMesh: '" << file << "' ist im Format '" << enc
-              << "' - umgesetzt sind 'txt' und 'bin'\n";
+              << "' - umgesetzt sind 'txt', 'bin', 'tzip' und 'bzip'\n";
     return false;
   }
   // Die letzten vier Byte des Kopfes sind die Groesse einer Kommazahl in der
@@ -1173,6 +1313,10 @@ inline bool bb_x_read_(const bbString& file, std::vector<bb_XObj_>& roots) {
   int fsize = std::atoi(src.substr(12, 4).c_str());
   if (fsize != 32 && fsize != 64) fsize = 32;
   src.erase(0, 16);
+  if (zip && !bb_x_unzip_(src)) {
+    std::cerr << "[runtime] LoadMesh: '" << file << "' ist nicht entpackbar\n";
+    return false;
+  }
 
   if (!bb_x_parse_(src, roots, is_bin, fsize)) {
     std::cerr << "[runtime] LoadMesh: '" << file << "' ist nicht lesbar\n";

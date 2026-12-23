@@ -583,7 +583,7 @@ Bildpunkten stimmen zeichengenau ueberein.** Was die Messung entschieden hat:
 - **Full-bright ignoriert auch das Umgebungslicht**, nicht nur die Lichter.
 - **Rueckseiten werden entfernt.** Eine Kamera im Inneren eines Wuerfels sieht
   dort den Hintergrund; mit `EntityFX 16` die Innenseiten.
-- **`EntityAutoFade`:** `alpha = (far − Abstand) / (far − near)`, geklemmt, mit
+- **`EntityAutoFade`:** (0,0 blendet aus, BUG-268) `alpha = (far − Abstand) / (far − near)`, geklemmt, mit
   dem Abstand von der Kamera zum **Ursprung** des Entity. Bei `5,10` gemessen:
   d=5 → deckend, d=6 → 0.8, d=7 → 0.6, d=8 → 0.4, d=9 → 0.2, d=10 → unsichtbar.
 - **`EntityOrder`:** ein Wert > 0 wird zuerst und damit hinter allem
