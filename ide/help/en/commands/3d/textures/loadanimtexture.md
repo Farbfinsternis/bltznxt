@@ -28,7 +28,7 @@ texture = LoadAnimTexture(file$, flags, width, height, first, count)
 
 ## Returns
 
-The texture with `count` frames, or 0 if the file cannot be loaded or is smaller than one frame. Choose the frame with the `frame` parameter of `EntityTexture` or `BrushTexture`. With flag 128 the image is loaded as one cube map, as `LoadTexture` does, and the frame parameters are ignored.
+The texture with `count` frames, or 0 if the file cannot be loaded or is smaller than one frame. Choose the frame with the `frame` parameter of `EntityTexture` or `BrushTexture`. Loading the same frames of the same file with the same flags again gives a new handle to the same images, as with `LoadTexture`. With flag 128 the image is loaded as one cube map, as `LoadTexture` does, and the frame parameters are ignored.
 
 ## Errors
 

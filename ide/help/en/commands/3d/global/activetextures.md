@@ -18,7 +18,7 @@ n = ActiveTextures()
 
 ## Returns
 
-The number of textures loaded or created and not freed; useful to find textures that a program forgets to free.
+The number of textures in memory; useful to find textures that a program forgets to free. A file loaded twice with the same flags counts once, and a freed texture still counts while an entity or brush uses it.
 
 ## Example
 

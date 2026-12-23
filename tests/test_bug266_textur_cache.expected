@@ -1,0 +1,21 @@
+verschiedene Handles 1
+gezaehlt 1
+a nach Fuellen von b FF0A0000
+andere Schreibweise FF0A0000
+Flag 9 (Filter gibt 8 dazu) FF0A0000
+Flag 17 eigene Flaeche 1
+gezaehlt 2
+d haelt sie noch FF0A0000
+alle frei, neu gelesen 1
+gezaehlt mit Entity 2
+Entity haelt sie FF140000
+gezaehlt danach 1
+Frame 1 geteilt FF1E0000
+anderer Ausschnitt nicht 1
+ganzes Bild nicht 1
+Brush FF280000
+CreateTexture FF000000
+Add FF8C6464
+Multiply FF100000
+Seite geteilt 1
+Modus geteilt 1 1

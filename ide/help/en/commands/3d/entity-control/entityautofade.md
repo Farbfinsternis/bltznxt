@@ -26,7 +26,7 @@ EntityAutoFade entity, near#, far#
 
 ## Returns
 
-Nothing. The distance is measured from the camera to the position of the entity, not to its nearest point. The fade multiplies with `EntityAlpha`. Set both to 0 to turn it off.
+Nothing. The distance is measured from the camera to the position of the entity, not to its nearest point. The fade multiplies with `EntityAlpha`. There is no way to turn it off again: 0, 0 makes the model invisible. To show it at every distance, use large values such as 100000, 200000.
 
 ## Errors
 

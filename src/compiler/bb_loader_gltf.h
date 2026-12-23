@@ -358,11 +358,11 @@ inline int bb_gltf_texture_(bb_GltfLoad_& L, int ti, int flags, int coords, doub
     return 0;
   }
 
-  auto t   = std::make_shared<bb_Texture_>();
-  t->w     = w;
-  t->h     = h;
-  t->flags = bb_tex_apply_filters_(name, flags);
-  t->name  = name;
+  auto s   = std::make_shared<bb_TexSurf_>();
+  s->w     = w;
+  s->h     = h;
+  s->flags = bb_tex_apply_filters_(name, flags);
+  s->name  = name;
   bb_TexFrame_ f;
   f.px.assign(data, data + static_cast<size_t>(w) * h * 4);
   stbi_image_free(data);
@@ -372,16 +372,17 @@ inline int bb_gltf_texture_(bb_GltfLoad_& L, int ti, int flags, int coords, doub
     // Alphatest: harte Kante nach der Schwelle, geblendet wird nicht.
     const double c255 = cut * 255.0;
     for (size_t i = 3; i < f.px.size(); i += 4) f.px[i] = (f.px[i] >= c255) ? 255 : 0;
-    t->flags = (t->flags & ~BB_TEX_ALPHA) | BB_TEX_ALPHATEST_;
-  } else if (t->flags & BB_TEX_ALPHA) {
+    s->flags = (s->flags & ~BB_TEX_ALPHA) | BB_TEX_ALPHATEST_;
+  } else if (s->flags & BB_TEX_ALPHA) {
     // BLEND: der Alphakanal der Datei gilt; ein Bild ohne ist deckend (nicht
     // wie LoadTexture die Helligkeit).
     if (ch < 4) for (size_t i = 3; i < f.px.size(); i += 4) f.px[i] = 255;
-    if (t->flags & BB_TEX_MASKED) bb_tex_fix_alpha_(f.px, t->flags, 4);
+    if (s->flags & BB_TEX_MASKED) bb_tex_fix_alpha_(f.px, s->flags, 4);
   } else {
-    bb_tex_fix_alpha_(f.px, t->flags, ch);
+    bb_tex_fix_alpha_(f.px, s->flags, ch);
   }
-  t->frames.push_back(std::move(f));
+  s->frames.push_back(std::move(f));
+  auto t    = std::make_shared<bb_Texture_>(std::move(s));
   t->coords = coords;
   if (uv) {
     t->pre_on = true;

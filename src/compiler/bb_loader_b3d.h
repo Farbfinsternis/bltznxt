@@ -157,9 +157,15 @@ inline void bb_b3d_textures_(bb_B3DLoad_& L) {
     if (t) {
       bb_TextureBlend(t, blend);
       if (flags & 0x10000) bb_TextureCoords(t, 1);
-      if (pos[0] != 0 || pos[1] != 0) bb_PositionTexture(t, pos[0], pos[1]);
-      if (scl[0] != 1 || scl[1] != 1) bb_ScaleTexture(t, scl[0], scl[1]);
-      if (rot != 0) bb_RotateTexture(t, rot);
+      // Die Datei traegt die Werte der Matrix selbst. Die Befehle rechnen sie
+      // erst um: ScaleTexture nimmt den Kehrwert, PositionTexture und
+      // RotateTexture das Vorzeichen, und der Winkel ist hier Bogenmass
+      // (BUG-267, am Original gemessen).
+      if (bb_Texture_* x = bb_texture_get_(t)) {
+        x->uPos   = -pos[0];         x->vPos   = -pos[1];
+        x->uScale = 1.0f / scl[0];   x->vScale = 1.0f / scl[1];
+        x->angle  = -rot * 180.0f / 3.14159265358979f;
+      }
     }
     L.textures.push_back(t);
   }
@@ -261,7 +267,9 @@ inline void bb_b3d_keys_(bb_B3DLoad_& L, bb_AnimKeys_& keys) {
 // steht hinter Gruen (0,1,0). Gleiche Schluessel sind dieselbe Flaeche.
 struct bb_B3DBrushKey_ {
   struct { float color[3], shininess, alpha; int blend, fx; } rs;
-  const void* tex[BB_TEX_SLOTS];
+  // Je Lage: Flaeche (bzw. Handle, wenn eine UV-Matrix gilt), Blend und
+  // Koordinatensatz - zweimal dieselbe Datei ergibt eine Flaeche (BUG-266).
+  struct { const void* id; int blend, coords; } tex[BB_TEX_SLOTS];
 };
 
 inline bb_B3DBrushKey_ bb_b3d_brush_key_(const bb_Brush_& b) {
@@ -274,14 +282,16 @@ inline bb_B3DBrushKey_ bb_b3d_brush_key_(const bb_Brush_& b) {
   int ntex = 0;
   bool transp = false;
   for (int i = 0; i < BB_TEX_SLOTS; ++i) {
-    k.tex[i] = b.tex.tex[i].get();
-    if (b.tex.tex[i]) {
+    if (const bb_Texture_* t = b.tex.tex[i].get()) {
+      k.tex[i].id     = bb_tex_id_(t);
+      k.tex[i].blend  = t->blend;
+      k.tex[i].coords = t->coords;
       ntex = i + 1;
-      if (b.tex.tex[i]->flags & (2 | 4)) transp = true;
+      if (t->surf->flags & (2 | 4)) transp = true;
     }
   }
   // Brush::getBlend: Maske in Lage 0 setzt FX_ALPHATEST.
-  if (b.tex.tex[0] && (b.tex.tex[0]->flags & 4)) k.rs.fx |= 0x2000;
+  if (b.tex.tex[0] && (b.tex.tex[0]->surf->flags & 4)) k.rs.fx |= 0x2000;
   if (b.blend && b.blend != 1)                     k.rs.blend = b.blend;
   else if ((b.blend == 1 || ntex == 1) && transp)  k.rs.blend = 1;
   else if ((b.fx & 32) || b.alpha < 1)             k.rs.blend = 1;
@@ -293,8 +303,12 @@ inline int bb_b3d_brush_cmp_(const bb_Brush_& a, const bb_Brush_& b) {
   const bb_B3DBrushKey_ ka = bb_b3d_brush_key_(a), kb = bb_b3d_brush_key_(b);
   const int c = std::memcmp(&ka.rs, &kb.rs, sizeof ka.rs);
   if (c) return c;
-  for (int i = 0; i < BB_TEX_SLOTS; ++i)
-    if (ka.tex[i] != kb.tex[i]) return std::less<const void*>()(ka.tex[i], kb.tex[i]) ? -1 : 1;
+  for (int i = 0; i < BB_TEX_SLOTS; ++i) {
+    if (ka.tex[i].id != kb.tex[i].id)
+      return std::less<const void*>()(ka.tex[i].id, kb.tex[i].id) ? -1 : 1;
+    if (ka.tex[i].blend != kb.tex[i].blend)   return ka.tex[i].blend < kb.tex[i].blend ? -1 : 1;
+    if (ka.tex[i].coords != kb.tex[i].coords) return ka.tex[i].coords < kb.tex[i].coords ? -1 : 1;
+  }
   return 0;
 }
 

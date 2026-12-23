@@ -78,21 +78,18 @@ struct bb_TexFrame_ {
   int                  face = 1; // SetCubeFace: Seite, die TextureBuffer meint
 };
 
-struct bb_Texture_ {
+// Die Bildflaeche einer Textur - CachedTexture im Original. Wer dieselbe Datei
+// mit denselben Flags noch einmal laedt, bekommt ein neues Handle auf dieselbe
+// Flaeche (BUG-266, am Original gemessen): Inhalt, SetCubeFace und SetCubeMode
+// gelten fuer alle Handles. Blend, Koordinatensatz und UV-Matrix gehoeren dem
+// einzelnen Handle und stehen in bb_Texture_.
+inline int bb_active_textures_ = 0;   // ActiveTextures: lebende Flaechen
+
+struct bb_TexSurf_ {
   int      w = 0, h = 0;
   int      flags = BB_TEX_COLOR;
   bbString name;              // absoluter Dateiname (TextureName$)
-  int      blend  = 2;        // TextureBlend, Vorgabe Multiply
-  int      coords = 0;        // TextureCoords
   int      cube_mode = 1;     // SetCubeMode, Vorgabe Spiegelung (gxCanvas)
-  float    uScale = 1.0f, vScale = 1.0f;
-  float    uPos   = 0.0f, vPos   = 0.0f;
-  float    angle  = 0.0f;     // Grad
-  // UV-Matrix aus der Datei (glTF KHR_texture_transform, 3D-24), spaltenweise
-  // 2x3: wirkt vor ScaleTexture & Co. Blitz dreht erst und skaliert dann,
-  // glTF umgekehrt - mit den Blitz-Werten allein ginge das nicht genau.
-  bool     pre_on = false;
-  float    pre[6] = { 1, 0, 0, 1, 0, 0 };
   std::vector<bb_TexFrame_> frames;
   bool     dirty = true;      // GPU-Upload noetig
 
@@ -100,7 +97,11 @@ struct bb_Texture_ {
   size_t face_size() const { return static_cast<size_t>(w) * h * 4; }
   size_t px_size()   const { return face_size() * (cube() ? 6 : 1); }
 
-  ~bb_Texture_() {
+  bb_TexSurf_() { ++bb_active_textures_; }
+  bb_TexSurf_(const bb_TexSurf_ &) = delete;
+  bb_TexSurf_ &operator=(const bb_TexSurf_ &) = delete;
+  ~bb_TexSurf_() {
+    --bb_active_textures_;
     // Nur solange der Kontext lebt. Ein Handle, das das Programmende
     // ueberdauert, zeigte sonst in einen toten Treiber.
     if (!bb_gl_active_ || !glDeleteTextures) return;
@@ -109,6 +110,38 @@ struct bb_Texture_ {
       if (f.id) { glDeleteTextures(1, &f.id); f.id = 0; }
   }
 };
+
+struct bb_Texture_ {
+  std::shared_ptr<bb_TexSurf_> surf;
+  int      blend  = 2;        // TextureBlend, Vorgabe Multiply
+  int      coords = 0;        // TextureCoords
+  float    uScale = 1.0f, vScale = 1.0f;
+  float    uPos   = 0.0f, vPos   = 0.0f;
+  float    angle  = 0.0f;     // Grad
+  // UV-Matrix aus der Datei (glTF KHR_texture_transform, 3D-24), spaltenweise
+  // 2x3: wirkt vor ScaleTexture & Co. Blitz dreht erst und skaliert dann,
+  // glTF umgekehrt - mit den Blitz-Werten allein ginge das nicht genau.
+  bool     pre_on = false;
+  float    pre[6] = { 1, 0, 0, 1, 0, 0 };
+
+  explicit bb_Texture_(std::shared_ptr<bb_TexSurf_> s) : surf(std::move(s)) {}
+
+  // ScaleTexture, PositionTexture, RotateTexture oder glTF-Matrix im Spiel?
+  bool mapped() const {
+    return pre_on || uScale != 1.0f || vScale != 1.0f || uPos != 0.0f || vPos != 0.0f || angle != 0.0f;
+  }
+};
+
+// Zeichnen zwei Lagen dasselbe? Das Original vergleicht im Brush Flaeche,
+// Blend, Koordinatensatz und den Zeiger auf die Matrix, nicht das Handle.
+inline const void *bb_tex_id_(const bb_Texture_ *t) {
+  if (!t) return nullptr;
+  return t->mapped() ? static_cast<const void *>(t) : static_cast<const void *>(t->surf.get());
+}
+inline bool bb_tex_same_(const bb_Texture_ *a, const bb_Texture_ *b) {
+  if (a == b) return true;
+  return a && b && bb_tex_id_(a) == bb_tex_id_(b) && a->blend == b->blend && a->coords == b->coords;
+}
 
 // FreeTexture nimmt die Textur aus der Handle-Tabelle, aber laut Doku
 // "entities already textured with it will not lose the texture". Genau das
@@ -240,6 +273,34 @@ inline std::vector<uint8_t> bb_tex_stretch_(const uint8_t *src, int sw, int sh, 
   return out;
 }
 
+// Geladene Flaechen nach Datei, Flags und Ausschnitt (CachedTexture::rep_set).
+// Der Eintrag haelt nichts am Leben: ist das letzte Handle und die letzte
+// Entity weg, liest das naechste LoadTexture die Datei neu.
+inline std::unordered_map<std::string, std::weak_ptr<bb_TexSurf_>> bb_tex_cache_;
+
+inline std::string bb_tex_cache_key_(const bbString &file, int flags, int w, int h,
+                                     int first, int count) {
+  std::error_code ec;
+  // Unter Linux loest bb_os_path_ Gross/Klein auf, Windows unterscheidet nicht.
+  std::filesystem::path p(bb_os_path_(file));
+  const auto abs = std::filesystem::absolute(p, ec);
+  std::string k = (ec ? p : abs).lexically_normal().generic_string();
+#ifdef _WIN32
+  for (auto &c : k) c = static_cast<char>(::tolower((unsigned char)c));
+#endif
+  if (flags & BB_TEX_MASKED) flags |= BB_TEX_COLOR | BB_TEX_ALPHA;   // wie Texture::Texture
+  return k + '|' + std::to_string(flags) + '|' + std::to_string(w) + '|' + std::to_string(h) +
+         '|' + std::to_string(first) + '|' + std::to_string(count);
+}
+
+inline std::shared_ptr<bb_TexSurf_> bb_tex_cache_find_(const std::string &key) {
+  auto it = bb_tex_cache_.find(key);
+  if (it == bb_tex_cache_.end()) return nullptr;
+  auto s = it->second.lock();
+  if (!s) bb_tex_cache_.erase(it);
+  return s;
+}
+
 inline int bb_texture_register_(bb_TexRef_ t) {
   int h = bb_texture_next_id_++;
   bb_textures_[h] = std::move(t);
@@ -250,7 +311,7 @@ inline int bb_texture_register_(bb_TexRef_ t) {
 // in der Reihenfolge von SetCubeFace. Laesst sich die Breite nicht durch sechs
 // teilen, scheitert das Laden wie im Original (cachedtexture.cpp). GL verlangt
 // quadratische Seiten.
-inline bool bb_tex_cube_load_(bb_Texture_ *t, const uint8_t *data, int w, int h, int ch) {
+inline bool bb_tex_cube_load_(bb_TexSurf_ *t, const uint8_t *data, int w, int h, int ch) {
   const int fw = w / 6;
   if (fw <= 0 || fw * 6 != w) return false;
   t->w = t->h = bb_tex_pow2_(std::max(fw, h));
@@ -267,6 +328,11 @@ inline bool bb_tex_cube_load_(bb_Texture_ *t, const uint8_t *data, int w, int h,
 }
 
 int bb_LoadTexture(const bbString &file, int flags) {
+  flags = bb_tex_apply_filters_(file, flags);
+  const std::string key = bb_tex_cache_key_(file, flags, 0, 0, 0, 1);
+  if (auto s = bb_tex_cache_find_(key))
+    return bb_texture_register_(std::make_shared<bb_Texture_>(std::move(s)));
+
   int w = 0, h = 0, ch = 0;
   unsigned char *data = bb_load_rgba_(file.c_str(), &w, &h, &ch);
   if (!data) {
@@ -274,10 +340,10 @@ int bb_LoadTexture(const bbString &file, int flags) {
     return 0;
   }
 
-  auto t   = std::make_shared<bb_Texture_>();
+  auto t   = std::make_shared<bb_TexSurf_>();
   t->w     = bb_tex_pow2_(w);
   t->h     = bb_tex_pow2_(h);
-  t->flags = bb_tex_apply_filters_(file, flags);
+  t->flags = flags;
   t->name  = bb_tex_abs_path_(file);
 
   if (t->cube()) {
@@ -288,7 +354,8 @@ int bb_LoadTexture(const bbString &file, int flags) {
                 << " pixels wide; a cube map needs six faces side by side\n";
       return 0;
     }
-    return bb_texture_register_(std::move(t));
+    bb_tex_cache_[key] = t;
+    return bb_texture_register_(std::make_shared<bb_Texture_>(std::move(t)));
   }
 
   bb_TexFrame_ f;
@@ -297,7 +364,8 @@ int bb_LoadTexture(const bbString &file, int flags) {
   bb_tex_fix_alpha_(f.px, t->flags, ch);
   t->frames.push_back(std::move(f));
 
-  return bb_texture_register_(std::move(t));
+  bb_tex_cache_[key] = t;
+  return bb_texture_register_(std::make_shared<bb_Texture_>(std::move(t)));
 }
 
 // Die Frames liegen links-nach-rechts, oben-nach-unten im Bild; "first" ist
@@ -307,6 +375,11 @@ int bb_LoadAnimTexture(const bbString &file, int flags, int width,
   // Eine Cube-Map hat keine Frames: das Original laedt dann das ganze Bild
   if (bb_tex_apply_filters_(file, flags) & BB_TEX_CUBE) return bb_LoadTexture(file, flags);
   if (width <= 0 || height <= 0 || count <= 0) return 0;
+
+  flags = bb_tex_apply_filters_(file, flags);
+  const std::string key = bb_tex_cache_key_(file, flags, width, height, first, count);
+  if (auto s = bb_tex_cache_find_(key))
+    return bb_texture_register_(std::make_shared<bb_Texture_>(std::move(s)));
 
   int w = 0, h = 0, ch = 0;
   unsigned char *data = bb_load_rgba_(file.c_str(), &w, &h, &ch);
@@ -324,10 +397,10 @@ int bb_LoadAnimTexture(const bbString &file, int flags, int width,
     return 0;
   }
 
-  auto t   = std::make_shared<bb_Texture_>();
+  auto t   = std::make_shared<bb_TexSurf_>();
   t->w     = bb_tex_pow2_(width);    // Zweierpotenzen, BUG-143
   t->h     = bb_tex_pow2_(height);
-  t->flags = bb_tex_apply_filters_(file, flags);
+  t->flags = flags;
   t->name  = bb_tex_abs_path_(file);
 
   for (int i = 0; i < count; ++i) {
@@ -345,14 +418,15 @@ int bb_LoadAnimTexture(const bbString &file, int flags, int width,
   }
   stbi_image_free(data);
 
-  return bb_texture_register_(std::move(t));
+  bb_tex_cache_[key] = t;
+  return bb_texture_register_(std::make_shared<bb_Texture_>(std::move(t)));
 }
 
 int bb_CreateTexture(int width, int height, int flags, int frames) {
   if (frames <= 0) bb_RuntimeError("Illegal number of texture frames");   // BUG-262
   if (width <= 0 || height <= 0 || frames < 1) return 0;
 
-  auto t   = std::make_shared<bb_Texture_>();
+  auto t   = std::make_shared<bb_TexSurf_>();
   t->w     = bb_tex_pow2_(width);    // Zweierpotenzen, BUG-143
   t->h     = bb_tex_pow2_(height);
   t->flags = flags;              // CreateTexture geht nicht durch die Filter
@@ -365,7 +439,7 @@ int bb_CreateTexture(int width, int height, int flags, int frames) {
     t->frames.push_back(std::move(f));
   }
 
-  return bb_texture_register_(std::move(t));
+  return bb_texture_register_(std::make_shared<bb_Texture_>(std::move(t)));
 }
 
 void bb_FreeTexture(int texture) {
@@ -383,27 +457,25 @@ void bb_FreeTexture(int texture) {
 int bb_TextureWidth(int texture) {
   bb_texture_chk_(texture);   // BUG-262
   auto *t = bb_texture_get_(texture);
-  return t ? t->w : 0;
+  return t ? t->surf->w : 0;
 }
 
 int bb_TextureHeight(int texture) {
   bb_texture_chk_(texture);   // BUG-262
   auto *t = bb_texture_get_(texture);
-  return t ? t->h : 0;
+  return t ? t->surf->h : 0;
 }
 
 bbString bb_TextureName(int texture) {
   bb_texture_chk_(texture);   // BUG-262
   auto *t = bb_texture_get_(texture);
-  return t ? t->name : bbString();
+  return t ? t->surf->name : bbString();
 }
 
-// Leere Handles aus GetBrushTexture (BUG-223) zaehlen nicht mit.
-int bb_ActiveTextures() {
-  int n = 0;
-  for (const auto& kv : bb_textures_) n += kv.second ? 1 : 0;
-  return n;
-}
+// Wie im Original die lebenden Flaechen, nicht die Handles: eine zweimal
+// geladene Datei zaehlt einmal, und eine freigegebene Textur zaehlt, solange
+// noch eine Entity mit ihr bemalt ist.
+int bb_ActiveTextures() { return bb_active_textures_; }
 
 // Wieviele Lagen der Shader wirklich mischt. Eine groessere Zahl zu melden
 // waere eine Zusage, die das Bild nicht einloest.
@@ -479,7 +551,7 @@ inline void bb_texture_matrix_(const bb_Texture_ *t, float *m) {
 // GPU-Upload
 // ============================================================
 
-inline void bb_texture_upload_(bb_Texture_ *t) {
+inline void bb_texture_upload_(bb_TexSurf_ *t) {
   if (!t || !bb_gl_active_ || !glGenTextures) return;
 
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -569,19 +641,20 @@ inline bool bb_texture_bind_(bb_Shader_ *sh, const bb_TexSlots_ &slots) {
     // aktiven Einheit und loest danach - vorher war das die Einheit der
     // vorigen Lage, deren Textur im ersten Bild dann fehlte (3D-24).
     glActiveTexture(GL_TEXTURE0 + n);
-    if (t->dirty) bb_texture_upload_(t);
-    if (t->frames.empty()) continue;
+    bb_TexSurf_ *s = t->surf.get();
+    if (s->dirty) bb_texture_upload_(s);
+    if (s->frames.empty()) continue;
 
     int fi = slots.frame[i];
-    if (fi < 0 || fi >= static_cast<int>(t->frames.size())) fi = 0;
-    GLuint id = t->frames[fi].id;
+    if (fi < 0 || fi >= static_cast<int>(s->frames.size())) fi = 0;
+    GLuint id = s->frames[fi].id;
     if (!id) continue;
 
     // Die Sampler stehen seit bb_shaders_init_ fest auf n bzw. 8+n.
-    if (t->cube()) {
+    if (s->cube()) {
       glActiveTexture(GL_TEXTURE0 + BB_MAX_TEX_UNITS + n);
       glBindTexture(GL_TEXTURE_CUBE_MAP, id);
-      cubem[n] = t->cube_mode;
+      cubem[n] = s->cube_mode;
       any_cube = true;
     } else {
       glActiveTexture(GL_TEXTURE0 + n);
@@ -589,10 +662,10 @@ inline bool bb_texture_bind_(bb_Shader_ *sh, const bb_TexSlots_ &slots) {
     }
 
     blend[n] = t->blend;
-    flags[n] = t->flags;
+    flags[n] = s->flags;
     coords[n] = t->coords == 1 ? 1 : 0;
     bb_texture_matrix_(t, &mats[n * 9]);
-    if (t->flags & BB_TEX_ALPHA) needs_blend = true;
+    if (s->flags & BB_TEX_ALPHA) needs_blend = true;
     ++n;
   }
 
@@ -614,6 +687,7 @@ inline bool bb_texture_bind_(bb_Shader_ *sh, const bb_TexSlots_ &slots) {
 
 inline void bb_texture_quit_() {
   bb_textures_.clear();
+  bb_tex_cache_.clear();
   bb_texture_next_id_ = 1;
   bb_tex_filters_     = { { "", 9 } };
 }
@@ -634,8 +708,9 @@ inline const bool bb_texture_hook_reg_ =
 
 int bb_TextureBuffer(int texture, int frame) {
   bb_texture_chk_(texture);   // BUG-262
-  bb_Texture_ *t = bb_texture_get_(texture);
-  if (!t || texture >= BB_IMG_BUF_STRIDE_) return 0;
+  bb_Texture_ *tx = bb_texture_get_(texture);
+  if (!tx || texture >= BB_IMG_BUF_STRIDE_) return 0;
+  const bb_TexSurf_ *t = tx->surf.get();
   if (frame < 0 || frame >= static_cast<int>(t->frames.size())) return 0;
   return BB_TEX_BUF_BASE_ + (texture - 1) + frame * BB_IMG_BUF_STRIDE_;
 }
@@ -645,7 +720,8 @@ inline bool bb_texture_canvas_(int buf, bb_Canvas_ &c) {
   if (raw < 0) return false;
   const int h = raw % BB_IMG_BUF_STRIDE_ + 1;
   const int fr = raw / BB_IMG_BUF_STRIDE_;
-  bb_Texture_ *t = bb_texture_get_(h);
+  bb_Texture_ *tx = bb_texture_get_(h);
+  bb_TexSurf_ *t  = tx ? tx->surf.get() : nullptr;
   if (!t || fr >= static_cast<int>(t->frames.size())) return false;
   auto &px = t->frames[fr].px;
   if (px.size() != t->px_size()) return false;
@@ -681,13 +757,13 @@ inline const bool bb_texture_canvas_reg_ =
 void bb_SetCubeFace(int texture, int face) {
   bb_texture_chk_(texture);
   bb_Texture_ *t = bb_texture_get_(texture);
-  if (!t || t->frames.empty() || face < 0 || face > 5) return;
-  t->frames[0].face = face;
+  if (!t || t->surf->frames.empty() || face < 0 || face > 5) return;
+  t->surf->frames[0].face = face;
 }
 
 void bb_SetCubeMode(int texture, int mode) {
   bb_texture_chk_(texture);
-  if (bb_Texture_ *t = bb_texture_get_(texture)) t->cube_mode = mode;
+  if (bb_Texture_ *t = bb_texture_get_(texture)) t->surf->cube_mode = mode;
 }
 
 #endif // BLITZNEXT_BB_TEXTURE_H

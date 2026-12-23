@@ -1,5 +1,22 @@
 # BlitzNext Developer Log
 
+## 2026-12-23 — Shared textures, texture scale in B3D files, `EntityAutoFade 0,0`, packed .x files (BUG-266 to BUG-269)
+
+Found by running DGX9142 next to Blitz3D: 16 of its ships in the same scene now look practically
+the same in both.
+
+- **BUG-266:** a file loaded twice with the same flags shares one image, as in Blitz3D. Drawing into
+  it, `SetCubeFace` and `SetCubeMode` affect all handles; blend mode and UV values stay with each
+  handle. The image is released with its last user. `ActiveTextures` counts images, not handles.
+  Before, every `LoadTexture` made its own copy, and most ships of DGX9142 were too bright.
+- **BUG-267:** scale, position and rotation of a texture in a B3D file are the values of the UV
+  matrix, not arguments for `ScaleTexture` and its relatives. Tiled textures came out stretched.
+- **BUG-268:** `EntityAutoFade entity,0,0` makes the entity invisible. It switched the fade off.
+- **BUG-269:** `.x` files packed with MSZIP (`tzip`, `bzip`) load.
+- Tests `test_bug266_textur_cache`, `test_bug267_b3d_textur`, `test_bug268_autofade_null` and
+  `test_bug269_x_gepackt`; every expected value was measured with Blitz3D 11.8. `test_3d10_appearance`
+  used 0,0 to switch the fade off and was corrected.
+
 ## 2026-12-23 — Cube maps, Dot3 and eight texture layers; `FreeEntity 0` is allowed (BUG-263, BUG-264, BUG-265)
 
 Found by porting DGX9142, a Blitz3D game with DirectX 7 normal mapping.

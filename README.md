@@ -467,7 +467,7 @@ src/compiler/
   bb_texture.h      ← textures (3D-11)
   bb_light.h        ← lights (3D-12)
   bb_loader.h       ← LoadMesh / LoadAnimMesh, .3ds loader, hierarchies (3D-13, 3D-19)
-  bb_loader_x.h     ← DirectX .x loader, text and binary (3D-13)
+  bb_loader_x.h     ← DirectX .x loader, text and binary, also packed (3D-13)
   bb_loader_b3d.h   ← Blitz3D .b3d loader with bones (3D-19)
   bb_loader_gltf.h  ← glTF 2.0 loader for the Blitz3D renderer (3D-24)
   bb_animation.h    ← animation keys, sequences, Animate & co. (3D-19)
