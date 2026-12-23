@@ -374,7 +374,8 @@ int bb_LoadAnimTexture(const bbString &file, int flags, int width,
                               int height, int first, int count) {
   // Eine Cube-Map hat keine Frames: das Original laedt dann das ganze Bild
   if (bb_tex_apply_filters_(file, flags) & BB_TEX_CUBE) return bb_LoadTexture(file, flags);
-  if (width <= 0 || height <= 0 || count <= 0) return 0;
+  // Ebenso ohne gueltige Framegroesse, Anzahl oder ersten Frame (BUG-270).
+  if (width <= 0 || height <= 0 || first < 0 || count <= 0) return bb_LoadTexture(file, flags);
 
   flags = bb_tex_apply_filters_(file, flags);
   const std::string key = bb_tex_cache_key_(file, flags, width, height, first, count);
@@ -388,11 +389,14 @@ int bb_LoadAnimTexture(const bbString &file, int flags, int width,
     return 0;
   }
 
-  int cols = w / width;
-  int rows = h / height;
-  if (cols <= 0 || rows <= 0) {
-    std::cerr << "[runtime] LoadAnimTexture: '" << file << "' ist " << w << "x" << h
-              << ", zu klein fuer Frames von " << width << "x" << height << "\n";
+  // Alle Frames muessen im Bild liegen, sonst gibt es keine Textur (BUG-270).
+  const int cols = w / width;
+  const int rows = h / height;
+  if (static_cast<long long>(first) + count > static_cast<long long>(cols) * rows) {
+    std::cerr << "[runtime] LoadAnimTexture: '" << file << "' is " << w << "x" << h << " and holds "
+              << static_cast<long long>(cols) * rows << " frames of " << width << "x" << height
+              << "; frames " << first << " to " << static_cast<long long>(first) + count - 1
+              << " were requested\n";
     stbi_image_free(data);
     return 0;
   }
@@ -404,15 +408,12 @@ int bb_LoadAnimTexture(const bbString &file, int flags, int width,
   t->name  = bb_tex_abs_path_(file);
 
   for (int i = 0; i < count; ++i) {
-    int idx = first + i;
+    const int idx = first + i;
+    const int ox = (idx % cols) * width;
+    const int oy = (idx / cols) * height;
     bb_TexFrame_ f;
-    f.px.assign(static_cast<size_t>(t->w) * t->h * 4, 0);
-    if (idx >= 0 && idx < cols * rows) {
-      int ox = (idx % cols) * width;
-      int oy = (idx / cols) * height;
-      f.px = bb_tex_stretch_(data + (static_cast<size_t>(oy) * w + ox) * 4,
-                             width, height, w, t->w, t->h);
-    }
+    f.px = bb_tex_stretch_(data + (static_cast<size_t>(oy) * w + ox) * 4,
+                           width, height, w, t->w, t->h);
     bb_tex_fix_alpha_(f.px, t->flags, ch);
     t->frames.push_back(std::move(f));
   }

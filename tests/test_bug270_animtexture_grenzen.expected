@@ -1,0 +1,18 @@
+alle 16: 16x16 FFC0C014
+einer zu viel: 0
+ganz daneben: 0
+letzter: 16x16 FFC0C014
+hinter dem letzten: 0
+Rest rechts und unten zaehlt nicht: 32x32 FF606014
+Rest mitgezaehlt: 0
+groesser als das Bild: 0
+genau das Bild: 64x64 FF000014
+4x3 zwoelf: 1x1 FF5AB42D
+4x3 dreizehn: 0
+Anzahl 0: 64x64 FF000014
+Anzahl -1: 64x64 FF000014
+erster -1: 64x64 FF000014
+Breite 0: 64x64 FF000014
+Hoehe -4: 64x64 FF000014
+Datei fehlt: 0
+Datei fehlt, Anzahl 0: 0
